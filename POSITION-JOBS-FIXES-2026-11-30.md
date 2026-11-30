@@ -11,3 +11,11 @@ Validation: map-tracks.cjs and persistent.cjs passed; PersistentJobsSmoke passed
 Physical validation remains pending: replay/receive position reports across manual and persistent sends, confirm the whole trail, verify fixed job expiry and deletion, and check MC/MT known-device reconnect, initial nodes/channels and Chat selection, simultaneous connections, Contacts scrolling and phone insets.
 
 Android inset validation attempt: the API 30 emulator's old WebView fails on the existing Element.replaceChildren call before layout checks. Gesture/three-button and keyboard checks are therefore not claimed for this build. Browser viewport/keyboard-layout checks passed.
+
+## Follow-up: every report is identifiable
+
+The 18:34 screenshots show seven distinct coordinates from Stellina. The previous renderer drew a marker only for the newest report, leaving earlier reports as unlabelled line vertices. Every retained shared-position report now has an exact-coordinate dot and a name/sequence tag (for example Stellina · 3/7), with timestamp, sender ID, receiver, channel and coordinates in its popup. The latest report is bold. Sender colours are stable across updates and used for both points and line arrows; names/IDs remain authoritative where colours repeat.
+
+The seven supplied coordinates are covered by a browser regression: seven markers and six chronological segments. The southern report at 37.756236, 23.452688 is included; the screenshot alone cannot prove loss from phone storage, and the report may fall outside the shown viewport. Fit visible includes all retained filtered report coordinates. Routes connect received samples directly, including the reported out-and-back movement; they do not infer roads or intermediate locations. Multiple senders remain separate.
+
+Validation: map-tracks.cjs passed, including two senders, receiver/channel separation, old-report retention and the seven-coordinate fixture. assembleDebug passed. The subsequent publication request authorizes release 0.10.41 (68) and its matching update feed; see BUILD-0.10.41.md. Physical checks remain pending.

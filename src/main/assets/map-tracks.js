@@ -36,6 +36,12 @@ function visibleSharedTracks(){
  }
  return [...grouped.values()].map(points=>orderedTrackPoints(points)).filter(points=>points.length);
 }
+function sharedTrackColor(point){
+ // Stable across receivers/channels and updates; names can change independently.
+ const key=point.radio+':'+point.sender;let hash=0;
+ for(const c of key)hash=(Math.imul(hash,31)+c.charCodeAt(0))>>>0;
+ return ['#e5ad43','#38bdf8','#e879f9','#4ade80','#fb7185','#a78bfa'][hash%6];
+}
 function setTrackLayer(id,features,color,width){
  const data={type:'FeatureCollection',features};
  if(mapView.getSource(id))mapView.getSource(id).setData(data);else mapView.addSource(id,{type:'geojson',data});
@@ -46,23 +52,29 @@ function drawDirectionalTracks(){
  const features=[],arrows=[],tracks=visibleSharedTracks();
  if(selectedMapTrail&&mapFilterRows().some(n=>sameMapNode(n,selectedMapTrail))){const n=selectedMapTrail,from=mapMoment(el('map-from').value),to=mapMoment(el('map-to').value);tracks.push(orderedTrackPoints(mapData.positions.filter(p=>p.radio===n.radio&&p.device===n.device&&p.node===n.id&&(!from||p.time>=from)&&(!to||p.time<=to))));}
  for(const points of tracks)for(const segment of trackSegments(points)){
-  features.push({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:segment}});
+  const properties={color:points[0].sender?sharedTrackColor(points[0]):'#e5ad43'};
+  features.push({type:'Feature',properties,geometry:{type:'LineString',coordinates:segment}});
   const arrow=trackArrow(segment,p=>mapView.project(p),p=>mapView.unproject(p));
-  if(arrow)arrows.push({type:'Feature',properties:{},geometry:{type:'LineString',coordinates:arrow}});
+  if(arrow)arrows.push({type:'Feature',properties,geometry:{type:'LineString',coordinates:arrow}});
  }
- setTrackLayer('map-location-tracks',features,'#e5ad43',2);setTrackLayer('map-location-arrows',arrows,'#e5ad43',3);
+ setTrackLayer('map-location-tracks',features,['get','color'],2);setTrackLayer('map-location-arrows',arrows,['get','color'],3);
 }
 function renderSharedTrackMarkers(){
  const tracks=visibleSharedTracks();
  for(const points of tracks){
-  const last=points.at(-1),pin=mapText('button','','map-shared-location '+last.radio);pin.type='button';
-  pin.append(mapText('span','●'),mapText('span',last.label||last.sender,'map-shared-label'));
-  pin.setAttribute('aria-label',tr('Shared phone location: ')+(last.label||last.sender));
-  const popup=document.createElement('div');popup.append(mapText('strong',last.label||last.sender),mapText('div',last.radio.toUpperCase()+tr(' · Shared phone location')),mapText('div',tr('Last report: ')+mapDate(last.time)),mapText('div',last.lat.toFixed(6)+', '+last.lon.toFixed(6)),mapText('div','Receiver: '+last.device+(last.channel>=0?tr(' · channel ')+last.channel:'')),mapText('div',points.length+tr(' retained reports · arrows point toward newer reports')));
-  if(last.radio==='mc'&&last.channel>=0)popup.append(mapText('div',tr('Node identity supplied in the shared message')));
-  const marker=new maplibregl.Marker({element:pin,anchor:'bottom'}).setLngLat([last.lon,last.lat]).setPopup(new maplibregl.Popup({offset:18}).setDOMContent(popup)).addTo(mapView);
-  pin.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();marker.togglePopup();}};
-  mapMarkers.push(marker);
+  for(let index=0;index<points.length;index++){
+   const point=points[index],latest=index===points.length-1,name=point.label||point.sender;
+   const pin=mapText('button','','map-shared-location '+point.radio+(latest?' latest':''));pin.type='button';
+   pin.style.setProperty('--track-color',sharedTrackColor(point));
+   const caption=name+' · '+(index+1)+'/'+points.length;
+   pin.append(mapText('span','','map-shared-dot'),mapText('span',caption,'map-shared-label'));
+   pin.setAttribute('aria-label',caption+' · '+mapDate(point.time));
+   const popup=document.createElement('div');popup.append(mapText('strong',caption),mapText('div',point.radio.toUpperCase()+tr(' · Shared phone location')),mapText('div',point.sender),mapText('div',mapDate(point.time)),mapText('div',point.lat.toFixed(7)+', '+point.lon.toFixed(7)),mapText('div','Receiver: '+point.device+(point.channel>=0?tr(' · channel ')+point.channel:'')),mapText('div',points.length+tr(' retained reports · arrows point toward newer reports')));
+   if(point.radio==='mc'&&point.channel>=0)popup.append(mapText('div',tr('Node identity supplied in the shared message')));
+   const marker=new maplibregl.Marker({element:pin,anchor:'center'}).setLngLat([point.lon,point.lat]).setPopup(new maplibregl.Popup({offset:18}).setDOMContent(popup)).addTo(mapView);
+   pin.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();marker.togglePopup();}};
+   mapMarkers.push(marker);
+  }
  }
  return tracks.length;
 }

@@ -96,5 +96,10 @@
 .map-node-stack-label{overflow:hidden;max-width:100%;white-space:nowrap}
 .map-node-dot.map-node-stack.old{opacity:1}
 .map-node-stack.old .map-node-stack-label{opacity:.55}
-.map-shared-location{display:flex;align-items:center;gap:5px;max-width:180px;min-height:32px;padding:3px 7px;border:1px solid var(--accent);border-radius:6px;background:var(--bg2);color:var(--accent);font-size:12px;box-shadow:0 1px 5px #0008}
-.map-shared-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* The dot stays at the exact coordinate; the name tag sits beside it. */
+.map-shared-location{display:block;position:relative;width:20px;height:20px;min-height:20px;min-width:20px;padding:0;border:0;background:transparent;color:var(--track-color,var(--accent));overflow:visible}
+.map-shared-dot{display:block;box-sizing:border-box;width:14px;height:14px;margin:3px;border:2px solid var(--bg2);border-radius:50%;background:var(--track-color,var(--accent));box-shadow:0 0 0 1px #fff}
+.map-shared-label{position:absolute;left:23px;top:50%;transform:translateY(-50%);max-width:180px;padding:3px 7px;border:1px solid var(--track-color,var(--accent));border-radius:6px;background:var(--bg2);font-size:12px;box-shadow:0 1px 5px #0008;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.map-shared-location.latest .map-shared-label{font-weight:700}
+.map-shared-location.latest .map-shared-dot{box-shadow:0 0 0 2px #fff}
+.map-shared-location:hover,.map-shared-location:focus-visible{z-index:2}

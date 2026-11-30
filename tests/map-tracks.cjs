@@ -48,8 +48,8 @@ for(const [dx,dy] of [[100,0],[-100,0],[0,100],[0,-100],[100,100]]){
   await page.evaluate(()=>onMapData(sample));
   assert.match(await page.locator('#map-passive-summary').textContent(),/^0 saved hearing events · 0 saved positions/);
   assert.equal(await page.evaluate(()=>mapData.sharedPositions.length),3);
-  assert.equal(await page.evaluate(()=>mapMarkers.length),1);
-  assert.deepEqual(await page.evaluate(()=>mapMarkers[0].point),[23,38]);
+  assert.equal(await page.evaluate(()=>mapMarkers.length),3);
+  assert.deepEqual(await page.evaluate(()=>mapMarkers[2].point),[23,38]);
   assert.equal(await page.evaluate(()=>sources.get('map-location-tracks').data.features.length),2);
   assert.equal(await page.evaluate(()=>sources.get('map-location-arrows').data.features.length),2);
   assert.match(await page.evaluate(()=>mapMarkers[0].popup.el.textContent),/3 retained reports/);
@@ -63,27 +63,45 @@ for(const [dx,dy] of [[100,0],[-100,0],[0,100],[0,-100],[100,100]]){
     {...base,stream:'persistent-id',lat:37.7188759,lon:23.4604603,time:t+300000}
    ]});
   });
-  assert.equal(await page.evaluate(()=>mapMarkers.length),1);
+  assert.equal(await page.evaluate(()=>mapMarkers.length),3);
   assert.equal(await page.evaluate(()=>sources.get('map-location-tracks').data.features.length),2);
   assert.match(await page.evaluate(()=>mapMarkers[0].popup.el.textContent),/3 retained reports/);
   await page.evaluate(()=>onMapData({...sample,sharedPositions:[...sample.sharedPositions,...sample.sharedPositions.map(p=>({...p,channel:1}))]}));
-  assert.equal(await page.evaluate(()=>mapMarkers.length),2,'Channels remain separate');
+  assert.equal(await page.evaluate(()=>mapMarkers.length),6,'Channels remain separate');
   await page.evaluate(()=>onMapData({...sample,sharedPositions:[...sample.sharedPositions,...sample.sharedPositions.map(p=>({...p,sender:'!87654321'}))]}));
-  assert.equal(await page.evaluate(()=>mapMarkers.length),2,'Different senders remain separate');
+  assert.equal(await page.evaluate(()=>mapMarkers.length),6,'Different senders remain separate');
   await page.evaluate(()=>onMapData(sample));
 
   await page.evaluate(()=>onMapData({...sample,items:[{id:'track1',kind:'mark',radio:'mt',edited:Date.now(),enabled:false}]}));
   assert.equal(await page.evaluate(()=>mapMarkers.length),0);
   await page.evaluate(()=>onMapData({...sample,sharedPositions:[...sample.sharedPositions,...sample.sharedPositions.map(p=>({...p,device:'second receiver'}))]}));
-  assert.equal(await page.evaluate(()=>mapMarkers.length),2);
+  assert.equal(await page.evaluate(()=>mapMarkers.length),6);
   await page.evaluate(()=>{el('map-device').value='mt:receiver';renderMap();});
-  assert.equal(await page.evaluate(()=>mapMarkers.length),1);
+  assert.equal(await page.evaluate(()=>mapMarkers.length),3);
   await page.evaluate(()=>{el('map-network').value='mc';renderMap();});
   assert.equal(await page.evaluate(()=>mapMarkers.length),0);
   assert.equal(await page.evaluate(()=>sources.get('map-location-tracks').data.features.length),0);
   await page.evaluate(()=>{el('map-network').value='all';onMapData({nodes:[],sharedPositions:sample.sharedPositions.map(p=>({...p,time:p.time-31*86400000}))});});
   assert.equal(await page.evaluate(()=>mapMarkers.length),0);
   assert.equal(await page.evaluate(()=>sources.get('map-location-arrows').data.features.length),0);
+  // Seven coordinates visible in the 18:22–18:31 screenshots, including the southern outlier.
+  await page.evaluate(()=>{
+   const base=sample.sharedPositions[0],time=Date.now()-12*60000;
+   window.walk=[[37.7607671,23.4494097],[37.7603645,23.4505239],[37.7596655,23.4512693],[37.7603792,23.4505379],[37.760313,23.450225],[37.756236,23.452688],[37.760604,23.449925]];
+   window.walkReports=walk.map(([lat,lon],i)=>({...base,label:'Stellina',lat,lon,time:time+i*60000}));
+   el('map-network').value='all';el('map-device').value='all';onMapData({...sample,sharedPositions:walkReports});
+  });
+  assert.equal(await page.evaluate(()=>mapMarkers.length),7);
+  assert.equal(await page.evaluate(()=>sources.get('map-location-tracks').data.features.length),6);
+  assert.deepEqual(await page.evaluate(()=>mapMarkers.map(m=>m.point)),await page.evaluate(()=>walk.map(([lat,lon])=>[lon,lat])));
+  for(let i=0;i<7;i++){
+   assert.match(await page.evaluate(i=>mapMarkers[i].element.textContent,i),new RegExp('Stellina · '+(i+1)+'/7'));
+   assert.match(await page.evaluate(i=>mapMarkers[i].popup.el.textContent,i),/7 retained reports/);
+  }
+  await page.evaluate(()=>onMapData({...sample,sharedPositions:[...walkReports,...walkReports.map(p=>({...p,sender:'!87654321',label:'Another walker'}))]}));
+  assert.equal(await page.evaluate(()=>mapMarkers.length),14);
+  assert.equal(await page.evaluate(()=>sources.get('map-location-tracks').data.features.length),12,'No cross-sender segments');
+  assert.equal(await page.evaluate(()=>new Set(mapMarkers.slice(0,7).map(m=>m.element.style.getPropertyValue('--track-color'))).size),1);
   assert.deepEqual(errors,[]);
   console.log('Map tracks: arrow direction, ordering, deduplication, gap, dateline, filters, latest marker and expiry passed');
  }finally{await browser.close();}

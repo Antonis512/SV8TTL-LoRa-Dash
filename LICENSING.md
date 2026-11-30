@@ -1,5 +1,9 @@
 # Licensing and provenance for SV8TTL LoRa Dash
 
+## 30 November 2026 — 0.10.41 publication authorized
+
+The user requested publication of the per-report position markers, sender name/sequence tags, report details and consistent sender colours. Implementation and tests are locally authored; no third-party code or assets were added. Existing MIT attribution, provenance, application ID and signing configuration are preserved. This remains an independent Android adaptation based on OverMesh Lite, not an official OverMesh release. Production signing and replacement licensing remain undecided. Physical radio and phone inset checks remain pending.
+
 ## 30 November 2026 — 0.10.40 publication authorized
 
 The user requested a new GitHub release with the position-trail grouping fix, completed persistent-job deletion and Persistent position wording. Changes and regression tests are locally authored; no third-party code or assets were added. Existing MIT attribution, provenance, application ID and signing configuration are preserved. This remains an independent Android adaptation based on OverMesh Lite, not an official OverMesh release. Production signing and replacement licensing remain undecided. Physical MC/MT and phone inset checks remain pending.

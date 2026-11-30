@@ -54,6 +54,24 @@ for(const [dx,dy] of [[100,0],[-100,0],[0,100],[0,-100],[100,100]]){
   assert.equal(await page.evaluate(()=>sources.get('map-location-arrows').data.features.length),2);
   assert.match(await page.evaluate(()=>mapMarkers[0].popup.el.textContent),/3 retained reports/);
   assert(await page.locator('#map-device option[value="mt:receiver"]').count());
+  // Stellina's three received reports: distinct waypoint IDs must form one trail.
+  await page.evaluate(()=>{
+   const base=sample.sharedPositions[0],t=Date.now()-600000;
+   onMapData({...sample,sharedPositions:[
+    {...base,stream:'manual-id',lat:37.7192052,lon:23.4603237,time:t},
+    {...base,stream:'persistent-id',lat:37.7195806,lon:23.4596739,time:t+180000},
+    {...base,stream:'persistent-id',lat:37.7188759,lon:23.4604603,time:t+300000}
+   ]});
+  });
+  assert.equal(await page.evaluate(()=>mapMarkers.length),1);
+  assert.equal(await page.evaluate(()=>sources.get('map-location-tracks').data.features.length),2);
+  assert.match(await page.evaluate(()=>mapMarkers[0].popup.el.textContent),/3 retained reports/);
+  await page.evaluate(()=>onMapData({...sample,sharedPositions:[...sample.sharedPositions,...sample.sharedPositions.map(p=>({...p,channel:1}))]}));
+  assert.equal(await page.evaluate(()=>mapMarkers.length),2,'Channels remain separate');
+  await page.evaluate(()=>onMapData({...sample,sharedPositions:[...sample.sharedPositions,...sample.sharedPositions.map(p=>({...p,sender:'!87654321'}))]}));
+  assert.equal(await page.evaluate(()=>mapMarkers.length),2,'Different senders remain separate');
+  await page.evaluate(()=>onMapData(sample));
+
   await page.evaluate(()=>onMapData({...sample,items:[{id:'track1',kind:'mark',radio:'mt',edited:Date.now(),enabled:false}]}));
   assert.equal(await page.evaluate(()=>mapMarkers.length),0);
   await page.evaluate(()=>onMapData({...sample,sharedPositions:[...sample.sharedPositions,...sample.sharedPositions.map(p=>({...p,device:'second receiver'}))]}));

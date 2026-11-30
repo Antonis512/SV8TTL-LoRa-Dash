@@ -47,7 +47,14 @@ final class PersistentJobs {
     }
     void action(String id,String action) throws Exception {
         for(int i=0;i<jobs.length();i++) {
-            JSONObject j=jobs.getJSONObject(i);if(!j.optString("id").equals(id)||!live(j))continue;
+            JSONObject j=jobs.getJSONObject(i);if(!j.optString("id").equals(id))continue;
+            if("delete".equals(action)){
+                if(live(j))throw new IllegalArgumentException("Stop the job before deleting it");
+                jobs.remove(i);
+                try{persist();}catch(Exception e){jobs.put(j);throw e;}
+                due.remove(id);host.changed();return;
+            }
+            if(!live(j))continue;
             if("resume".equals(action)){
                 if(j.optLong("expires")>0&&host.wall()>=j.optLong("expires")){finish(j,"Expired");continue;}
                 String wait=host.waitReason(j);if(!wait.isEmpty())throw new IllegalArgumentException(wait);

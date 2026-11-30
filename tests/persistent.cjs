@@ -21,6 +21,11 @@ const {pathToFileURL}=require('node:url');
  await page.locator('#persistent-start').click();assert.equal(await page.evaluate(()=>calls.filter(c=>c[0]==='startPersistent').at(-1)[3]),true);await page.locator('#persistent-close').click();
  await page.evaluate(()=>{fixture.persistentJobs=[{id:'j1',radio:'mt',nodeId:'own-mt',peer:'!12345678',channel:-1,label:'Alice',text:'Check in',location:false,state:'active',detail:'Waiting for confirmation',attempts:1,answerAvailable:true}];onRadioState(fixture);openPersistentJobs();});
  await page.getByRole('button',{name:'Mark answered / Stop',exact:true}).click();assert.deepEqual(await page.evaluate(()=>calls.filter(c=>c[0]==='persistentAction').at(-1)),['persistentAction','j1','answered']);
+ assert.equal(await page.getByRole('button',{name:'Delete',exact:true}).count(),0);
+ await page.evaluate(()=>{fixture.persistentJobs[0].state='done';fixture.persistentJobs[0].location=true;onRadioState(fixture);});
+ assert.match(await page.locator('#persistent-job-list').textContent(),/Persistent position/);
+ await page.getByRole('button',{name:'Delete',exact:true}).click();
+ assert.deepEqual(await page.evaluate(()=>calls.filter(c=>c[0]==='persistentAction').at(-1)),['persistentAction','j1','delete']);
  await page.locator('#persistent-close').click();
  for(const size of [{width:320,height:640},{width:390,height:360},{width:600,height:400}]){
   await page.setViewportSize(size);await page.locator('#dm-input').focus();assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

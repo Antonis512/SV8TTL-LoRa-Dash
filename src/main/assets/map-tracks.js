@@ -30,7 +30,9 @@ function visibleSharedTracks(){
   const node=mapData.nodes.find(n=>n.radio===p.radio&&n.device===p.device&&geofenceNodeKey(n.radio,n.id)===geofenceNodeKey(p.radio,p.sender));
   if(role!=='all'&&(!node||node.radio+':'+node.role!==role)||rf!=='all'&&(!node||heardProfile(node.radio,node.receivingRf)!==rf))continue;
   if(contact!=='all'||mapContactGroups.length){const linked=people.filter(c=>(c.nodes||[]).some(n=>n.radio===p.radio&&geofenceNodeKey(n.radio,n.id)===geofenceNodeKey(p.radio,p.sender)));if(!linked.some(c=>(contact==='all'||c.id===contact)&&(!mapContactGroups.length||mapContactGroups.some(id=>(c.categories||[]).includes(id)))))continue;}
-  const key=JSON.stringify([p.radio,p.device,p.stream]);if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(p);
+  // Waypoint IDs may change between manual sends and persistent jobs. They
+  // identify map items, not the person moving; also join previously saved IDs.
+  const key=JSON.stringify([p.radio,p.device,p.sender,p.channel]);if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(p);
  }
  return [...grouped.values()].map(points=>orderedTrackPoints(points)).filter(points=>points.length);
 }

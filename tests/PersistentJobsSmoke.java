@@ -65,6 +65,23 @@ public final class PersistentJobsSmoke {
         try{r.add(true,-1,0);throw new AssertionError("Duplicate job accepted");}catch(IllegalArgumentException expected){check(true,"Duplicate job rejected");}
         JSONArray ids=new JSONArray();for(int i=0;i<500;i++)PersistentJobs.remember(ids,i);check(ids.length()==256&&ids.getLong(0)==0&&ids.getLong(255)==499,"Bounded tracking retains original and latest attempts");
         r=new Rig();j=r.add(false,0,0);r.jobs.tick();r.advance(120000);check(r.sends==1&&!PersistentJobs.live(j),"Zero optional retries permits initial attempt only");
+        for(boolean position:new boolean[]{false,true}){
+            r=new Rig();j=r.add(position,-1,360000);r.fix=new double[]{38,23};
+            long deadline=j.getLong("expires");r.jobs.tick();
+            r.fix=new double[]{38.002,23};r.advance(120000);
+            check(r.sends==2&&j.getLong("expires")==deadline,"Retry keeps original expiry");
+            r.jobs=new PersistentJobs(r,r.saved);j=r.jobs.jobs.getJSONObject(0);
+            r.jobs.action(j.getString("id"),"resume");r.fix=new double[]{38.004,23};r.advance(120000);
+            check(r.sends==3&&j.getLong("expires")==deadline,"Restart and resume keep original expiry");
+            r.advance(120000);check(!PersistentJobs.live(j)&&r.sends==3&&j.getLong("expires")==deadline,"Original deadline stops job before another attempt");
+            r.jobs.action(j.getString("id"),"delete");check(r.jobs.jobs.length()==0&&new JSONArray(r.saved).length()==0,"Expired job deletion persists");
+        }
+        r=new Rig();j=r.add(false,-1,0);
+        try{r.jobs.action(j.getString("id"),"delete");throw new AssertionError("Live job deleted");}catch(IllegalArgumentException expected){check(r.jobs.jobs.length()==1,"Live deletion rejected");}
+        r.jobs.action(j.getString("id"),"stop");r.failSave=true;
+        try{r.jobs.action(j.getString("id"),"delete");throw new AssertionError("Failed delete accepted");}catch(Exception expected){check(r.jobs.jobs.length()==1,"Failed delete keeps record");}
+        r.failSave=false;r.jobs.action(j.getString("id"),"delete");check(r.jobs.jobs.length()==0,"Stopped job deletion");
+        r=new Rig();j=r.add(false,-1,0);r.jobs.tick();r.jobs.result(1,"delivered",false,0);r.jobs.action(j.getString("id"),"delete");check(r.jobs.jobs.length()==0,"Finished job deletion");
         System.out.println("PersistentJobsSmoke: "+assertions+" assertions passed");
     }
 }

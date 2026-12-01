@@ -244,7 +244,9 @@ function renderActiveRadioViews(){
 }
 function showSettingsPage(page) {
   if(state?.memberConfig?.enabled&&page!=='nodes')page='home';
-  settingsPage=['home','nodes','sounds','backup','channel-backup','connections','about','sending','timeouts','presets'].includes(page)?page:'home';
+  settingsPage=['home','nodes','sounds','backup','channel-backup','connections','about','sending','timeouts','presets','lora-settings'].includes(page)?page:'home';
+  el('settings-lora-page').hidden=settingsPage!=='lora-settings';
+  if(settingsPage==='lora-settings')AndroidBridge.getLoRaProfiles();
   el('settings-timeouts-page').hidden=settingsPage!=='timeouts';
   el('settings-sending-page').hidden=settingsPage!=='sending';
   el('settings-home').hidden=settingsPage!=='home';
@@ -1004,8 +1006,8 @@ function renderSavedHistory() {
   ensureMessageSearch('saved',savedNode.radio,savedNode.id,savedChannel===-1?'*':'',savedChannel,selected.length);
   for(const m of selected.filter(item=>!item.reaction)) {
     const entry=node('div','android-msg'+(m.own?' own':''));
-    entry.appendChild(node('div','meta',(m.peer?m.peer+' · ':'')+m.sender+' · '+m.time));
-    const body=node('div','body'); appendLinkedText(body,m.text); entry.appendChild(body);
+    entry.appendChild(node('div','meta',(m.peer?m.peer+' · ':'')+(m.displaySender||m.sender)+' · '+m.time));
+    const body=node('div','body'); appendLinkedText(body,m.displayText??m.text); entry.appendChild(body);
     appendReactions(entry,savedNode.radio,m,selected);
     messages.appendChild(entry);
   }

@@ -63,7 +63,7 @@ function renderMessageSearchSenders(search){
   choices.appendChild(toolbar);
   for(const sender of search.senders||[]){const label=document.createElement('label'),box=document.createElement('input');box.type='checkbox';box.checked=search.selected.has(sender.key);
     box.onchange=()=>{if(box.checked)search.selected.add(sender.key);else search.selected.delete(sender.key);requestMessageSearch(search);};
-    const caption=document.createElement('span');let display=sender.name;
+    const caption=document.createElement('span');let display=sender.displayName||sender.name;
     if(sender.key!=='own'&&state){const slot=['left','right'].find(s=>state[s]?.ownId===search.id&&state[s]?.radio===search.radio);
       const contact=slot?state[slot].nodes?.find(n=>n.id===sender.name):null;if(contact?.name&&contact.name!==sender.name)display=contact.name+' · '+sender.name;}
     caption.textContent=display+' ('+sender.count+')';label.append(box,caption);choices.appendChild(label);}

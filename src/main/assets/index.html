@@ -223,6 +223,7 @@
       <button type="button" onclick="openGeofenceHistory()"><strong>Geofence alerts</strong><span>View recorded alerts on the map</span></button>
       <button type="button" onclick="showSettingsPage('sounds')"><strong>Notifications</strong><span>Silence notifications, sounds and repeats</span></button>
       <h2>Data &amp; app</h2>
+      <button type="button" onclick="showSettingsPage('lora-settings')"><strong>Save / Load Settings</strong><span>Save and restore LoRa profiles for your MT and MC radios</span></button>
       <button type="button" onclick="showSettingsPage('backup')"><strong>App backup</strong><span>Export or merge radios, messages, Log and templates</span></button>
       <button type="button" onclick="showSettingsPage('channel-backup')"><strong>Channel backup</strong><span>Export channel chat as CSV</span></button>
       <button type="button" onclick="AndroidBridge.exportDebugLog()"><strong>Export debug log</strong><span>App diagnostics · up to 10 MB · excludes message bodies and keys</span></button>
@@ -230,6 +231,17 @@
       <button type="button" onclick="checkForUpdates()"><strong>Check for Updates</strong><span>Get the latest SV8TTL LoRa Dash from GitHub</span></button>
       <button type="button" onclick="showSettingsPage('about')"><strong>About</strong><span>Beta edition, credits and licenses</span></button>
     </div>
+    </div>
+    <div id="settings-lora-page" class="settings-subpage" hidden>
+      <button class="settings-back" type="button" onclick="showSettingsPage('home')">← Config</button>
+      <h2>Save / Load Settings</h2>
+      <p class="help">Save the connected radio's current LoRa settings before experimenting in its official app. Reconnect here and load a profile to return to those settings. Profiles stay on this phone and apply only to their original radio.</p>
+      <p class="help">MT: complete LoRa configuration, including preset/custom settings, region, frequency, power and hops. MC: frequency, bandwidth, spreading factor, coding rate, transmit power and client repeat. Channels, keys and other device settings are not included.</p>
+      <label for="lora-profile-radio">Radio</label><select id="lora-profile-radio" class="form-input" onchange="renderLoRaProfiles()"></select>
+      <label for="lora-profile-name">Profile name</label><input id="lora-profile-name" class="form-input" maxlength="80" placeholder="Before experimenting">
+      <div class="actions"><button id="lora-profile-save" type="button" onclick="saveLoRaProfile()">Save current settings</button><button type="button" onclick="AndroidBridge.getLoRaProfiles()">Refresh</button></div>
+      <p id="lora-profile-status" class="help" role="status" aria-live="polite"></p>
+      <div id="lora-profile-list"></div>
     </div>
     <div id="settings-presets-page" class="settings-subpage" hidden>
       <button class="settings-back" type="button" onclick="showSettingsPage('home')">← Config</button>
@@ -451,6 +463,7 @@
 <script src="diagnostics.js"></script><script src="chat-interactions.js"></script><script src="radio-presets.js"></script><script src="android.js"></script><script src="message-search.js"></script><script src="log.js"></script><script src="contacts.js"></script><script src="member-mode.js"></script><script src="usage-history.js"></script><script src="notification-silence.js"></script><script src="signal-history.js"></script><script src="maplibre-gl.js"></script><script src="pmtiles.js"></script><script src="protomaps-basemaps.js"></script><script src="map-full-style.js"></script><script src="map.js"></script>
 <script src="map-tracks.js"></script>
 <script src="persistent.js"></script>
+<script src="lora-settings.js"></script>
 </body>
 </html>
 

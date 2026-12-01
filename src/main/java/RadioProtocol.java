@@ -34,6 +34,7 @@ interface RadioProtocol {
         default void lastHeard(String id,long seconds) {}
         default void lastHeard(String id,long seconds,boolean viaRadio) {lastHeard(id,seconds);}
         default void radioSettings(String label) {}
+        default void loraSettingsResult(byte[] snapshot,boolean verified,String message) {}
         default void ownBattery(String label) {}
         default void pathReset(String id) {}
         default void favorite(String id,boolean value) {}
@@ -71,6 +72,8 @@ interface RadioProtocol {
     void receive(byte[] packet, Events events);
     ChannelAdmin channelAdmin();
     FavoriteAdmin favoriteAdmin();
+    LoRaSettingsAdmin loraAdmin();
+    byte[] loraSettings(byte[] restore,boolean verify);
     byte[] setFavorite(String id,boolean value);
     default byte[] setIgnored(String id,boolean value){throw new IllegalArgumentException("Ignore on radio requires Meshtastic");}
     default byte[] addChannel(String name,String mode,String secret){return channelAdmin().start(name,mode,secret);}
@@ -92,24 +95,31 @@ final class MeshtasticProtocol implements RadioProtocol {
     MeshtasticProtocol() { this(()->System.nanoTime()/1000000); }
     private final ChannelAdmin channelAdmin;
     private final FavoriteAdmin favoriteAdmin;
+    private final LoRaSettingsAdmin loraAdmin;
+    @Override public LoRaSettingsAdmin loraAdmin(){return loraAdmin;}
+    @Override public byte[] loraSettings(byte[] restore,boolean verify){
+        if(configuring||channelAdmin.blocked()||favoriteAdmin.blocked())throw new IllegalArgumentException("Wait for radio loading and current commands to finish.");
+        return loraAdmin.start("!"+String.format(java.util.Locale.ROOT,"%08x",myNode),restore,verify);
+    }
     @Override public FavoriteAdmin favoriteAdmin(){return favoriteAdmin;}
     @Override public byte[] setFavorite(String id,boolean value){
-        if(configuring||channelAdmin.blocked())throw new IllegalArgumentException("Wait for radio loading or channel setup");
+        if(loraAdmin.blocked()||configuring||channelAdmin.blocked())throw new IllegalArgumentException("Wait for radio loading or settings setup");
         return favoriteAdmin.start(id,value,null);
     }
     @Override public byte[] setIgnored(String id,boolean value){
-        if(configuring||channelAdmin.blocked())throw new IllegalArgumentException("Wait for radio loading or channel setup");
+        if(loraAdmin.blocked()||configuring||channelAdmin.blocked())throw new IllegalArgumentException("Wait for radio loading or settings setup");
         return favoriteAdmin.startIgnored(id,value);
     }
     @Override public byte[] addChannel(String name,String mode,String secret){
-        if(favoriteAdmin.blocked())throw new IllegalArgumentException("Wait for favorite update");
+        if(loraAdmin.blocked()||favoriteAdmin.blocked())throw new IllegalArgumentException("Wait for settings or favorite update");
         return channelAdmin.start(name,mode,secret);
     }
     @Override public ChannelAdmin channelAdmin(){return channelAdmin;}
-    @Override public byte[] nextCommand(){byte[] next=favoriteAdmin.next();return next!=null?next:channelAdmin.next();}
-    MeshtasticProtocol(java.util.function.LongSupplier clock) { this.clock=clock;channelAdmin=new ChannelAdmin(false,clock);favoriteAdmin=new FavoriteAdmin(false,clock); }
-    @Override public void cancelAll() { configuring=false;configNonce=0;configStage=0;channelAdmin.reset();favoriteAdmin.reset(); }
+    @Override public byte[] nextCommand(){if(loraAdmin.blocked())return loraAdmin.next();byte[] next=favoriteAdmin.next();return next!=null?next:channelAdmin.next();}
+    MeshtasticProtocol(java.util.function.LongSupplier clock) { this.clock=clock;channelAdmin=new ChannelAdmin(false,clock);favoriteAdmin=new FavoriteAdmin(false,clock);loraAdmin=new LoRaSettingsAdmin(false,clock); }
+    @Override public void cancelAll() { configuring=false;configNonce=0;configStage=0;channelAdmin.reset();favoriteAdmin.reset();loraAdmin.reset(); }
     @Override public byte[] poll(Events events) {
+        if(loraAdmin.blocked())return loraAdmin.poll(events);
         if(favoriteAdmin.active())return favoriteAdmin.poll(events);
         if(channelAdmin.active())return channelAdmin.poll(events);
         long now=clock.getAsLong();
@@ -199,6 +209,7 @@ final class MeshtasticProtocol implements RadioProtocol {
 
     @Override public byte[] initialCommand() {
         int nonce = CONFIG_ONLY;
+        loraAdmin.reset();
         channelAdmin.reset();
         favoriteAdmin.reset();
         configNonce=nonce;configuring=true;configNodes=configChannels=0;
@@ -211,6 +222,7 @@ final class MeshtasticProtocol implements RadioProtocol {
 
     @Override public byte[] sendChannel(int channel, String text) {return sendChannelReply(channel,text,0);}
     byte[] waypointCommand(String markId,String name,String description,double lat,double lon,int channel,String peer){
+        if(loraAdmin.blocked())throw new IllegalArgumentException("Wait for the settings operation, or reconnect to check it.");
         if(!MapData.valid(lat,lon)||channel<0||channel>7)throw new IllegalArgumentException("Invalid mark position or channel");
         if(name.length()>30||description.length()>100)throw new IllegalArgumentException("Mark name must be at most 30 characters and description at most 100");
         long destination=0xffffffffL;
@@ -231,6 +243,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         return new ProtoWire.Writer().bytes(1,packet).build();
     }
     @Override public byte[] sendChannelReply(int channel,String text,long replyId) {
+        if(loraAdmin.blocked())throw new IllegalArgumentException("Wait for the settings operation, or reconnect to check it.");
         byte[] utf8 = text.getBytes(StandardCharsets.UTF_8);
         if (utf8.length == 0 || utf8.length > 200) throw new IllegalArgumentException("Meshtastic text must be 1–200 UTF-8 bytes");
         ProtoWire.Writer dataWriter=new ProtoWire.Writer().varint(1,1).bytes(2,utf8);
@@ -245,6 +258,7 @@ final class MeshtasticProtocol implements RadioProtocol {
     }
 
     @Override public byte[] sendReaction(String peer,int channel,String number,long replyId) {
+        if(loraAdmin.blocked())throw new IllegalArgumentException("Wait for the settings operation, or reconnect to check it.");
         if(!(number.matches("[0-7]")||number.equals("👍"))||replyId<=0||replyId>0xffffffffL) throw new IllegalArgumentException("Choose thumbs up or 0 to 7 on a message with a packet reference");
         if(!peer.isEmpty()&&!peer.matches("![0-9a-fA-F]{8}")) throw new IllegalArgumentException("Invalid reaction recipient");
         long destination=peer.isEmpty()?0xffffffffL:Long.parseUnsignedLong(peer.substring(1),16);
@@ -254,6 +268,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         return new ProtoWire.Writer().bytes(1,packet).build();
     }
     @Override public byte[] nodeCommand(String action, String id, String text, int channel) {
+        if(loraAdmin.blocked())throw new IllegalArgumentException("Wait for the settings operation, or reconnect to check it.");
         if (!id.matches("![0-9a-fA-F]{8}")) throw new IllegalArgumentException("Invalid Meshtastic node ID");
         long destination = Long.parseUnsignedLong(id.substring(1), 16);
         int port;
@@ -618,6 +633,7 @@ final class MeshtasticProtocol implements RadioProtocol {
             else data.skip();
         }
         if(!mqtt)channelAdmin.receiveMt(from,port,requestId,body,events);
+        if(!mqtt)loraAdmin.receiveMt(from,port,requestId,body,events);
         if(!mqtt)favoriteAdmin.receiveMt(from,port,requestId,body,events);
         String sender = "!" + String.format("%08x", from);
         if(from!=myNode) events.lastHeard(sender,receivedAt,!mqtt);
@@ -785,8 +801,8 @@ final class MeshCoreProtocol implements RadioProtocol {
         configuredDirectAttempts=direct;configuredFloodAttempts=flood;
     }
     void stopFutureAttempts(long id) {DmSend job=dmSends.get(id);if(job!=null){job.total=job.attempt+1;job.stopRequested=true;}}
-    boolean busyForSend(){return favoriteAdmin.blocked()||initializing||syncInFlight||syncStalled||!operation.isEmpty()||discoveryId!=0||!dmSends.isEmpty();}
-    boolean splitCommandBusy(){return favoriteAdmin.blocked()||initializing||syncInFlight||syncStalled||!operation.isEmpty()||discoveryId!=0||dmSends.size()>=32;}
+    boolean busyForSend(){return loraAdmin.blocked()||favoriteAdmin.blocked()||initializing||syncInFlight||syncStalled||!operation.isEmpty()||discoveryId!=0||!dmSends.isEmpty();}
+    boolean splitCommandBusy(){return loraAdmin.blocked()||favoriteAdmin.blocked()||initializing||syncInFlight||syncStalled||!operation.isEmpty()||discoveryId!=0||dmSends.size()>=32;}
     String sendWaitReason() {
         if(syncStalled||operation.equals("dm-stalled"))return "Reconnect this radio: its previous operation timed out. Pending parts have not been sent.";
         if(initializing||syncInFlight)return "Waiting for MeshCore message loading to finish";
@@ -799,6 +815,13 @@ final class MeshCoreProtocol implements RadioProtocol {
     MeshCoreProtocol() { this(() -> System.nanoTime()/1000000L, () -> new SecureRandom().nextInt(7001)+1000); }
     private final ChannelAdmin channelAdmin;
     private final FavoriteAdmin favoriteAdmin;
+    private final LoRaSettingsAdmin loraAdmin;
+    @Override public LoRaSettingsAdmin loraAdmin(){return loraAdmin;}
+    @Override public byte[] loraSettings(byte[] restore,boolean verify){
+        if(!channelsLoaded||busyForSend()||syncRequested||pending!=null||traceTag!=0||channelAdmin.blocked())
+            throw new IllegalArgumentException("Wait for MeshCore loading and current radio commands to finish.");
+        return loraAdmin.start(ownKey,restore,verify);
+    }
     @Override public FavoriteAdmin favoriteAdmin(){return favoriteAdmin;}
     @Override public byte[] setFavorite(String id,boolean value){
         if(!channelsLoaded||busyForSend()||syncRequested||pending!=null||traceTag!=0||channelAdmin.blocked())
@@ -808,11 +831,12 @@ final class MeshCoreProtocol implements RadioProtocol {
     @Override public ChannelAdmin channelAdmin(){return channelAdmin;}
     @Override public byte[] addChannel(String name,String mode,String secret){
         if(favoriteAdmin.blocked())throw new IllegalArgumentException("Wait for favorite update, or reconnect after its timeout");
+        if(loraAdmin.blocked())throw new IllegalArgumentException("Wait for the settings operation, or reconnect to check it.");
         if(!channelsLoaded||initializing||syncInFlight||syncRequested||syncStalled||!operation.isEmpty()||!dmSends.isEmpty()||pending!=null||discoveryId!=0||traceTag!=0)
             throw new IllegalArgumentException("Wait for MeshCore loading and current radio commands to finish");
         return channelAdmin.start(name,mode,secret);
     }
-    MeshCoreProtocol(java.util.function.LongSupplier clock, java.util.function.IntSupplier jitter) { this.clock=clock;this.jitter=jitter;channelAdmin=new ChannelAdmin(true,clock);favoriteAdmin=new FavoriteAdmin(true,clock); }
+    MeshCoreProtocol(java.util.function.LongSupplier clock, java.util.function.IntSupplier jitter) { this.clock=clock;this.jitter=jitter;channelAdmin=new ChannelAdmin(true,clock);favoriteAdmin=new FavoriteAdmin(true,clock);loraAdmin=new LoRaSettingsAdmin(true,clock); }
     private static final class DmSend {
         final long id; final byte[] frame, key; final int directAttempts; int total;
         int attempt; long due=Long.MAX_VALUE; boolean resetDone, actualFlood,stopRequested;
@@ -825,9 +849,10 @@ final class MeshCoreProtocol implements RadioProtocol {
     private final java.util.Set<String> knownRoutes=new java.util.HashSet<>();
     private long commandDeadline;
     @Override public boolean automaticDeliveryPending(long id) { return dmSends.containsKey(id); }
-    @Override public void cancelAll() { dmSends.clear();acknowledgments.clear();repeats.clear();operation="";discoveryId=0;traceTag=0;tracePath=null;channelAdmin.reset();favoriteAdmin.reset(); }
+    @Override public void cancelAll() { dmSends.clear();acknowledgments.clear();repeats.clear();operation="";discoveryId=0;traceTag=0;tracePath=null;channelAdmin.reset();favoriteAdmin.reset();loraAdmin.reset(); }
     private void stopDm(long id) { dmSends.remove(id); }
     @Override public byte[] poll(Events events) {
+        if(loraAdmin.blocked())return loraAdmin.poll(events);
         if(favoriteAdmin.blocked())return favoriteAdmin.poll(events);
         if(channelAdmin.blocked())return channelAdmin.poll(events);
         long now=clock.getAsLong();
@@ -866,6 +891,7 @@ final class MeshCoreProtocol implements RadioProtocol {
         return null;
     }
     byte[] pollRadioUsage() {
+        if(loraAdmin.blocked())return null;
         if(favoriteAdmin.blocked())return null;
         if(channelAdmin.blocked())return null;
         long now=clock.getAsLong();
@@ -906,6 +932,7 @@ final class MeshCoreProtocol implements RadioProtocol {
     @Override public boolean requestPending(long id) { return pendingId==id&&!operation.isEmpty(); }
     boolean manualResetPending(long token){return token==pendingId && operation.equals("reset-path");}
     private void begin(String kind) {
+        if(loraAdmin.blocked())throw new IllegalArgumentException("Wait for settings, or reconnect after an unconfirmed operation.");
         if(favoriteAdmin.blocked())throw new IllegalArgumentException("Wait for favorite update, or reconnect after its timeout");
         if(channelAdmin.blocked())throw new IllegalArgumentException("Wait for channel setup, or reconnect after its timeout");
         if(syncStalled)throw new IllegalArgumentException("Reconnect this radio after its loading timeout");
@@ -938,6 +965,7 @@ final class MeshCoreProtocol implements RadioProtocol {
 
     @Override public byte[] initialCommand() {
         nextUsageAt=nextBatteryAt=0;
+        loraAdmin.reset();
         channelAdmin.reset();
         favoriteAdmin.reset();
         usageAt=-1;
@@ -1055,6 +1083,7 @@ final class MeshCoreProtocol implements RadioProtocol {
     @Override public void receive(byte[] packet, Events events) {
         if (packet.length == 0) return;
         int type = packet[0] & 255;
+        if(loraAdmin.receiveMc(packet,events))return;
         if(favoriteAdmin.receiveMc(packet,events))return;
         if(channelAdmin.stalled&&(type==0||type==1||type==18))return;
         if(channelAdmin.active() && type==18 && packet.length>=50)
@@ -1323,6 +1352,7 @@ final class MeshCoreProtocol implements RadioProtocol {
     }
 
     @Override public byte[] nextCommand() {
+        if(loraAdmin.blocked())return loraAdmin.next();
         if(favoriteAdmin.blocked())return favoriteAdmin.next();
         if(channelAdmin.blocked())return channelAdmin.next();
         if (pending != null) { byte[] result = pending; pending = null; return result; }

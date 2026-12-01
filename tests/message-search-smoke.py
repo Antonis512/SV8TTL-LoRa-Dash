@@ -35,24 +35,28 @@ with sync_playwright() as playwright:
       searchStoredMessages:(radio,id,peer,ch,query,selected,time,before,scope,request)=>{
         window.testSearch={radio,id,peer,ch,query,selected:JSON.parse(selected),scope,request}
       }};
-      savedNode={radio:'mt',id:'!11111111',channels:[{index:0,name:'Primary'}],messages:[]};
+      savedNode={radio:'mt',id:'!11111111',channels:[{index:0,name:'Primary'}],messages:[
+        {channel:0,sender:'!040850bc',displaySender:'Alice',text:'Saved before search',time:'12:00'}]};
       savedChannel=0;pendingSavedView={radio:'mt',id:'!11111111'};
       document.getElementById('settings-window-history').showModal();renderSavedHistory();""")
     dialog = page.locator("#settings-window-history")
     box = dialog.bounding_box()
     assert box and box["width"] >= 385 and box["height"] >= 839
     assert page.locator("#settings-window-history .window-x").is_visible()
+    assert "Alice" in page.locator(".my-node-messages .meta").inner_text()
     page.evaluate("""onMessageSearchSenders(window.testScope,[
-      {key:'own',name:'Me',count:5},{key:'sender:Alice',name:'Alice',count:8}])""")
+      {key:'own',name:'Me',count:5},{key:'sender:!040850bc',name:'!040850bc',displayName:'Alice',count:8}])""")
     request = page.evaluate("window.testSearch")
-    assert request["selected"] == ["own", "sender:Alice"]
+    assert request["selected"] == ["own", "sender:!040850bc"]
     page.evaluate("""onMessageSearchPage({scope:window.testScope,request:window.testSearch.request,
-      messages:[{id:55,sender:'Alice',displaySender:'Alice',text:'Directions here',displayText:'Directions here',
+      messages:[{id:55,sender:'!040850bc',displaySender:'Alice',text:'Directions here',displayText:'Directions here',
         time:'12:00',receivedAt:123,own:false,peer:'',channel:0}],more:false,beforeTime:123,beforeId:55})""")
     assert "Directions here" in page.locator(".my-node-messages").inner_text()
+    assert "Alice" in page.locator(".my-node-messages .meta").inner_text()
     page.locator("#saved-message-search .message-search-row button").first.click()
+    assert "Alice (8)" in page.locator("#saved-message-search .message-search-senders").inner_text()
     page.locator("#saved-message-search .message-search-senders input").first.uncheck()
-    assert page.evaluate("window.testSearch.selected") == ["sender:Alice"]
+    assert page.evaluate("window.testSearch.selected") == ["sender:!040850bc"]
     page.locator("#saved-message-search input[type=search]").fill("directions")
     page.wait_for_timeout(300)
     assert page.evaluate("window.testSearch.query") == "directions"

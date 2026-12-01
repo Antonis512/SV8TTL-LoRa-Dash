@@ -826,6 +826,10 @@ public final class MainActivity extends Activity {
         }
 
         void close() {
+            if(protocol!=null&&protocol.loraAdmin().active()){
+                loraMessage="Disconnected during settings operation. Reconnect, then use Check saved settings; some values may already have changed.";
+                protocol.loraAdmin().reset();loraSaveName="";
+            }
             if(protocol!=null && protocol.channelAdmin().active())channelSetupMessage="Disconnected during channel setup. Reconnect to check the radio.";
             usageGeneration=-1;
             ownRadioUsage="";ownBattery="";
@@ -1007,6 +1011,22 @@ public final class MainActivity extends Activity {
                 loadingStage=stage;loadingNodes=nodes;loadingChannels=channels;
                 state=stage+" · "+nodes+" nodes, "+channels+" channels";
                 publishRadioUpdate();
+            });
+        }
+        String loraSaveName="",loraMessage="";
+        @Override public void loraSettingsResult(byte[] snapshot,boolean verified,String message){
+            int attempt=generation;String device=ownId,radio=meshcore?"mc":"mt",name=loraSaveName;
+            main.post(()->{if(generation!=attempt)return;
+                loraSaveName="";loraMessage=message;
+                if(snapshot!=null&&!name.isEmpty())try{
+                    JSONArray profiles=loraProfiles();
+                    if(profiles.length()>=100)throw new IllegalArgumentException("The 100-profile limit was reached. Delete an old profile first.");
+                    profiles.put(new JSONObject().put("id",java.util.UUID.randomUUID().toString()).put("radio",radio).put("device",device)
+                        .put("deviceName",ownName).put("name",name).put("created",System.currentTimeMillis())
+                        .put("summary",LoRaSettingsAdmin.summary(meshcore,snapshot)).put("data",java.util.Base64.getEncoder().encodeToString(snapshot)));
+                    if(!getPreferences(0).edit().putString("lora_profiles_v1",profiles.toString()).commit())throw new IllegalArgumentException("Could not save settings on this phone.");
+                }catch(Exception error){loraMessage="Settings were not saved: "+error.getMessage();}
+                sendLoRaProfiles();
             });
         }
         @Override public void radioSettings(String label) {
@@ -2096,6 +2116,14 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void copyRadioChannels(String radio,String id){main.post(()->chooseChannelCopyTarget(radio,id));}
         @JavascriptInterface public void favoriteOwnRadio(String key){main.post(()->{RadioSession s=session(key);if(s==null)return;
             String pref="own_favorite:"+s.ownId;getPreferences(0).edit().putBoolean(pref,!getPreferences(0).getBoolean(pref,false)).apply();publish();});}
+        @JavascriptInterface public void getLoRaProfiles(){main.post(()->sendLoRaProfiles());}
+        @JavascriptInterface public void saveLoRaProfile(String radio,String device,String name){main.post(()->startLoRaProfile(radio,device,name,"",false));}
+        @JavascriptInterface public void loadLoRaProfile(String id,boolean check){main.post(()->confirmLoRaProfile(id,check));}
+        @JavascriptInterface public void deleteLoRaProfile(String id){main.post(()->{
+            try{JSONArray kept=new JSONArray(),all=loraProfiles();for(int i=0;i<all.length();i++)if(!all.getJSONObject(i).getString("id").equals(id))kept.put(all.get(i));
+                if(!getPreferences(0).edit().putString("lora_profiles_v1",kept.toString()).commit())throw new IllegalArgumentException("Could not delete profile.");sendLoRaProfiles();
+            }catch(Exception error){nodeActionResult(error.getMessage());}
+        });}
         @JavascriptInterface public void getNodeManagement(String radio,String id){main.post(()->sendNodeManagement(radio,id,""));}
         @JavascriptInterface public void getIgnoredNodes(){main.post(()->sendIgnoredNodes(""));}
         @JavascriptInterface public void setNodeIgnored(String device,String id,boolean ignored){main.post(()->setNodeIgnoredOnRadio(managedRadio("mt",device),id,ignored));}
@@ -2109,6 +2137,7 @@ public final class MainActivity extends Activity {
             try{
                 if(new JSONObject(getPreferences(0).getString("member_config","{}")).optBoolean("enabled"))throw new IllegalArgumentException("Node management is unavailable in member mode");
                 if(s==null||!s.connected||s.loading||s.protocol==null)throw new IllegalArgumentException("Connect this radio and wait for its channels");
+                if(s.protocol.loraAdmin().blocked())throw new IllegalArgumentException("Wait for the settings operation, or reconnect to check it.");
                 byte[] frame=s.protocol.channelAdmin().remove(index,expectedName);
                 s.channelSetupMessage="Removing channel… waiting for radio verification.";s.send(frame);sendNodeManagement(radio,id,"");
             }catch(IllegalArgumentException|JSONException error){sendNodeManagement(radio,id,error.getMessage());}
@@ -2218,7 +2247,8 @@ public final class MainActivity extends Activity {
             messageSearchWorker.execute(()->{try{
                 if(!validSearchScope(radio,id,peer,channel))return;
                 JSONArray choices=new JSONArray();for(ChatStore.SearchSenders sender:chatStore.searchSenders(radio,id,peer,channel))
-                    choices.put(new JSONObject().put("key",sender.key()).put("name",sender.own?"Me":sender.sender).put("count",sender.count));
+                    choices.put(new JSONObject().put("key",sender.key()).put("name",sender.own?"Me":sender.sender)
+                            .put("displayName",sender.own?"Me":storedContactName(radio,id,sender.sender)).put("count",sender.count));
                 main.post(()->{if(pageReady&&!closing)web.evaluateJavascript("window.onMessageSearchSenders("+JSONObject.quote(scope)+","+choices+")",null);});
             }catch(Exception error){debug("Could not list message senders");}});
         }
@@ -2234,7 +2264,8 @@ public final class MainActivity extends Activity {
                         .put("id",m.id).put("sender",m.sender).put("text",m.text).put("time",displayTime(m.receivedAt))
                         .put("receivedAt",m.receivedAt).put("own",m.own).put("delivery",m.delivery).put("peer",m.peer)
                         .put("channel",m.channel).put("hops",m.hops).put("packetId",m.packetId).put("replyId",m.replyId)
-                        .put("displaySender",identity.sender).put("displayText",identity.body));}
+                        .put("senderName",m.own?"Me":storedContactName(radio,id,identity.sender))
+                        .put("displaySender",m.own?"Me":storedContactName(radio,id,identity.sender)).put("displayText",identity.body));}
                 long cursorTime=page.messages.isEmpty()?0:page.messages.get(page.messages.size()-1).receivedAt;
                 long cursorId=page.messages.isEmpty()?0:page.messages.get(page.messages.size()-1).id;
                 JSONObject result=new JSONObject().put("scope",scope).put("request",request).put("messages",messages)
@@ -2427,6 +2458,55 @@ public final class MainActivity extends Activity {
         if ("mc".equals(id)) return selectedMc;
         return sessions.get(id);
     }
+    private JSONArray loraProfiles() throws JSONException {return new JSONArray(getPreferences(0).getString("lora_profiles_v1","[]"));}
+    private JSONObject loraProfile(String id) throws JSONException {
+        JSONArray all=loraProfiles();for(int i=0;i<all.length();i++)if(all.getJSONObject(i).getString("id").equals(id))return all.getJSONObject(i);
+        throw new IllegalArgumentException("Saved settings profile no longer exists.");
+    }
+    private void sendLoRaProfiles(){
+        if(!pageReady||closing)return;
+        try{
+            JSONArray radios=new JSONArray(),profiles=new JSONArray();
+            for(RadioSession s:sessions.values())if(s.connected&&!s.ownId.isEmpty())radios.put(new JSONObject()
+                .put("radio",s.meshcore?"mc":"mt").put("device",s.ownId).put("name",s.ownName)
+                .put("ready",!s.loading&&s.protocol!=null&&!s.protocol.loraAdmin().blocked())
+                .put("message",s.loading?"Wait for radio loading to finish.":s.loraMessage));
+            JSONArray all=loraProfiles();for(int i=0;i<all.length();i++){
+                JSONObject p=new JSONObject(all.getJSONObject(i).toString());p.remove("data");profiles.put(p);
+            }
+            web.evaluateJavascript("window.onLoRaProfiles("+new JSONObject().put("radios",radios).put("profiles",profiles)+")",null);
+        }catch(Exception error){nodeActionResult("Could not read saved LoRa settings: "+error.getMessage());}
+    }
+    private void startLoRaProfile(String radio,String device,String name,String profileId,boolean check){
+        RadioSession s=managedRadio(radio,device);
+        try{
+            if(new JSONObject(getPreferences(0).getString("member_config","{}")).optBoolean("enabled"))throw new IllegalArgumentException("Radio settings are unavailable in member mode.");
+            if(s==null||s.loading||s.protocol==null)throw new IllegalArgumentException("Connect this radio and wait for loading to finish.");
+            byte[] data=null;
+            if(profileId.isEmpty()){
+                name=name.trim();if(name.isEmpty()||name.length()>80)throw new IllegalArgumentException("Enter a profile name of 1–80 characters.");
+                if(loraProfiles().length()>=100)throw new IllegalArgumentException("Delete an old profile before saving another (maximum 100).");
+            }else{
+                JSONObject profile=loraProfile(profileId);
+                if(!profile.getString("radio").equals(radio)||!profile.getString("device").equals(device))throw new IllegalArgumentException("This profile belongs to a different radio.");
+                data=java.util.Base64.getDecoder().decode(profile.getString("data"));
+            }
+            byte[] frame=s.protocol.loraSettings(data,check);
+            s.loraSaveName=profileId.isEmpty()?name:"";
+            s.loraMessage=profileId.isEmpty()?"Reading current settings from radio…":check?"Checking saved settings against radio…":"Applying saved settings… waiting for radio verification. MT may reboot; reconnect and check if interrupted.";
+            s.send(frame);sendLoRaProfiles();
+        }catch(Exception error){if(s!=null)s.loraMessage=error.getMessage();nodeActionResult(error.getMessage());sendLoRaProfiles();}
+    }
+    private void confirmLoRaProfile(String id,boolean check){
+        try{
+            JSONObject p=loraProfile(id);String radio=p.getString("radio"),device=p.getString("device");
+            if(check){startLoRaProfile(radio,device,"",id,true);return;}
+            new AlertDialog.Builder(this).setTitle(ui("Load saved settings"))
+                .setMessage(p.getString("name")+"\n"+p.optString("deviceName",device)+" · "+radio.toUpperCase(java.util.Locale.ROOT)+" · "+device+"\n\n"+p.getString("summary")
+                    +"\n\n"+ui("Replace this radio's LoRa settings with this profile? MT restores the complete LoRa configuration. Channels and keys are not included. The radio may reboot; reconnect and use Check saved settings if verification is interrupted."))
+                .setNegativeButton(ui("Cancel"),null).setPositiveButton(ui("Load settings"),(dialog,which)->startLoRaProfile(radio,device,"",id,false)).show();
+        }catch(Exception error){nodeActionResult(error.getMessage());}
+    }
     private RadioSession managedRadio(String radio,String id){
         for(RadioSession s:sessions.values())if(s.connected&&s.ownId.equals(id)&&radio.equals(s.meshcore?"mc":"mt"))return s;
         return null;
@@ -2454,6 +2534,7 @@ public final class MainActivity extends Activity {
             new AlertDialog.Builder(this).setTitle(ui("Copy ")+title+"?").setMessage(source.ownName+" → "+target.ownName+ui(". Only a reported empty slot will be used. Existing names are skipped; the primary channel and radio settings stay unchanged."))
                 .setNegativeButton(ui("Cancel"),null).setPositiveButton(ui("Copy"),(dialog,which)->{
                     try{
+                        if(target.protocol.loraAdmin().blocked())throw new IllegalArgumentException("Wait for the settings operation, or reconnect to check it.");
                         target.send(plan.prepare(source.protocol.channelAdmin(),target.protocol.channelAdmin(),source.connected&&!source.loading,target.connected&&!target.loading,source.generation,target.generation,source.channelNames.get(slot)));nodeActionResult(ui("Copy submitted. Check destination channel management for radio verification."));
                     }catch(IllegalArgumentException error){nodeActionResult(error.getMessage());}
                 }).show();
@@ -2633,6 +2714,11 @@ public final class MainActivity extends Activity {
                 &&peer!=null&&peer.length()<160&&(peer.isEmpty()?channel>=0:channel==-1)
                 &&chatStore.getRadio(radio,id)!=null;
     }
+    private String storedContactName(String radio,String device,String sender) {
+        String name=getPreferences(0).getString("contact_name:"+radio+":"+device+":"+sender,sender);
+        return name==null||name.trim().isEmpty()?sender:name;
+    }
+
     private void viewSaved(String radio,String id) {
         if(chatStore.getRadio(radio,id)==null || !pageReady) return;
         int revision=++savedViewRevision;
@@ -2642,10 +2728,13 @@ public final class MainActivity extends Activity {
             JSONArray channels=new JSONArray(), messages=new JSONArray();
             for(ChatStore.SavedChannel c:chatStore.channels(radio,id))
                 channels.put(new JSONObject().put("index",c.index).put("name",c.name));
-            for(ChatStore.Message m:chatStore.recent(radio,id))
+            for(ChatStore.Message m:chatStore.recent(radio,id)) {
+                ChatStore.SearchIdentity identity=ChatStore.searchIdentity(m.radio,m.own,m.sender,m.text);
                 messages.put(new JSONObject().put("channel",m.channel).put("peer",m.peer).put("packetId",m.packetId).put("replyId",m.replyId).put("reaction",m.reaction)
                         .put("sender",m.sender).put("text",m.text).put("time",displayTime(m.receivedAt))
+                        .put("displaySender",m.own?"Me":storedContactName(radio,id,identity.sender)).put("displayText",identity.body)
                         .put("receivedAt",m.receivedAt).put("own",m.own).put("delivery",m.delivery).put("hops",m.hops).put("heardRepeats",m.heardRepeats).put("paths",new JSONArray(m.paths)));
+            }
             data.put("channels",channels).put("messages",messages);
             main.post(()->{if(pageReady&&!closing&&revision==savedViewRevision)web.evaluateJavascript("window.onSavedNode("+data.toString()+")",null);});
         } catch(JSONException error) { android.util.Log.e("OverMesh","Saved history error",error); }
@@ -3104,7 +3193,7 @@ public final class MainActivity extends Activity {
         return p.contains("favorite_pending:"+scope)||(!intent.isEmpty()&&!intent.equals(p.getString("favorite_seen:"+scope,"")));
     }
     private boolean pumpFavorites(RadioSession s){
-        if(!s.connected||s.loading||s.ownId.isEmpty()||s.protocol==null||s.protocol.favoriteAdmin().blocked()||!s.favoriteInFlight.isEmpty())return false;
+        if(!s.connected||s.loading||s.ownId.isEmpty()||s.protocol==null||s.protocol.loraAdmin().blocked()||s.protocol.favoriteAdmin().blocked()||!s.favoriteInFlight.isEmpty())return false;
         long now=SystemClock.elapsedRealtime();if(now<s.favoritePumpAt)return false;s.favoritePumpAt=now+1000;
         SharedPreferences prefs=getPreferences(0);
         for(Map.Entry<String,Boolean> node:s.radioFavorites.entrySet()){

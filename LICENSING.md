@@ -1,5 +1,9 @@
 # Licensing and provenance for SV8TTL LoRa Dash
 
+## 1 December 2026 — 0.10.43 APK and source publication authorized
+
+The user requested an APK build and GitHub update for Saved Messages sender-name resolution and Save / Load Settings. This supersedes the earlier no-build instruction. LoRa profiles, protocol transactions, UI, translations and tests are locally authored using the official protocol references listed in LORA-PROFILES-2026-12-01.md; no third-party implementation code or assets were copied. Existing MIT attribution, provenance, application ID and signing configuration are preserved. This remains an independent Android adaptation based on OverMesh Lite, not an official OverMesh release. Production signing and replacement licensing remain undecided. Physical MT/MC restore, reconnect and Android inset validation remains pending.
+
 ## 1 December 2026 — 0.10.42 publication authorized
 
 The user requested updating GitHub with the pending route alignment/deletion, retained last-known position, sender-side trails, own-node DM routing and historical reception-settings corrections. Implementation and regression tests are locally authored; no third-party code or assets were added. Existing MIT attribution, provenance, application ID and signing configuration are preserved. This remains an independent Android adaptation based on OverMesh Lite, not an official OverMesh release. Production signing and replacement licensing remain undecided. Physical MC/MT and phone inset validation remains pending.

@@ -11,6 +11,7 @@ SV8TTL LoRa Dash is a standalone Android app for using MeshCore and Meshtastic n
 - **Sending controls:** split long messages within supported limits, send to selected destinations, and pause or continue sending chains.
 - **Notifications:** configure sounds and silence alerts globally, by contact or by node.
 - **Records and backups:** keep notes and templates, export conversations, and export or merge app backups.
+- **LoRa profiles:** save current MT or MC settings on the phone and restore them to the same radio after experimenting. Read-back checks verify restored settings; channels and keys are separate.
 - **Language:** select English or Greek in Config. Names, message contents and technical identifiers remain unchanged; unmapped interface text falls back to English.
 
 Detailed instructions: [English manual](USER-MANUAL.md) · [Ελληνικό εγχειρίδιο](USER-MANUAL-el.md).

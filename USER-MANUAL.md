@@ -268,6 +268,12 @@ Opens three groups in this order:
 
 Opens **Export full backup**, followed by **Import full backup**. Export saves radios, messages, settings, Log, Map records and installed map packs to a ZIP file through Android's file picker. Import merges missing data while keeping existing settings and histories. Older full JSON backups still import. Presets and destination sets are included; Signal Quality history is excluded. See [Back up and restore](#9-back-up-and-restore) for migration details.
 
+#### Save / Load Settings
+
+Open **Config → Data & app → Save / Load Settings**, select a connected radio, enter a profile name and choose **Save current settings**. The app reads the radio's current settings and stores a named profile on this phone. After changing settings in the official app, disconnect that app, reconnect the same radio here and choose **Load settings** beside the profile. Review the confirmation before applying it.
+
+MT profiles preserve the complete LoRa configuration. MC profiles preserve frequency, bandwidth, spreading factor, coding rate, transmit power and client repeat. Channels, keys and other device settings are excluded. Profiles apply only to their original radio. **Check saved settings** compares without changing the radio; **Delete** removes only the phone's profile. An interrupted restore can leave some values changed. If MT reboots, reconnect and check again. Physical-radio validation is still pending for this Beta feature.
+
 #### Channel backup
 
 In **Config → Notifications**, **New Node Seen** controls alerts for newly seen MT nodes after the radio’s initial sync.

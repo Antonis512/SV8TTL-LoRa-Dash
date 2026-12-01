@@ -15,7 +15,8 @@ import org.json.JSONArray;
 /** Device tests use a separate database and chain directory, never the user's history. */
 public final class HistoryInstrumentation extends Instrumentation {
     private static void check(boolean value,String message){if(!value)throw new AssertionError(message);}
-    @Override public void onCreate(Bundle args){super.onCreate(args);start();}
+    private boolean routesOnly;
+    @Override public void onCreate(Bundle args){super.onCreate(args);routesOnly=args!=null&&"true".equals(args.getString("routesOnly"));start();}
     @Override public void onStart(){
         Bundle report=new Bundle();ChatStore store=null;
         try {
@@ -26,7 +27,9 @@ public final class HistoryInstrumentation extends Instrumentation {
                 @Override public SQLiteDatabase openOrCreateDatabase(String name,int mode,SQLiteDatabase.CursorFactory factory,android.database.DatabaseErrorHandler handler){return SQLiteDatabase.openOrCreateDatabase(getDatabasePath(name).getPath(),factory,handler);}
             };
             File dbFile=context.getDatabasePath("chat-history.db");dbFile.getParentFile().mkdirs();SQLiteDatabase.deleteDatabase(dbFile);
-            store=new ChatStore(context);store.saveRadio("mc","radio-a","Test","");
+            store=new ChatStore(context);
+            if(routesOnly){RouteAssertions.run(store);report.putString("stream","Route storage checks passed: latest point retention, older-report rejection, receiver/sender/channel isolation, new reports, sent provenance and legacy promotion.\n");finish(Activity.RESULT_OK,report);return;}
+            store.saveRadio("mc","radio-a","Test","");
             for(int i=0;i<250;i++)store.save("mc","radio-a",0,"sender","m"+i,"",1000+i,false,"","");
             long oldest=store.save("mc","radio-a",0,"sender","Imported old","",1,false,"","");
             long unknown=store.save("mc","radio-a",0,"sender","Unknown","",0,false,"","");
@@ -211,7 +214,8 @@ public final class HistoryInstrumentation extends Instrumentation {
                 if(n.getString("device").equals("restored-precision-rx"))restoredPrecision=n.getInt("precisionBits")==32&&n.getLong("fixTime")==positionTime;
             }
             check(restoredPrecision,"Position metadata survives backup restore and database reopen");
-            report.putString("stream","History, contacts, backup, chain limits/restart and offline node/position metadata persistence tests passed\n");finish(Activity.RESULT_OK,report);
+            RouteAssertions.run(store);
+            report.putString("stream","Routes, History, contacts, backup, chain limits/restart and offline node/position metadata persistence tests passed\n");finish(Activity.RESULT_OK,report);
         }catch(Throwable error){report.putString("stream",android.util.Log.getStackTraceString(error));finish(Activity.RESULT_CANCELED,report);}
         finally{if(store!=null)store.close();}
     }

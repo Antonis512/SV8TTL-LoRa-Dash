@@ -29,6 +29,18 @@ final class MapLocationHistory {
         if(rows==null)return;long now=System.currentTimeMillis();
         for(int i=0;i<rows.length();i++){JSONObject p=rows.getJSONObject(i);record(db,p.getString("radio"),p.getString("device"),p.getString("stream"),p.getString("sender"),p.getString("label"),p.getInt("channel"),p.getDouble("lat"),p.getDouble("lon"),p.getLong("time"),now);}
     }
+    static void delete(SQLiteDatabase db,String radio,String device,String sender,int channel,long from,long to){
+        String where="radio=? AND device=? AND sender=? AND channel=? AND time>=? AND time<=?";
+        String[] args={radio,device,sender,Integer.toString(channel),Long.toString(from),Long.toString(to)};
+        db.beginTransaction();
+        try{
+            java.util.List<String> streams=new java.util.ArrayList<>();
+            try(Cursor c=db.rawQuery("SELECT DISTINCT stream FROM map_shared_positions WHERE "+where,args)){while(c.moveToNext())streams.add(c.getString(0));}
+            db.delete("map_shared_positions",where,args);
+            for(String stream:streams)db.delete("map_items","id=? AND radio=? AND device=? AND NOT EXISTS(SELECT 1 FROM map_shared_positions WHERE stream=?)",new String[]{stream,radio,device,stream});
+            db.setTransactionSuccessful();
+        }finally{db.endTransaction();}
+    }
     static void prune(SQLiteDatabase db,long now){
         String cutoff=Long.toString(now-RETENTION);db.beginTransaction();
         try{

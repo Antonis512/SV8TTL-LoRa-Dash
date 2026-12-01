@@ -449,7 +449,17 @@ function showConversationDelete(slot,peer) {
   });
   dialogAction(card,tr('Cancel'),()=>el('dm-context').hidden=true);
 }
+let pendingOwnDm=null;
+function ownDmSource(radio,peer){
+ const type=radioType(radio);
+ return (state.devices||[]).find(d=>d.radio===type&&d.id!==peer&&!d.loading&&(d.pathNodes||[]).some(n=>n.id===peer));
+}
 function selectDmPeer(radio,peer) {
+ if(peer===state[radio]?.ownId){
+  const source=ownDmSource(radio,peer);if(!source)return;
+  const slot=chatSlot(radio);pendingOwnDm={slot,key:source.key,peer};
+  AndroidBridge.selectChatDevice(slot,radioType(radio),source.key);return;
+ }
   radio=chatSlot(radio);dmMode=true;
   saveDmDraft();
   dmSelection={radio,peer};
@@ -604,7 +614,9 @@ function nodeInfrastructure(entry) {
   return /repeater|router|sensor|room server/i.test(entry.role||'');
 }
 function nodeMessageable(radio,entry) {
-  if(!entry || entry.savedOnly || entry.id===state[radio].ownId || !state[radio].connected) return false;
+  if(!entry)return false;
+  if(entry.id===state[radio].ownId)return !!ownDmSource(radio,entry.id);
+  if(entry.savedOnly || !state[radio].connected) return false;
   if(radioType(radio)==='mc') return entry.role==='User' || entry.role==='Room server';
   return /^![0-9a-fA-F]{8}$/.test(entry.id) &&
     !/^!(00000000|ffffffff)$/i.test(entry.id);
@@ -644,6 +656,7 @@ function nodeDetails(radio, entry) {
   nodeButton(details,tr('Assign to Contact'),'',radio,entry,()=>assignNodeToContact(radio,entry));
   if(entry.id!==state[radio].ownId) nodeButton(details,tr('Forget Node'),'',radio,entry,()=>forgetNode(radio,entry));
   if(entry.ownRadio){
+    if(nodeMessageable(radio,entry))nodeButton(details,tr('DM'),'dm',radio,entry,()=>openDmForNode(radio,entry));
     nodeButton(details,entry.favorite?tr('★ Favorited on phone'):tr('☆ Favorite on phone'),'',radio,entry,()=>AndroidBridge.favoriteOwnRadio(state[radio].key));
     details.appendChild(node('p','help',tr('Own radio statistics: ')+(entry.ownStats||tr('Waiting for radio statistics'))));
     return details;
@@ -1121,6 +1134,13 @@ window.onRadioState = function (next) {
   if(state&&['left','right'].some(slot=>state[slot]?.historyRevision!==next[slot]?.historyRevision))historyPages.clear();
   const memberChanged=!!state?.memberConfig?.enabled!==!!next.memberConfig?.enabled;
   state = next;
+  if(pendingOwnDm&&state[pendingOwnDm.slot]?.key===pendingOwnDm.key){
+   const pending=pendingOwnDm;pendingOwnDm=null;
+   if(state[pending.slot].connected&&state[pending.slot].nodes.some(n=>n.id===pending.peer&&!n.savedOnly)){
+    dmSelection={radio:pending.slot,peer:pending.peer};dmMode=true;network=pending.slot;
+    el('dm-input').value=dmDrafts.get(dmDraftKey(pending.slot,pending.peer))||'';
+   }
+  }
   applyAppLanguage(next.appLanguage??next.memberLanguage??'en');
   if(newNodeTarget && state.mt.ownId===newNodeTarget.device){
     const target=newNodeTarget;newNodeTarget=null;

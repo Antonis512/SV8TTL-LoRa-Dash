@@ -12,12 +12,26 @@ import java.util.List;
 /** Local map records. Radio identity and receiving device are kept separate. */
 final class MapData {
     private final ChatStore store;
-    MapData(ChatStore store){this.store=store;}
+    MapData(ChatStore store){this(store,false);}
+    MapData(ChatStore store,boolean promote){this.store=store;if(promote)promoteSharedPositions();}
+    // Older builds retained shared trails without updating the node's last-known point.
+    private void promoteSharedPositions(){
+        try(Cursor c=db().rawQuery("SELECT p.radio,p.device,p.sender,p.label,p.lat,p.lon,p.time FROM map_shared_positions p WHERE p.time=(SELECT MAX(q.time) FROM map_shared_positions q WHERE q.radio=p.radio AND q.device=p.device AND q.sender=p.sender)",null)){
+            while(c.moveToNext())sharedNodePosition(c.getString(0),c.getString(1),c.getString(2),c.getString(3),c.getDouble(4),c.getDouble(5),c.getLong(6));
+        }
+    }
+    private void sharedNodePosition(String radio,String device,String sender,String label,double lat,double lon,long time){
+        if(!MapLocationHistory.recent(time,System.currentTimeMillis())||!valid(lat,lon))return;
+        boolean own=sender.equals(device);
+        node(radio,device,sender,label,"",new NodePosition(lat,lon,time,0,time,32,own?"shared_phone_sent":"shared_phone_received"),false);
+        if(!own)heard(radio,device,sender,time/1000);
+    }
     private SQLiteDatabase db(){return store.getWritableDatabase();}
     static boolean valid(double lat,double lon){return NodePosition.valid(lat,lon);}
     void prune(){MapLocationHistory.prune(db(),System.currentTimeMillis());}
     void sharedLocation(String radio,String device,String stream,String sender,String label,int channel,double lat,double lon,long time){
         MapLocationHistory.record(db(),radio,device,stream,sender,label,channel,lat,lon,time,System.currentTimeMillis());
+        sharedNodePosition(radio,device,sender,label,lat,lon,time);
     }
     void node(String radio,String device,String id,String name,String role,double lat,double lon,boolean fresh) {
         node(radio,device,id,name,role,new NodePosition(lat,lon,0,0,fresh?System.currentTimeMillis():0,0,"legacy"),fresh);
@@ -117,6 +131,12 @@ final class MapData {
         ContentValues v=new ContentValues();v.put("id",id);v.put("kind",kind);v.put("title",title);v.put("description",item.optString("description","").substring(0,Math.min(2000,item.optString("description","").length())));v.put("geometry",geometry.toString());v.put("enabled",item.optBoolean("enabled",true)?1:0);v.put("radio",item.optString("radio",""));v.put("device",item.optString("device",""));v.put("channel",item.optInt("channel",-1));v.put("created",created);v.put("edited",edited);db().insertWithOnConflict("map_items",null,v,SQLiteDatabase.CONFLICT_REPLACE);
     }
     void delete(String id){db().delete("map_items","id=?",new String[]{id});db().delete("map_geofence_state","item=?",new String[]{id});db().delete("map_shared_positions","stream=?",new String[]{id});}
+    void deleteSharedRoute(JSONObject route)throws JSONException{
+        String radio=route.getString("radio"),device=route.getString("device"),sender=route.getString("sender");
+        long from=route.getLong("from"),to=route.getLong("to");
+        if(!(radio.equals("mc")||radio.equals("mt"))||device.isEmpty()||sender.isEmpty()||from<0||to<from)throw new JSONException("Invalid route");
+        MapLocationHistory.delete(db(),radio,device,sender,route.getInt("channel"),from,to);
+    }
     static String geofenceNodeKey(String radio,String node) {
         String key=node.toLowerCase(java.util.Locale.ROOT);
         return "mc".equals(radio)&&key.matches("[0-9a-f]{64}")?key.substring(0,12):key;
@@ -221,7 +241,7 @@ final class MapData {
         }
         for(int i=0;i<items.length();i++)put(items.getJSONObject(i),true);
         if(fs!=null)for(int i=0;i<fs.length();i++){JSONObject f=fs.getJSONObject(i);ContentValues v=new ContentValues();v.put("item",f.getString("item"));v.put("radio",f.getString("radio"));v.put("device",f.getString("device"));v.put("node",f.getString("node"));v.put("inside",f.optInt("inside",0)==2?2:f.optInt("inside",0)!=0?1:0);db.insertWithOnConflict("map_geofence_state",null,v,SQLiteDatabase.CONFLICT_IGNORE);}
-        MapLocationHistory.merge(db,data.optJSONArray("sharedPositions"));prune();
+        MapLocationHistory.merge(db,data.optJSONArray("sharedPositions"));promoteSharedPositions();prune();
     }
     private static boolean validIdentity(String radio,String device,String node){return (radio.equals("mc")||radio.equals("mt"))&&device.length()>0&&device.length()<160&&node.length()>0&&node.length()<160;}
 }

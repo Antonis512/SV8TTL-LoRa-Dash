@@ -1,6 +1,38 @@
 'use strict';
 const mapHistoryAge=30*86400000,mapTrackGap=30*60000;
-let selectedMapTrail=null;
+let selectedMapTrail=null,selectedSharedRoute=null;
+function sharedRouteKey(p){return JSON.stringify([p.radio,p.device,p.sender,p.channel]);}
+function selectSharedRoute(key){selectedSharedRoute=key;drawDirectionalTracks();
+ for(const pin of document.querySelectorAll('.map-shared-location'))pin.classList.toggle('route-selected',pin.dataset.route===key);
+}
+function routeAtPoint(point){
+ if(mapDrawing||!mapView.getLayer('map-location-hit-line'))return null;
+ return mapView.queryRenderedFeatures(point,{layers:['map-location-hit-line']}).find(f=>f.properties.route)?.properties.route||null;
+}
+function showRouteDelete(key){
+ if(key!==selectedSharedRoute)return;
+ const points=visibleSharedTracks().find(p=>sharedRouteKey(p[0])===key);if(!points)return;
+ const first=points[0],last=points.at(-1);
+ let dialog=el('map-route-dialog');if(dialog)dialog.remove();
+ dialog=mapText('dialog','','map-route-dialog');dialog.id='map-route-dialog';
+ dialog.append(mapText('h3',last.label||last.sender),mapText('p',last.sender+' · '+last.radio.toUpperCase()+' · '+last.device+' · '+last.channel),mapText('p',points.length+' position reports · '+mapDate(first.time)+' — '+mapDate(last.time)),mapText('p','Delete these saved route reports from this phone? The node’s latest known position and Chat messages remain. New position reports can start a new route.'));
+ mapButton(dialog,tr('Delete'),()=>{AndroidBridge.deleteSharedRoute(JSON.stringify({radio:first.radio,device:first.device,sender:first.sender,channel:first.channel,from:first.time,to:last.time}));selectedSharedRoute=null;dialog.close();});
+ mapButton(dialog,tr('Cancel'),()=>dialog.close());document.body.append(dialog);dialog.showModal();
+}
+function bindRouteHold(element,getKey){
+ let timer=null,start=null;
+ const cancel=()=>{clearTimeout(timer);timer=null;start=null;};
+ element.addEventListener('pointerdown',e=>{cancel();if(e.button!==0)return;const key=getKey(e);if(!key||key!==selectedSharedRoute)return;start=[e.clientX,e.clientY];timer=setTimeout(()=>{cancel();showRouteDelete(key);},650);});
+ element.addEventListener('pointermove',e=>{if(start&&Math.hypot(e.clientX-start[0],e.clientY-start[1])>10)cancel();});
+ for(const type of ['pointerup','pointercancel','pointerleave'])element.addEventListener(type,cancel);
+ element.addEventListener('contextmenu',e=>{const key=getKey(e);if(key&&key===selectedSharedRoute){e.preventDefault();cancel();showRouteDelete(key);}});
+}
+function installSharedRouteActions(){
+ const canvas=mapView.getCanvas();
+ bindRouteHold(canvas,e=>{const b=canvas.getBoundingClientRect();return routeAtPoint([e.clientX-b.left,e.clientY-b.top]);});
+ mapView.on('click',e=>{if(mapDrawing)return;const key=routeAtPoint(e.point);if(key)selectSharedRoute(key);});
+}
+
 function orderedTrackPoints(points,now=Date.now()){
  const sorted=points.filter(p=>Number.isFinite(p.lat)&&Number.isFinite(p.lon)&&Math.abs(p.lat)<=90&&Math.abs(p.lon)<=180&&p.time>=now-mapHistoryAge&&p.time<=now+300000).slice().sort((a,b)=>a.time-b.time||a.lat-b.lat||a.lon-b.lon);
  const out=[];for(const p of sorted){const last=out.at(-1);if(last&&last.time===p.time&&last.lat===p.lat&&last.lon===p.lon)continue;out.push(p);}return out;
@@ -32,7 +64,7 @@ function visibleSharedTracks(){
   if(contact!=='all'||mapContactGroups.length){const linked=people.filter(c=>(c.nodes||[]).some(n=>n.radio===p.radio&&geofenceNodeKey(n.radio,n.id)===geofenceNodeKey(p.radio,p.sender)));if(!linked.some(c=>(contact==='all'||c.id===contact)&&(!mapContactGroups.length||mapContactGroups.some(id=>(c.categories||[]).includes(id)))))continue;}
   // Waypoint IDs may change between manual sends and persistent jobs. They
   // identify map items, not the person moving; also join previously saved IDs.
-  const key=JSON.stringify([p.radio,p.device,p.sender,p.channel]);if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(p);
+  const key=sharedRouteKey(p);if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(p);
  }
  return [...grouped.values()].map(points=>orderedTrackPoints(points)).filter(points=>points.length);
 }
@@ -52,26 +84,31 @@ function drawDirectionalTracks(){
  const features=[],arrows=[],tracks=visibleSharedTracks();
  if(selectedMapTrail&&mapFilterRows().some(n=>sameMapNode(n,selectedMapTrail))){const n=selectedMapTrail,from=mapMoment(el('map-from').value),to=mapMoment(el('map-to').value);tracks.push(orderedTrackPoints(mapData.positions.filter(p=>p.radio===n.radio&&p.device===n.device&&p.node===n.id&&(!from||p.time>=from)&&(!to||p.time<=to))));}
  for(const points of tracks)for(const segment of trackSegments(points)){
-  const properties={color:points[0].sender?sharedTrackColor(points[0]):'#e5ad43'};
+  const route=points[0].sender?sharedRouteKey(points[0]):'';
+  const properties={route,color:points[0].sender?sharedTrackColor(points[0]):'#e5ad43',width:route&&route===selectedSharedRoute?6:2};
   features.push({type:'Feature',properties,geometry:{type:'LineString',coordinates:segment}});
   const arrow=trackArrow(segment,p=>mapView.project(p),p=>mapView.unproject(p));
   if(arrow)arrows.push({type:'Feature',properties,geometry:{type:'LineString',coordinates:arrow}});
  }
- setTrackLayer('map-location-tracks',features,['get','color'],2);setTrackLayer('map-location-arrows',arrows,['get','color'],3);
+ setTrackLayer('map-location-hit',features,'rgba(0,0,0,0)',18);
+ setTrackLayer('map-location-tracks',features,['get','color'],['get','width']);setTrackLayer('map-location-arrows',arrows,['get','color'],3);
 }
 function renderSharedTrackMarkers(){
  const tracks=visibleSharedTracks();
  for(const points of tracks){
   for(let index=0;index<points.length;index++){
-   const point=points[index],latest=index===points.length-1,name=point.label||point.sender;
+   const point=points[index],latest=index===points.length-1,name=points.at(-1).label||point.label||point.sender;
    const pin=mapText('button','','map-shared-location '+point.radio+(latest?' latest':''));pin.type='button';
    pin.style.setProperty('--track-color',sharedTrackColor(point));
+   pin.dataset.route=sharedRouteKey(point);pin.classList.toggle('route-selected',pin.dataset.route===selectedSharedRoute);
    const caption=name+' · '+(index+1)+'/'+points.length;
    pin.append(mapText('span','','map-shared-dot'),mapText('span',caption,'map-shared-label'));
    pin.setAttribute('aria-label',caption+' · '+mapDate(point.time));
    const popup=document.createElement('div');popup.append(mapText('strong',caption),mapText('div',point.radio.toUpperCase()+tr(' · Shared phone location')),mapText('div',point.sender),mapText('div',mapDate(point.time)),mapText('div',point.lat.toFixed(7)+', '+point.lon.toFixed(7)),mapText('div','Receiver: '+point.device+(point.channel>=0?tr(' · channel ')+point.channel:'')),mapText('div',points.length+tr(' retained reports · arrows point toward newer reports')));
    if(point.radio==='mc'&&point.channel>=0)popup.append(mapText('div',tr('Node identity supplied in the shared message')));
    const marker=new maplibregl.Marker({element:pin,anchor:'center'}).setLngLat([point.lon,point.lat]).setPopup(new maplibregl.Popup({offset:18}).setDOMContent(popup)).addTo(mapView);
+   pin.addEventListener('click',()=>selectSharedRoute(sharedRouteKey(point)));
+   bindRouteHold(pin,()=>sharedRouteKey(point));
    pin.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();marker.togglePopup();}};
    mapMarkers.push(marker);
   }

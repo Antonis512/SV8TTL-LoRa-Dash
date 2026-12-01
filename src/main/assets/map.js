@@ -51,6 +51,7 @@ function initMap(){
   mapView.on('load',()=>renderMap());
   mapView.on('style.load',()=>{mapStyleReady=true;renderMap();});
   mapView.on('moveend',()=>drawDirectionalTracks());
+  installSharedRouteActions();
   mapView.on('click',event=>{
     if(!mapDrawing||event.originalEvent?.target?.closest?.('.map-draft-handle'))return;
     if(mapDrawing==='geofence'&&insertFenceMidpoint(event.point))return;

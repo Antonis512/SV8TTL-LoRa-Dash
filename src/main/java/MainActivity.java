@@ -568,7 +568,7 @@ public final class MainActivity extends Activity {
         int settingsGeneration=-1;
         long settingsSince;
         String observedSettings(long seconds) {
-            return settingsGeneration==generation && (!meshcore || (seconds>=settingsSince && seconds<=System.currentTimeMillis()/1000)) ? rfLabel : "";
+            return ReceptionSettings.observed(rfLabel,generation,settingsGeneration,settingsSince,seconds,System.currentTimeMillis()/1000);
         }
         final ArrayDeque<ChatEntry> pendingSends = new ArrayDeque<>();
         final Map<Long,ChatEntry> trackedMessages=new java.util.LinkedHashMap<>();
@@ -587,6 +587,7 @@ public final class MainActivity extends Activity {
             }
             Long token=outgoingWrites.remove(payload); if(token==null) return;
             ChatEntry entry=trackedMessages.get(token);
+            if(success&&entry!=null)try{saveSentPosition(entry);}catch(Exception error){debug("Could not save sent position: "+error.getMessage());}
             if(!success) {
                 if(meshcore && protocol instanceof MeshCoreProtocol && ((MeshCoreProtocol)protocol).manualResetPending(token))nodeActionResult(ui("Path reset write failed: ")+reason,key);
                 if(!meshcore)mtTracerouteAllowance.submissionFailed(key,token);
@@ -600,6 +601,17 @@ public final class MainActivity extends Activity {
                 protocol.expireRequest(token);
             } else if(pendingSignal==token) signalNotice(signalTarget,"Request sent to radio. Waiting for response…",true);
             else if(entry!=null&&entry.delivery.equals("queued")) delivery(token,"sent_to_radio");
+        }
+        void saveSentPosition(ChatEntry entry){
+            if(!entry.own||ownId.isEmpty())return;
+            MeshCoreMarker marker=MeshCoreMarker.parse(ownId,entry.text,false);
+            if(marker==null||!(marker.title.equals("Location")||marker.title.startsWith("Location @")))return;
+            int channel=-1;
+            for(Map.Entry<Integer,List<ChatEntry>> row:chats.entrySet())if(row.getValue().contains(entry)){channel=row.getKey();break;}
+            String radio=meshcore?"mc":"mt";
+            String stream="sent-"+java.util.UUID.nameUUIDFromBytes((radio+":"+ownId+":"+channel).getBytes(StandardCharsets.UTF_8));
+            mapData.sharedLocation(radio,ownId,stream,ownId,ownName.isEmpty()?ownId:ownName,channel,marker.latitude,marker.longitude,entry.receivedAt*1000);
+            sendMapData();
         }
         long pendingSignal;
         String signalTarget="",signalStatus="";
@@ -1566,7 +1578,7 @@ public final class MainActivity extends Activity {
         RadioConnectionService.owner=new java.lang.ref.WeakReference<>(this);
         chatStore = new ChatStore(this);
         contactActions=new ContactActions(this,(event,value)->contactEvent(event,value));
-        mapData = new MapData(chatStore);
+        mapData = new MapData(chatStore,true);
         mapSnapshotWorker.execute(()->{try{mapData.prune();}catch(Exception e){debug("Map retention deferred");}});
         main.postDelayed(mapRetentionRunner,60000);
         satelliteCredentials = new SatelliteCredentials(this);
@@ -1965,6 +1977,9 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void saveMapItem(String json){main.post(()->{
             try{mapData.put(new JSONObject(json),false);sendMapData();}
             catch(Exception error){nodeActionResult(ui("Could not save map item: ")+error.getMessage());}
+        });}
+        @JavascriptInterface public void deleteSharedRoute(String json){main.post(()->{
+            try{mapData.deleteSharedRoute(new JSONObject(json));sendMapData();}catch(Exception e){nodeActionResult("Could not delete route: "+e.getMessage());}
         });}
         @JavascriptInterface public void deleteMapItem(String id){main.post(()->{mapData.delete(id);sendMapData();});}
         @JavascriptInterface public void toggleMapItem(String id,boolean enabled){main.post(()->{
@@ -3609,7 +3624,7 @@ public final class MainActivity extends Activity {
         if(!session.loading)for (NodeEntry node : session.knownNodes.values())
             {
                 JSONObject item = new JSONObject().put("id", node.id).put("name", node.name)
-                        .put("heardSettings",heardSettings.getOrDefault(node.id,!session.meshcore&&heardTimes.getOrDefault(node.id,0L)>0?sessionRfLabel(session):"")).put("lastHeard",heardTimes.getOrDefault(node.id,0L)).put("role", node.role).put("model", node.model).put("hops", node.hops).put("lastSignal",lastSignals.get(node.id))
+                        .put("heardSettings",heardSettings.getOrDefault(node.id,"")).put("lastHeard",heardTimes.getOrDefault(node.id,0L)).put("role", node.role).put("model", node.model).put("hops", node.hops).put("lastSignal",lastSignals.get(node.id))
                         .put("favoritePending",favoritePending(session.meshcore?"mc":"mt",session.ownId,node.id))
                         .put("ignored",!session.meshcore&&session.radioIgnored.getOrDefault(node.id,false)).put("ignorePending",node.id.equals(session.ignoreInFlight))
                         .put("favorite", getPreferences(0).getBoolean("radio_favorite:"+(session.meshcore ? "mc:" : "mt:") + session.ownId + ":" + node.id, false));
@@ -3629,7 +3644,7 @@ public final class MainActivity extends Activity {
             while(c.moveToNext()) {
                 String id=c.getString(0);if(session.knownNodes.containsKey(id))continue;
                 JSONObject item=new JSONObject().put("id",id).put("name",c.getString(1)).put("role",c.getString(2))
-                        .put("model","").put("hops",-1).put("savedOnly",true).put("heardSettings",heardSettings.getOrDefault(id,!session.meshcore&&heardTimes.getOrDefault(id,0L)>0?sessionRfLabel(session):"")).put("lastSignal",lastSignals.get(id))
+                        .put("model","").put("hops",-1).put("savedOnly",true).put("heardSettings",heardSettings.getOrDefault(id,"")).put("lastSignal",lastSignals.get(id))
                         .put("lastHeard",heardTimes.getOrDefault(id,0L))
                         .put("favoritePending",favoritePending(radio,session.ownId,id))
                         .put("favorite",getPreferences(0).getBoolean("radio_favorite:"+radio+":"+session.ownId+":"+id,false));

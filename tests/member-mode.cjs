@@ -148,30 +148,50 @@ const path=require('node:path');
     assert.equal(await history.evaluate(e=>Math.round(e.scrollTop)),140);
     await page.getByRole('button',{name:'Ελληνικά'}).click();
     assert.equal(await page.locator('#member-send').innerText(),'Αποστολή');
+    // Both translations must fit with the dynamically installed persistent buttons.
+    for(const lang of ['en','el'])for(const [width,height] of [[320,640],[390,742],[390,780],[390,420]]){
+      await page.setViewportSize({width,height});
+      await page.evaluate(lang=>{fixture.memberLanguage=lang;onRadioState(fixture);document.activeElement.blur();},lang);
+      const layout=await page.evaluate(()=>{
+        const chat=el('member-chat').getBoundingClientRect(),nav=el('bottom-nav').getBoundingClientRect();
+        const buttons=[...document.querySelectorAll('#member-chat .persistent-controls button')];
+        return {overflow:el('member-chat').scrollWidth>el('member-chat').clientWidth,
+          history:el('member-history').clientHeight,
+          controls:el('member-controls').scrollHeight<=el('member-controls').clientHeight,
+          fits:[...buttons,el('member-input'),el('member-template'),el('member-send')].every(e=>{
+            const r=e.getBoundingClientRect();return r.left>=chat.left&&r.right<=chat.right&&r.top>=chat.top&&r.bottom<=nav.top&&e.scrollWidth<=e.clientWidth;
+          })};
+      });
+      assert.equal(layout.overflow,false,JSON.stringify({lang,width,height,layout}));
+      assert(layout.fits,JSON.stringify({lang,width,height,layout}));
+      if(height>=640){assert(layout.controls,'Destination controls should fit without scrolling');assert(layout.history>=height*.23,JSON.stringify({lang,width,height,layout}));}
+      if(width===390&&height===780)await page.screenshot({path:'build/previews/member-compact-'+lang+'.png'});
+    }
+    await page.setViewportSize({width:390,height:780});
     const before=await page.evaluate(()=>JSON.stringify(fixture.memberConfig.channels));
     await page.evaluate(()=>{switchTab('settings');showSettingsPage('sending');openSettingsWindow('split');});
+    assert.equal(await page.locator('#language-frame').isVisible(),false);
     assert.equal(await page.locator('#tab-settings button:visible').count(),2);
     const shortcut=page.locator('#config-connect-all');
     assert.equal(await page.locator('#settings-home button:visible').first().getAttribute('id'),'config-connect-all');
-    assert.equal(await shortcut.innerText(),'Σύνδεση όλων των διαθέσιμων συσκευών');
+    assert.equal(await shortcut.innerText(),'Σύνδεση γνωστών κόμβων');
     await shortcut.click();
     assert(await page.locator('#settings-my-nodes-page').isVisible());
-    assert.equal(await page.evaluate(()=>window.connectCalls||0),0);
+    assert.equal(await page.evaluate(()=>window.connectCalls||0),1);
     assert.equal(await page.locator('#disconnect-all').isVisible(),false);
-    await page.locator('#connect-all-available').click();
-    assert.equal(await page.evaluate(()=>connectCalls),1);
     assert(await page.locator('#connect-all-available').isDisabled());
     await page.locator('#nodes-back').click();
     assert(await shortcut.isEnabled());
     assert.equal(await page.locator('dialog[open]').count(),0);
     await page.getByRole('button',{name:'Απενεργοποίηση λειτουργίας για μη εκπαιδευμένα μέλη'}).click();
     assert.equal(await page.locator('body').evaluate(e=>e.classList.contains('member-mode')),false);
+    assert.equal(await page.locator('#language-frame').isVisible(),true);
     assert.equal(await page.evaluate(()=>JSON.stringify(fixture.memberConfig.channels)),before);
     assert(await page.getByRole('button',{name:/Οι κόμβοι μου/}).isVisible());
     await page.evaluate(()=>{fixture.memberLanguage='en';onRadioState(fixture);});
     await shortcut.click();
     assert(await page.locator('#disconnect-all').isVisible());
-    assert.equal(await page.evaluate(()=>connectCalls),1);
+    assert.equal(await page.evaluate(()=>connectCalls),2);
     await page.locator('#nodes-back').click();
     assert.deepEqual(await page.locator('#settings-home h2:visible').allTextContents(),await page.evaluate(()=>['Radios','Messaging','Map & alerts','Data & app'].map(tr)));
     await page.locator('#settings-home').getByRole('button',{name:/Geofence alerts/}).click();

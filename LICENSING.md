@@ -1,5 +1,9 @@
 # Licensing and provenance for SV8TTL LoRa Dash
 
+## 2 December 2026 — 0.10.47 APK and source publication authorized
+
+The user requested an APK build and GitHub update for the Greek Notes wording, retaining Καταγραφή χρήσης for utilization recording. Wording was supplied by the user; no third-party code or assets were added. Existing MIT attribution, provenance, application ID and signing configuration are preserved. This remains an independent Android adaptation based on OverMesh Lite, not an official OverMesh release. Production signing and replacement licensing remain undecided. Physical phone/radio checks remain pending.
+
 ## 2 December 2026 — 0.10.46 APK and source publication authorized
 
 The user requested an APK build and GitHub update for the compact untrained member Chat layout and removal of its empty Config language frame. Styling and regression tests are locally authored; no third-party code or assets were added. Existing MIT attribution, provenance, application ID and signing configuration are preserved. This remains an independent Android adaptation based on OverMesh Lite, not an official OverMesh release. Production signing and replacement licensing remain undecided. Physical phone/radio checks remain pending.

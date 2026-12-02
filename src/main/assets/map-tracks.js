@@ -96,10 +96,10 @@ function sharedTrackColor(point){
  for(const c of key)hash=(Math.imul(hash,31)+c.charCodeAt(0))>>>0;
  return ['#e5ad43','#38bdf8','#e879f9','#4ade80','#fb7185','#a78bfa'][hash%6];
 }
-function setTrackLayer(id,features,color,width){
+function setTrackLayer(id,features,color,width,dashed=false){
  const data={type:'FeatureCollection',features};
  if(mapView.getSource(id))mapView.getSource(id).setData(data);else mapView.addSource(id,{type:'geojson',data});
- if(!mapView.getLayer(id+'-line'))mapView.addLayer({id:id+'-line',type:'line',source:id,layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':color,'line-width':width,'line-opacity':.85}});
+ if(!mapView.getLayer(id+'-line'))mapView.addLayer({id:id+'-line',type:'line',source:id,layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':color,'line-width':width,'line-opacity':.85,...(dashed?{'line-dasharray':[2,2]}:{})}});
 }
 function drawDirectionalTracks(){
  if(!mapView||(!mapStyleReady&&!mapView.isStyleLoaded()))return;
@@ -114,7 +114,7 @@ function drawDirectionalTracks(){
   if(arrow)arrows.push({type:'Feature',properties,geometry:{type:'LineString',coordinates:arrow}});
  }
  setTrackLayer('map-location-hit',features,'rgba(0,0,0,0)',18);
- setTrackLayer('map-location-tracks',features,['get','color'],['get','width']);setTrackLayer('map-location-arrows',arrows,['get','color'],3);
+ setTrackLayer('map-location-tracks',features,['get','color'],['get','width'],true);setTrackLayer('map-location-arrows',arrows,['get','color'],3);
 }
 function renderSharedTrackMarkers(){
  const tracks=visibleSharedTracks();

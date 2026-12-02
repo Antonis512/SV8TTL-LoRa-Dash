@@ -1,7 +1,29 @@
 'use strict';
 const mapHistoryAge=30*86400000,mapTrackGap=30*60000;
 let selectedMapTrail=null,selectedSharedRoute=null;
-function sharedRouteKey(p){return JSON.stringify([p.radio,p.device,p.sender,p.channel]);}
+function sharedStreamKey(p){return JSON.stringify([p.radio,p.device,p.sender,p.channel]);}
+function sharedRouteKey(p){return p.routeKey||sharedStreamKey(p);}
+function compareTrackPoint(a,b){return a.time-b.time||a.lat-b.lat||a.lon-b.lon;}
+function splitSharedTracks(rows,breaks=[]){
+ const streams=new Map(),boundaries=new Map();
+ for(const p of rows){const key=sharedStreamKey(p);if(!streams.has(key))streams.set(key,[]);streams.get(key).push(p);}
+ for(const p of breaks){const key=sharedStreamKey(p);if(!boundaries.has(key))boundaries.set(key,[]);boundaries.get(key).push(p);}
+ const routes=[];
+ for(const [key,rows] of streams){
+  const points=orderedTrackPoints(rows),cuts=(boundaries.get(key)||[]).slice().sort(compareTrackPoint);let route=null,previous=null,cutIndex=0;
+  for(const p of points){
+   let manual=false;
+   while(cutIndex<cuts.length&&compareTrackPoint(cuts[cutIndex],p)<0){if(previous&&compareTrackPoint(cuts[cutIndex],previous)>=0)manual=true;cutIndex++;}
+   if(!previous||manual||p.time-previous.time>mapTrackGap){route=[];routes.push(route);}
+   const routeKey=route.length?route[0].routeKey:JSON.stringify([key,p.time,p.lat,p.lon]);
+   route.push({...p,routeKey,streamLatest:p===points.at(-1),breakAfter:cuts.some(c=>compareTrackPoint(c,p)===0)});previous=p;
+  }
+ }
+ return routes;
+}
+function breakSharedTrack(point){
+ AndroidBridge.breakSharedRoute(JSON.stringify({radio:point.radio,device:point.device,sender:point.sender,channel:point.channel,time:point.time,lat:point.lat,lon:point.lon}));
+}
 function selectSharedRoute(key){selectedSharedRoute=key;drawDirectionalTracks();
  for(const pin of document.querySelectorAll('.map-shared-location'))pin.classList.toggle('route-selected',pin.dataset.route===key);
 }
@@ -16,7 +38,7 @@ function showRouteDelete(key){
  let dialog=el('map-route-dialog');if(dialog)dialog.remove();
  dialog=mapText('dialog','','map-route-dialog');dialog.id='map-route-dialog';
  dialog.append(mapText('h3',last.label||last.sender),mapText('p',last.sender+' · '+last.radio.toUpperCase()+' · '+last.device+' · '+last.channel),mapText('p',points.length+' position reports · '+mapDate(first.time)+' — '+mapDate(last.time)),mapText('p','Delete these saved route reports from this phone? The node’s latest known position and Chat messages remain. New position reports can start a new route.'));
- mapButton(dialog,tr('Delete'),()=>{AndroidBridge.deleteSharedRoute(JSON.stringify({radio:first.radio,device:first.device,sender:first.sender,channel:first.channel,from:first.time,to:last.time}));selectedSharedRoute=null;dialog.close();});
+ mapButton(dialog,tr('Delete'),()=>{AndroidBridge.deleteSharedRoute(JSON.stringify({radio:first.radio,device:first.device,sender:first.sender,channel:first.channel,from:first.time,to:last.time,firstLat:first.lat,firstLon:first.lon,lastLat:last.lat,lastLon:last.lon}));selectedSharedRoute=null;dialog.close();});
  mapButton(dialog,tr('Cancel'),()=>dialog.close());document.body.append(dialog);dialog.showModal();
 }
 function bindRouteHold(element,getKey){
@@ -30,7 +52,7 @@ function bindRouteHold(element,getKey){
 function installSharedRouteActions(){
  const canvas=mapView.getCanvas();
  bindRouteHold(canvas,e=>{const b=canvas.getBoundingClientRect();return routeAtPoint([e.clientX-b.left,e.clientY-b.top]);});
- mapView.on('click',e=>{if(mapDrawing)return;const key=routeAtPoint(e.point);if(key)selectSharedRoute(key);});
+ mapView.on('click',e=>{if(mapDrawing)return;if(e.originalEvent?.target?.closest?.('.maplibregl-marker,.maplibregl-popup'))return;selectSharedRoute(routeAtPoint(e.point));});
 }
 
 function orderedTrackPoints(points,now=Date.now()){
@@ -56,7 +78,7 @@ function visibleSharedTracks(){
  const grouped=new Map(),network=el('map-network').value,device=el('map-device').value;
  const from=mapMoment(el('map-from').value),to=mapMoment(el('map-to').value),contact=el('map-contact').value;
  const role=el('map-role').value,rf=el('map-rf').value,people=typeof contactPeople==='function'?contactPeople():[];
- for(const p of mapData.sharedPositions||[]){
+ for(const route of splitSharedTracks(mapData.sharedPositions||[],mapData.routeBreaks||[]))for(const p of route){
   if(mapData.items.some(i=>i.id===p.stream&&i.enabled===false))continue;
   if(network!=='all'&&network!==p.radio||device!=='all'&&device!==p.radio+':'+p.device||from&&p.time<from||to&&p.time>to)continue;
   const node=mapData.nodes.find(n=>n.radio===p.radio&&n.device===p.device&&geofenceNodeKey(n.radio,n.id)===geofenceNodeKey(p.radio,p.sender));
@@ -82,6 +104,7 @@ function setTrackLayer(id,features,color,width){
 function drawDirectionalTracks(){
  if(!mapView||(!mapStyleReady&&!mapView.isStyleLoaded()))return;
  const features=[],arrows=[],tracks=visibleSharedTracks();
+ if(selectedSharedRoute&&!tracks.some(p=>sharedRouteKey(p[0])===selectedSharedRoute))selectedSharedRoute=null;
  if(selectedMapTrail&&mapFilterRows().some(n=>sameMapNode(n,selectedMapTrail))){const n=selectedMapTrail,from=mapMoment(el('map-from').value),to=mapMoment(el('map-to').value);tracks.push(orderedTrackPoints(mapData.positions.filter(p=>p.radio===n.radio&&p.device===n.device&&p.node===n.id&&(!from||p.time>=from)&&(!to||p.time<=to))));}
  for(const points of tracks)for(const segment of trackSegments(points)){
   const route=points[0].sender?sharedRouteKey(points[0]):'';
@@ -105,11 +128,14 @@ function renderSharedTrackMarkers(){
    pin.append(mapText('span','','map-shared-dot'),mapText('span',caption,'map-shared-label'));
    pin.setAttribute('aria-label',caption+' · '+mapDate(point.time));
    const popup=document.createElement('div');popup.append(mapText('strong',caption),mapText('div',point.radio.toUpperCase()+tr(' · Shared phone location')),mapText('div',point.sender),mapText('div',mapDate(point.time)),mapText('div',point.lat.toFixed(7)+', '+point.lon.toFixed(7)),mapText('div','Receiver: '+point.device+(point.channel>=0?tr(' · channel ')+point.channel:'')),mapText('div',points.length+tr(' retained reports · arrows point toward newer reports')));
+   popup.append(mapText('div',tr(point.streamLatest?'The next received report will start a separate route on this phone.':'Split after this point. Following reports become a separate route on this phone.')));
+   const split=mapButton(popup,tr(point.streamLatest?'Start new route from next report':'Break route'),()=>breakSharedTrack(point));split.disabled=point.breakAfter;
+   if(point.breakAfter)popup.append(mapText('div',tr('A route break is already saved after this point.')));
    if(point.radio==='mc'&&point.channel>=0)popup.append(mapText('div',tr('Node identity supplied in the shared message')));
    const marker=new maplibregl.Marker({element:pin,anchor:'center'}).setLngLat([point.lon,point.lat]).setPopup(new maplibregl.Popup({offset:18}).setDOMContent(popup)).addTo(mapView);
    pin.addEventListener('click',()=>selectSharedRoute(sharedRouteKey(point)));
    bindRouteHold(pin,()=>sharedRouteKey(point));
-   pin.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();marker.togglePopup();}};
+   pin.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectSharedRoute(sharedRouteKey(point));marker.togglePopup();}};
    mapMarkers.push(marker);
   }
  }

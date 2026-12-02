@@ -1,5 +1,9 @@
 # Licensing and provenance for SV8TTL LoRa Dash
 
+## 2 December 2026 — 0.10.44 APK and source publication authorized
+
+The user requested an APK build and GitHub update for route segmentation, selected-route labels, point-popup break controls, the Connect known nodes action and the Greek Send to Multiple label. This supersedes the earlier no-build instruction. Implementation and tests are locally authored; APRS.fi and ATAK documentation informed the route discussion, but no third-party implementation or assets were copied. Existing MIT attribution, provenance, application ID and signing configuration are preserved. This remains an independent Android adaptation based on OverMesh Lite, not an official OverMesh release. Production signing and replacement licensing remain undecided. Physical MT/MC connections, route controls, Contacts scrolling and Android inset validation remain pending.
+
 ## 1 December 2026 — 0.10.43 APK and source publication authorized
 
 The user requested an APK build and GitHub update for Saved Messages sender-name resolution and Save / Load Settings. This supersedes the earlier no-build instruction. LoRa profiles, protocol transactions, UI, translations and tests are locally authored using the official protocol references listed in LORA-PROFILES-2026-12-01.md; no third-party implementation code or assets were copied. Existing MIT attribution, provenance, application ID and signing configuration are preserved. This remains an independent Android adaptation based on OverMesh Lite, not an official OverMesh release. Production signing and replacement licensing remain undecided. Physical MT/MC restore, reconnect and Android inset validation remains pending.

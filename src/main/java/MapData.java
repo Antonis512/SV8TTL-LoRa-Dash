@@ -135,8 +135,9 @@ final class MapData {
         String radio=route.getString("radio"),device=route.getString("device"),sender=route.getString("sender");
         long from=route.getLong("from"),to=route.getLong("to");
         if(!(radio.equals("mc")||radio.equals("mt"))||device.isEmpty()||sender.isEmpty()||from<0||to<from)throw new JSONException("Invalid route");
-        MapLocationHistory.delete(db(),radio,device,sender,route.getInt("channel"),from,to);
+        MapLocationHistory.delete(db(),radio,device,sender,route.getInt("channel"),from,to,route);
     }
+    void breakSharedRoute(JSONObject point)throws JSONException{MapLocationHistory.breakAfter(db(),point);}
     static String geofenceNodeKey(String radio,String node) {
         String key=node.toLowerCase(java.util.Locale.ROOT);
         return "mc".equals(radio)&&key.matches("[0-9a-f]{64}")?key.substring(0,12):key;
@@ -206,13 +207,13 @@ final class MapData {
     private static void validatePoint(JSONArray point) throws JSONException {
         if(point.length()!=2||!valid(point.getDouble(1),point.getDouble(0)))throw new JSONException("Invalid map coordinates");
     }
-    JSONObject snapshot() throws JSONException {prune();return new JSONObject().put("nodes",nodes()).put("positions",positions("","","",0,0)).put("sharedPositions",MapLocationHistory.read(db())).put("heard",heardEvents()).put("items",items()).put("alerts",alerts()).put("geofenceNodes",geofenceNodeSettings());}
+    JSONObject snapshot() throws JSONException {prune();return new JSONObject().put("nodes",nodes()).put("positions",positions("","","",0,0)).put("sharedPositions",MapLocationHistory.read(db())).put("routeBreaks",MapLocationHistory.breaks(db())).put("heard",heardEvents()).put("items",items()).put("alerts",alerts()).put("geofenceNodes",geofenceNodeSettings());}
     JSONObject backup() throws JSONException {
         prune();
         JSONArray fences=new JSONArray();try(Cursor c=db().rawQuery("SELECT item,radio,device,node,inside FROM map_geofence_state",null)){
             while(c.moveToNext())fences.put(new JSONObject().put("item",c.getString(0)).put("radio",c.getString(1)).put("device",c.getString(2)).put("node",c.getString(3)).put("inside",c.getInt(4)));
         }
-        return new JSONObject().put("nodes",nodes()).put("positions",positions("","","",0,0,null)).put("sharedPositions",MapLocationHistory.read(db())).put("heard",heardEvents(false)).put("items",items()).put("fenceState",fences).put("alerts",alerts()).put("geofenceNodes",geofenceNodeSettings());
+        return new JSONObject().put("nodes",nodes()).put("positions",positions("","","",0,0,null)).put("sharedPositions",MapLocationHistory.read(db())).put("routeBreaks",MapLocationHistory.breaks(db())).put("heard",heardEvents(false)).put("items",items()).put("fenceState",fences).put("alerts",alerts()).put("geofenceNodes",geofenceNodeSettings());
     }
     void mergeBackup(JSONObject data) throws JSONException {
         if(data==null)return;SQLiteDatabase db=db();
@@ -241,6 +242,7 @@ final class MapData {
         }
         for(int i=0;i<items.length();i++)put(items.getJSONObject(i),true);
         if(fs!=null)for(int i=0;i<fs.length();i++){JSONObject f=fs.getJSONObject(i);ContentValues v=new ContentValues();v.put("item",f.getString("item"));v.put("radio",f.getString("radio"));v.put("device",f.getString("device"));v.put("node",f.getString("node"));v.put("inside",f.optInt("inside",0)==2?2:f.optInt("inside",0)!=0?1:0);db.insertWithOnConflict("map_geofence_state",null,v,SQLiteDatabase.CONFLICT_IGNORE);}
+        JSONArray breaks=data.optJSONArray("routeBreaks");if(breaks!=null)for(int i=0;i<breaks.length();i++)MapLocationHistory.breakAfter(db,breaks.getJSONObject(i));
         MapLocationHistory.merge(db,data.optJSONArray("sharedPositions"));promoteSharedPositions();prune();
     }
     private static boolean validIdentity(String radio,String device,String node){return (radio.equals("mc")||radio.equals("mt"))&&device.length()>0&&device.length()<160&&node.length()>0&&node.length()<160;}

@@ -15,6 +15,11 @@ const {pathToFileURL}=require('node:url');
   renderSharedTrackMarkers();drawDirectionalTracks();installSharedRouteActions();
  });
  await page.waitForTimeout(300);
+ assert.equal(await page.locator('.map-shared-label:visible').count(),0);
+ await page.evaluate(()=>applyAppLanguage('el'));
+ assert.equal(await page.locator('[onclick="openSettingsWindow(\'multi\')"] strong').first().textContent(),'Μαζική αποστολή');
+ await page.evaluate(()=>applyAppLanguage('en'));
+
  for(const zoom of [16,17]){
   await page.evaluate(zoom=>mapView.jumpTo({zoom}),zoom);await page.waitForTimeout(150);
   const errors=await page.evaluate(()=>mapMarkers.map(m=>{const p=mapView.project(m.getLngLat()),b=m.getElement().querySelector('.map-shared-dot').getBoundingClientRect(),c=mapView.getCanvas().getBoundingClientRect();return Math.hypot(b.x+b.width/2-c.x-p.x,b.y+b.height/2-c.y-p.y);}));
@@ -23,12 +28,31 @@ const {pathToFileURL}=require('node:url');
  await page.evaluate(()=>mapView.jumpTo({zoom:16}));await page.waitForTimeout(150);
  const midpoint=await page.evaluate(()=>{const a=mapData.sharedPositions[0],b=mapData.sharedPositions[1];return mapView.project([(a.lon+b.lon)/2,(a.lat+b.lat)/2]);});
  await page.mouse.click(midpoint.x,midpoint.y);
- assert(await page.evaluate(()=>selectedSharedRoute===sharedRouteKey(mapData.sharedPositions[0])));
+ assert(await page.evaluate(()=>selectedSharedRoute===sharedRouteKey(visibleSharedTracks()[0][0])));
+ assert.equal(await page.locator('.map-shared-label:visible').count(),3);
+ await page.mouse.click(10,10);
+ assert.equal(await page.locator('.map-shared-label:visible').count(),0);
+ await page.mouse.click(midpoint.x,midpoint.y);
  await page.waitForFunction(()=>mapView.queryRenderedFeatures({layers:['map-location-tracks-line']}).some(f=>f.properties.width===6));
  await page.mouse.move(midpoint.x,midpoint.y);await page.mouse.down();await page.waitForTimeout(750);await page.mouse.up();
  assert(await page.locator('#map-route-dialog').evaluate(d=>d.open));
  await page.locator('#map-route-dialog').getByRole('button',{name:'Cancel',exact:true}).click();
  assert.equal(await page.evaluate(()=>calls.filter(c=>c[0]==='deleteSharedRoute').length),0);
+ // Latest and historical point popups expose the appropriate native actions.
+ await page.locator('.map-shared-location').last().click();
+ await page.getByRole('button',{name:'Start new route from next report',exact:true}).click();
+ assert.equal(await page.evaluate(()=>calls.filter(c=>c[0]==='breakSharedRoute').length),1);
+ await page.evaluate(()=>{mapMarkers[2].togglePopup();mapMarkers[0].togglePopup();});
+ await page.getByRole('button',{name:'Break route',exact:true}).click();
+ assert.equal(await page.evaluate(()=>JSON.parse(calls.filter(c=>c[0]==='breakSharedRoute').at(-1)[1]).time),await page.evaluate(()=>mapData.sharedPositions[0].time));
+ await page.evaluate(()=>{
+  mapData.routeBreaks=[mapData.sharedPositions[0]];
+  for(const marker of mapMarkers)marker.remove();mapMarkers=[];
+  renderSharedTrackMarkers();drawDirectionalTracks();
+  selectSharedRoute(sharedRouteKey(visibleSharedTracks()[1][0]));
+ });
+ assert.equal(await page.evaluate(()=>visibleSharedTracks().length),2);
+ assert.equal(await page.locator('.map-shared-label:visible').count(),2);
  await page.evaluate(()=>showRouteDelete(selectedSharedRoute));
  await page.locator('#map-route-dialog').getByRole('button',{name:'Delete',exact:true}).click();
  const request=await page.evaluate(()=>JSON.parse(calls.find(c=>c[0]==='deleteSharedRoute')[1]));

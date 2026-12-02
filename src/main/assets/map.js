@@ -131,7 +131,7 @@ window.onMapData=data=>{
   if(data.displayStyle==='dark'||data.displayStyle==='full')mapDisplayStyle=data.displayStyle;
   const cutoff=Date.now()-mapHistoryAge;
   if(mapAlertPin&&mapAlertTime<cutoff){mapAlertPin.remove();mapAlertPin=null;}
-  mapData={nodes:data.nodes||[],positions:(data.positions||[]).filter(p=>p.time>=cutoff),sharedPositions:(data.sharedPositions||[]).filter(p=>p.time>=cutoff),heard:(data.heard||[]).filter(p=>p.time>=cutoff),items:(data.items||[]).filter(i=>i.kind!=='mark'||!i.radio||i.edited>=cutoff),packs:data.packs||[],alerts:(data.alerts||[]).filter(a=>a.time>=cutoff),geofenceNodes:data.geofenceNodes||[]};
+  mapData={routeBreaks:data.routeBreaks||[],nodes:data.nodes||[],positions:(data.positions||[]).filter(p=>p.time>=cutoff),sharedPositions:(data.sharedPositions||[]).filter(p=>p.time>=cutoff),heard:(data.heard||[]).filter(p=>p.time>=cutoff),items:(data.items||[]).filter(i=>i.kind!=='mark'||!i.radio||i.edited>=cutoff),packs:data.packs||[],alerts:(data.alerts||[]).filter(a=>a.time>=cutoff),geofenceNodes:data.geofenceNodes||[]};
   if(mapSelected&&!mapData.nodes.some(n=>sameMapNode(n,mapSelected)&&mapHasPosition(n))){singleNodePopup?.remove();singleNodePopup=null;mapSelected=null;el('map-node-dialog').close();}
   if(!mapData.packs.some(p=>p.id===mapPackId)){
     const saved=mapData.packs.find(p=>p.id===data.selectedPackId);

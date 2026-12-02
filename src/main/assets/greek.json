@@ -1957,5 +1957,12 @@
   "Settings saved on this phone.": "Οι ρυθμίσεις αποθηκεύτηκαν σε αυτό το τηλέφωνο.",
   "Saved settings verified on the radio.": "Οι αποθηκευμένες ρυθμίσεις επαληθεύτηκαν στον κόμβο.",
   "Applying saved settings… waiting for radio verification. MT may reboot; reconnect and check if interrupted.": "Εφαρμογή αποθηκευμένων ρυθμίσεων… αναμονή επαλήθευσης. Ο MT ενδέχεται να επανεκκινηθεί· συνδεθείτε ξανά και ελέγξτε αν διακοπεί η διαδικασία.",
-  "Replace this radio's LoRa settings with this profile? MT restores the complete LoRa configuration. Channels and keys are not included. The radio may reboot; reconnect and use Check saved settings if verification is interrupted.": "Να αντικατασταθούν οι ρυθμίσεις LoRa αυτού του κόμβου με το προφίλ; Στο MT επαναφέρεται ολόκληρη η διαμόρφωση LoRa. Δεν περιλαμβάνονται κανάλια και κλειδιά. Ο κόμβος ενδέχεται να επανεκκινηθεί· συνδεθείτε ξανά και επιλέξτε Έλεγχος αποθηκευμένων ρυθμίσεων αν διακοπεί η επαλήθευση."
+  "Replace this radio's LoRa settings with this profile? MT restores the complete LoRa configuration. Channels and keys are not included. The radio may reboot; reconnect and use Check saved settings if verification is interrupted.": "Να αντικατασταθούν οι ρυθμίσεις LoRa αυτού του κόμβου με το προφίλ; Στο MT επαναφέρεται ολόκληρη η διαμόρφωση LoRa. Δεν περιλαμβάνονται κανάλια και κλειδιά. Ο κόμβος ενδέχεται να επανεκκινηθεί· συνδεθείτε ξανά και επιλέξτε Έλεγχος αποθηκευμένων ρυθμίσεων αν διακοπεί η επαλήθευση.",
+  "Send to Multiple": "Μαζική αποστολή",
+  "Start new route from next report": "Έναρξη νέας διαδρομής με την επόμενη αναφορά",
+  "Break route": "Διακοπή διαδρομής",
+  "The next received report will start a separate route on this phone.": "Η επόμενη αναφορά που θα ληφθεί θα ξεκινήσει ξεχωριστή διαδρομή σε αυτό το τηλέφωνο.",
+  "Split after this point. Following reports become a separate route on this phone.": "Διακοπή μετά από αυτό το σημείο. Οι επόμενες αναφορές σχηματίζουν ξεχωριστή διαδρομή σε αυτό το τηλέφωνο.",
+  "A route break is already saved after this point.": "Έχει ήδη αποθηκευτεί διακοπή διαδρομής μετά από αυτό το σημείο.",
+  "Could not break route: ": "Δεν ήταν δυνατή η διακοπή της διαδρομής: "
 }

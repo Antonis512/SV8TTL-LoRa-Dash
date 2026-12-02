@@ -1998,6 +1998,9 @@ public final class MainActivity extends Activity {
             try{mapData.put(new JSONObject(json),false);sendMapData();}
             catch(Exception error){nodeActionResult(ui("Could not save map item: ")+error.getMessage());}
         });}
+        @JavascriptInterface public void breakSharedRoute(String json){main.post(()->{
+            try{mapData.breakSharedRoute(new JSONObject(json));sendMapData();}catch(Exception e){nodeActionResult(ui("Could not break route: ")+e.getMessage());}
+        });}
         @JavascriptInterface public void deleteSharedRoute(String json){main.post(()->{
             try{mapData.deleteSharedRoute(new JSONObject(json));sendMapData();}catch(Exception e){nodeActionResult("Could not delete route: "+e.getMessage());}
         });}

@@ -258,3 +258,66 @@ Checked against the official Meshtastic Android request handler and cooldown but
 - Put two distinct nodes at identical and nearby coordinates; tap the marker and choose each node by ID. Open Map from Last heard/Nodes and verify exact node plus receiver, including offline saved receivers.
 - Rename a node without changing position and confirm its map popup updates. Check historical alert name/location remain as recorded. A node without position must show an explicit notice.
 - Check alerts dialog and popup scrolling in portrait/landscape, with gesture and three-button navigation. Physical radio behavior remains to be tested.
+
+
+## Optional TCP — 4 December 2026
+
+Local validation passed: `gradlew.bat assembleDebug`; `TcpRadioSmoke` (host/IP validation, MT/MC wire framing, all frame split positions, coalesced packets, simultaneous MT/MC sockets, independent disconnects, manual close, fresh reconnect and connection refusal); `tests/tcp-ui.cjs` (both controls at 360×640, 390×780 and 780×390). Connection screen screenshot inspected. These are local socket/browser checks, not physical radio results. Existing version 0.10.47 (74), application ID and signing configuration retained for this local preview; no release published.
+
+Pending on physical phones/radios:
+- MT native TCP (normally port 4403) and MC compatible companion/serial TCP bridge (configured port, default suggestion 5000).
+- Initial identity, nodes, named channels, automatic Chat selection, channel/DM sending and acknowledgements.
+- Saved-node reconnect, app restart, wrong saved identity, remote disconnect and network loss; confirm interrupted sends remain unconfirmed rather than resending.
+- Simultaneous TCP MT/MC plus BLE/USB; background operation with Bluetooth disabled or denied.
+- Host/IP and port dialog with keyboard, gesture and three-button navigation, portrait/landscape, English/Greek.
+- Existing MC/MT BLE connection fixes, Contacts scrolling and Android insets remain pending until user reports results.
+
+
+### COM7 hardware diagnostic — 4 December 2026
+
+A connected Heltec V4 running Meshtastic 2.7.26.54e0d8d responded successfully to a read-only configuration request over USB. Reported Wi-Fi disabled and Bluetooth enabled. No firmware/settings changes or RF messages were sent.
+
+The actual Java TcpRadio transport was then exercised on the PC through a temporary localhost TCP-to-COM7 bridge. It received 47 framed responses, recognized the node identity and received the matching configuration-complete response. The temporary bridge was stopped and COM7 released afterward. This validates the MT transport/framing against a real node through a bridge, not Android execution, native radio Wi-Fi, BLE, message delivery or MeshCore hardware. No Android device was available through ADB. Those checks remain pending.
+
+
+### Android TCP loading confirmed — 4 December 2026
+
+On the Samsung Galaxy A05s (SM-A057G), Android 15, the installed TCP preview successfully connected through ADB reverse and the temporary localhost TCP-to-COM7 bridge to the Heltec V4. App debug log recorded `sync complete elapsedMs=8548 messages=0 nodes=250 channels=3` at 18:20:03 Europe/Athens. User confirmed connection. No crash entry was present in the inspected Android crash buffer. Earlier attempts stalled without incoming radio data and then returned ECONNREFUSED after the ADB reverse rule disappeared; restoring the rule and verifying a configuration read through the phone restored the test path.
+
+This confirms Android Meshtastic TCP identity/configuration/node/channel loading through the bridge. Sustained stability, send/ack, saved-node reconnect, native Wi-Fi TCP and MeshCore physical TCP remain pending. The diagnostic bridge is temporary (30-minute lifetime); USB forwarding depends on keeping the debugging connection intact.
+
+
+### TCP reconnect with Bluetooth disabled — 4 December 2026
+
+User disconnected, switched Bluetooth off and reconnected. Android reported `bluetooth_on=0` and Bluetooth manager `enabled: false` (internal state BLE_ON). The app log explicitly showed TCP to 127.0.0.1:4403 for subsequent sessions; configuration/node/channel synchronization completed twice, at 18:21:32 (8539 ms) and 18:22:02 (8680 ms), each with 250 nodes and 3 channels. No crash entry was present in the inspected buffer. This confirms TCP reconnection/loading while the user-facing Bluetooth switch is off, through the temporary USB bridge. Message send/ack, sustained stability, native Wi-Fi and MeshCore physical TCP remain pending.
+
+
+### TCP outgoing message to radio — 4 December 2026
+
+User sent "Test" and reported the UI status "Radio accepted". App logs at 18:23:29 show a 28-byte outgoing packet, successful transport write and a 12-byte incoming response; incoming radio traffic continued afterward. This confirms outgoing TCP transport operation together with user-observed local radio acceptance. The user has no reachable Meshtastic network at this location, so recipient delivery/RF acknowledgements cannot be established and remain pending. No further test transmissions were initiated by the assistant.
+
+## Radio connectivity settings — 5 December 2026, source preview
+
+Implemented Config → Radio Wi-Fi / Bluetooth for the selected connected local radio. MT uses capability reads and session-authenticated begin/edit/commit; MC gates dedicated local CLI on protocol 14 and probes Wi-Fi support, verifies settings before sending reboot. Credentials are excluded from app persistence/WebView/debug logs. TCP write callbacks now retain original request identity for pending-write bookkeeping.
+
+Validation: Java connectivity transaction tests (capability gates, correlated responses, session key requirements, preserved protobuf fields, failure/timeout, exact SSID whitespace and operation exclusion), LoRa settings, channel admin, favorites, loading and TCP smoke tests passed. Browser checks cover the Config bridge action, narrow portrait/landscape layouts and matching Greek catalogs; Config screenshot inspected. These are source/protocol simulations, not physical connectivity-setting tests. A debug build completed before the user's no-further-APK instruction; no subsequent APK build, install or publication was performed. The final SSID fix was compiled and tested with javac only.
+
+Before release, physically test:
+- MT BLE → Wi-Fi/TCP → Bluetooth, and supported USB recovery; reconnect and reread actual persisted settings after each change.
+- MC supported Wi-Fi companion firmware switching and reboot/reconnect; unsupported BLE-only and older firmware must explain limitations without attempting writes.
+- Wrong Wi-Fi password, unavailable network, interrupted apply/reboot, refusal and timeout; no automatic resend or false success.
+- Two connected radios: only the selected radio changes. Member mode disallows settings.
+- English/Greek native forms, masked password, long SSIDs, keyboard, portrait/landscape, gesture/three-button navigation and display cutouts.
+- Existing MT/MC known-device Bluetooth reconnect, initial nodes/named channels and automatic Chat selection, simultaneous connections and Contacts scrolling remain pending except the specific TCP bridge observations recorded above.
+
+MC COM8 was a Bluetooth companion and did not provide the required framed USB responses for the attempted TCP bridge test. MC hardware TCP remains unverified. Temporary PC serial bridges and ADB reverse entries were removed; a PC is not required for normal app operation.
+
+## Aiakos receiving preset — 6 December 2026, source-only fix
+
+User screenshots from 5 December show five direct MT receptions from PASIXERA 18SV1471 Base2 through Aiakos, with phone receipt timestamps, while the latest reception showed Settings: Unknown / SNR Unrated. The signal path substituted phone time for a missing radio timestamp in storage but passed the original zero timestamp to preset attribution, which necessarily rejected it.
+
+Signal samples now use that same phone receipt time to associate the receiving radio's confirmed settings from the current connection. Existing dated history, unknown settings and previous-connection settings retain their safeguards; stored historical unknown samples are not rewritten. Node database entries without timestamps still do not inherit current settings. This records the receiver's preset at phone receipt, not a separately reported configuration from the distant node.
+
+Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQualitySmoke and node-reception.cjs, including the reported -11 dB / -116 dBm phone-time sample with Long Fast and a rated SNR. APK build remains deferred at the user's request. On-device verification of new samples after installing a future build remains pending.
+
+6 December 2026 publication validation: user authorized APK build and GitHub update. Version 0.10.48 (75) assembled successfully; application ID retained and APK signing certificate matches the previous distributed APK. Update manifest records the built artifact size and SHA-256. Physical checks listed above remain pending.

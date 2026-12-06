@@ -579,6 +579,7 @@ public final class MainActivity extends Activity {
             outgoingWrites.put(payload,protocol.lastRequestId()); send(payload);
         }
         void written(byte[] payload,boolean success,String reason) {
+            if(protocol!=null)protocol.connectivityAdmin().written(payload,success,this);
             debug(key+" write bytes="+payload.length+" success="+success+(success?"":" reason="+reason));
             if(this==mapSenseRadio && payload==mapSensePacket){
                 if(!success)lastMapSense=0;
@@ -708,6 +709,7 @@ public final class MainActivity extends Activity {
         RadioProtocol protocol;
         BleRadio ble;
         UsbRadio usb;
+        TcpRadio tcp;
         String state = "Disconnected";
         String requestedRadio="", requestedId="";
         boolean knownOnly;
@@ -826,6 +828,9 @@ public final class MainActivity extends Activity {
         }
 
         void close() {
+            if(connectivityProgress!=null&&connectivityProgress.isShowing())connectivityProgress.setMessage(ui("Connection ended. Reconnect using the selected transport and read settings to verify. If a change was interrupted, some values may already have changed."));
+            connectivityReadRequested=false;
+            if(protocol!=null)protocol.connectivityAdmin().reset();
             if(protocol!=null&&protocol.loraAdmin().active()){
                 loraMessage="Disconnected during settings operation. Reconnect, then use Check saved settings; some values may already have changed.";
                 protocol.loraAdmin().reset();loraSaveName="";
@@ -840,6 +845,7 @@ public final class MainActivity extends Activity {
             if(closing)stopSplits(this,"App closed; unsent split parts cancelled");
             if (ble != null) { ble.close(); ble = null; }
             if (usb != null) { usb.close(); usb = null; }
+            if (tcp != null) { tcp.close(); tcp = null; }
             connected = false;
         }
 
@@ -915,6 +921,7 @@ public final class MainActivity extends Activity {
             debug(key+" TX bytes="+payload.length+(meshcore&&payload.length>0?" type="+(payload[0]&255):""));
             if (ble != null) ble.send(payload);
             else if (usb != null) usb.send(payload);
+            else if (tcp != null) tcp.send(payload);
         }
 
         void receive(byte[] payload) {
@@ -1014,6 +1021,21 @@ public final class MainActivity extends Activity {
             });
         }
         String loraSaveName="",loraMessage="";
+        AlertDialog connectivityProgress;
+        boolean connectivityReadRequested;
+        @Override public void connectivityResult(ConnectivityAdmin.State state,String message,boolean reconnect){
+            int attempt=generation;
+            main.post(()->{
+                if(generation!=attempt||closing)return;
+                if(connectivityProgress!=null)connectivityProgress.dismiss();
+                connectivityProgress=null;
+                boolean edit=connectivityReadRequested;connectivityReadRequested=false;
+                if(edit&&state!=null&&(state.wifiSupported||(!meshcore&&state.bleSupported)))showConnectivityEditor(this,state,message);
+                else new AlertDialog.Builder(MainActivity.this).setTitle(ui("Radio Wi-Fi / Bluetooth"))
+                    .setMessage(ownName+"\n\n"+ui(message)+(reconnect?"\n\n"+ui("Wi-Fi: connect the phone to the same network, then use TCP / Wi-Fi with the radio's IP. Bluetooth: enable Bluetooth on the phone and scan for the radio again. USB remains a recovery option where the firmware supports it."):""))
+                    .setPositiveButton(ui("OK"),null).show();
+            });
+        }
         @Override public void loraSettingsResult(byte[] snapshot,boolean verified,String message){
             int attempt=generation;String device=ownId,radio=meshcore?"mc":"mt",name=loraSaveName;
             main.post(()->{if(generation!=attempt)return;
@@ -1196,9 +1218,10 @@ public final class MainActivity extends Activity {
             int currentGeneration=generation;
             main.post(()->{if(generation!=currentGeneration||closing||ownId.isEmpty())return;
                 try {
-                    JSONObject sample=new JSONObject().put("time",seconds>0?seconds*1000:System.currentTimeMillis())
+                    long phoneReceipt=System.currentTimeMillis();
+                    JSONObject sample=new JSONObject().put("time",seconds>0?seconds*1000:phoneReceipt)
                         .put("phoneTime",seconds<=0).put("hops",hops).put("stats",stats).put("requested",requested).put("mqtt",mqtt)
-                        .put("settings",observedSettings(seconds)).put("timeSource",meshcore?"message":"reception");
+                        .put("settings",ReceptionSettings.signalObserved(rfLabel,generation,settingsGeneration,settingsSince,seconds,phoneReceipt/1000)).put("timeSource",meshcore?"message":"reception");
                     if(snr!=null)sample.put("snr",snr);if(rssi!=null)sample.put("rssi",rssi);
                     String device=(meshcore?"mc:":"")+ownId,json=sample.toString();
                     String radio=meshcore?"mc":"mt",receiver=ownId,settings=sample.optString("settings");
@@ -2104,6 +2127,9 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void connectUsb(String id) {
             main.post(() -> { RadioSession s=newConnectionSession(id); if (s != null) MainActivity.this.connectUsb(s); });
         }
+        @JavascriptInterface public void connectTcp(String id) {
+            main.post(() -> { RadioSession s=newConnectionSession(id); if(s!=null) showTcpConnection(s); });
+        }
         @JavascriptInterface public void disconnect(String id) {
             main.post(() -> { RadioSession s = session(id); if (s != null) MainActivity.this.disconnect(s); });
         }
@@ -2120,6 +2146,7 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void favoriteOwnRadio(String key){main.post(()->{RadioSession s=session(key);if(s==null)return;
             String pref="own_favorite:"+s.ownId;getPreferences(0).edit().putBoolean(pref,!getPreferences(0).getBoolean(pref,false)).apply();publish();});}
         @JavascriptInterface public void getLoRaProfiles(){main.post(()->sendLoRaProfiles());}
+        @JavascriptInterface public void radioConnectivity(){main.post(()->chooseConnectivityRadio());}
         @JavascriptInterface public void saveLoRaProfile(String radio,String device,String name){main.post(()->startLoRaProfile(radio,device,name,"",false));}
         @JavascriptInterface public void loadLoRaProfile(String id,boolean check){main.post(()->confirmLoRaProfile(id,check));}
         @JavascriptInterface public void deleteLoRaProfile(String id){main.post(()->{
@@ -2140,7 +2167,7 @@ public final class MainActivity extends Activity {
             try{
                 if(new JSONObject(getPreferences(0).getString("member_config","{}")).optBoolean("enabled"))throw new IllegalArgumentException("Node management is unavailable in member mode");
                 if(s==null||!s.connected||s.loading||s.protocol==null)throw new IllegalArgumentException("Connect this radio and wait for its channels");
-                if(s.protocol.loraAdmin().blocked())throw new IllegalArgumentException("Wait for the settings operation, or reconnect to check it.");
+                if((s.protocol.connectivityAdmin().blocked()||s.protocol.loraAdmin().blocked()))throw new IllegalArgumentException("Wait for the settings operation, or reconnect to check it.");
                 byte[] frame=s.protocol.channelAdmin().remove(index,expectedName);
                 s.channelSetupMessage="Removing channel… waiting for radio verification.";s.send(frame);sendNodeManagement(radio,id,"");
             }catch(IllegalArgumentException|JSONException error){sendNodeManagement(radio,id,error.getMessage());}
@@ -2466,13 +2493,84 @@ public final class MainActivity extends Activity {
         JSONArray all=loraProfiles();for(int i=0;i<all.length();i++)if(all.getJSONObject(i).getString("id").equals(id))return all.getJSONObject(i);
         throw new IllegalArgumentException("Saved settings profile no longer exists.");
     }
+    private void checkConnectivityAccess(RadioSession session){
+        try{if(new JSONObject(getPreferences(0).getString("member_config","{}")).optBoolean("enabled"))throw new IllegalArgumentException("Radio settings are unavailable in member mode.");}
+        catch(JSONException error){throw new IllegalArgumentException("Could not check member settings.");}
+        if(session==null||!session.connected||session.loading||session.protocol==null||session.ownId.isEmpty())throw new IllegalArgumentException("Connect this radio and wait for loading to finish.");
+        if(!session.pendingSends.isEmpty()||!session.outgoingWrites.isEmpty()||session.pendingTrace!=0||session.pendingSignal!=0||!session.pendingPaths.isEmpty())
+            throw new IllegalArgumentException("Wait for current radio commands to finish.");
+    }
+    private void chooseConnectivityRadio(){
+        List<RadioSession> radios=new ArrayList<>();List<String> labels=new ArrayList<>();
+        for(RadioSession s:sessions.values())if(s.connected&&!s.loading&&!s.ownId.isEmpty()){
+            radios.add(s);labels.add((s.ownName.isEmpty()?s.name:s.ownName)+" · "+(s.meshcore?"MC":"MT")+" · "+s.ownId);
+        }
+        if(radios.isEmpty()){nodeActionResult(ui("Connect this radio and wait for loading to finish."));return;}
+        new AlertDialog.Builder(this).setTitle(ui("Radio Wi-Fi / Bluetooth")).setItems(labels.toArray(new String[0]),(dialog,which)->startConnectivity(radios.get(which),null))
+            .setNegativeButton(ui("Cancel"),null).show();
+    }
+    private void startConnectivity(RadioSession session,ConnectivityAdmin.Change change){
+        try{
+            checkConnectivityAccess(session);
+            byte[] frame=session.protocol.connectivitySettings(session.ble!=null,change);
+            session.connectivityReadRequested=change==null;
+            if(session.connectivityProgress!=null)session.connectivityProgress.dismiss();
+            session.connectivityProgress=new AlertDialog.Builder(this).setTitle(ui("Radio Wi-Fi / Bluetooth"))
+                .setMessage(ui(change==null?"Reading connectivity settings…":"Applying connectivity settings. The radio may reboot or disconnect. Reconnect and read settings to verify."))
+                .setPositiveButton(ui("Close"),null).show();
+            session.send(frame);
+        }catch(IllegalArgumentException error){new AlertDialog.Builder(this).setTitle(ui("Radio Wi-Fi / Bluetooth")).setMessage(ui(error.getMessage())).setPositiveButton(ui("OK"),null).show();}
+    }
+    private void showConnectivityEditor(RadioSession session,ConnectivityAdmin.State state,String message){
+        final int generation=session.generation;
+        LinearLayout form=vertical();form.setPadding(dp(20),dp(8),dp(20),dp(8));
+        TextView info=new TextView(this);info.setText(ui(message)+"\n\n"+ui("Wi-Fi configured:")+" "+ui(state.wifiEnabled?"On":"Off")+"\n"+ui("Bluetooth available:")+" "+ui(state.bleSupported?"Yes":"Not confirmed"));form.addView(info);
+        android.widget.RadioGroup modes=new android.widget.RadioGroup(this);form.addView(modes);
+        android.widget.RadioButton wifi=new android.widget.RadioButton(this);wifi.setId(View.generateViewId());wifi.setText(ui("Use Wi-Fi"));wifi.setEnabled(state.wifiSupported);modes.addView(wifi);
+        android.widget.RadioButton ble=new android.widget.RadioButton(this);ble.setId(View.generateViewId());ble.setText(ui("Use Bluetooth"));ble.setEnabled(state.bleSupported&&(!session.meshcore||state.wifiSupported));modes.addView(ble);
+        modes.check(state.wifiEnabled&&state.wifiSupported?wifi.getId():ble.isEnabled()?ble.getId():wifi.getId());
+        TextView ssidLabel=new TextView(this);ssidLabel.setText(ui("Wi-Fi name (SSID)"));form.addView(ssidLabel);
+        EditText ssid=new EditText(this);ssid.setSingleLine(true);ssid.setText(state.ssid);ssid.setSaveEnabled(false);form.addView(ssid);
+        android.widget.CheckBox keep=new android.widget.CheckBox(this);keep.setText(ui("Keep the radio's saved password"));keep.setChecked(!state.ssid.isEmpty());form.addView(keep);
+        TextView passwordLabel=new TextView(this);passwordLabel.setText(ui("New password (empty for an open network)"));form.addView(passwordLabel);
+        EditText password=new EditText(this);password.setSingleLine(true);password.setSaveEnabled(false);
+        password.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        password.setImportantForAutofill(View.IMPORTANT_FOR_AUTOFILL_NO);form.addView(password);
+        TextView help=new TextView(this);help.setText(ui(session.meshcore?
+            "On supported MeshCore firmware, Bluetooth remains available. Use Bluetooth turns Wi-Fi off after reboot.":
+            "Use Wi-Fi disables radio Bluetooth. Use Bluetooth disables radio Wi-Fi and Ethernet. The radio may reboot; the current connection may end."));form.addView(help);
+        Runnable enabled=()->{boolean selected=wifi.isChecked();ssid.setEnabled(selected);keep.setEnabled(selected);password.setEnabled(selected&&!keep.isChecked());};
+        modes.setOnCheckedChangeListener((group,id)->enabled.run());keep.setOnCheckedChangeListener((button,checked)->enabled.run());enabled.run();
+        ScrollView scroll=new ScrollView(this);scroll.addView(form);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle((session.ownName.isEmpty()?session.name:session.ownName)+" · "+ui("Radio Wi-Fi / Bluetooth"))
+            .setView(scroll).setNegativeButton(ui("Cancel"),null).setPositiveButton(ui("Apply and reconnect"),null).create();
+        dialog.setOnDismissListener(ignored->password.setText(""));
+        dialog.setOnShowListener(ignored->{
+            dialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view->{
+                try{
+                    if(session.generation!=generation)throw new IllegalArgumentException("Connection changed. Read settings again.");
+                    checkConnectivityAccess(session);
+                    ConnectivityAdmin.Change change=new ConnectivityAdmin.Change(wifi.isChecked(),ssid.getText().toString(),password.getText().toString(),!keep.isChecked());
+                    String target=change.wifi?ui("Use Wi-Fi")+" · "+change.ssid:ui("Use Bluetooth");
+                    new AlertDialog.Builder(this).setTitle(ui("Apply connectivity change?"))
+                        .setMessage(session.ownName+"\n"+target+"\n\n"+help.getText()+"\n\n"+ui("Make sure you can reach this radio over the new connection or a supported USB connection. The app will not automatically resend interrupted messages.")
+                            +(change.wifi&&change.replacePassword&&change.password.isEmpty()?"\n\n"+ui("This selects an open Wi-Fi network without a password."):""))
+                        .setNegativeButton(ui("Cancel"),null).setPositiveButton(ui("Apply and reconnect"),(confirm,which)->{
+                            if(session.generation!=generation){nodeActionResult(ui("Connection changed. Read settings again."));return;}
+                            dialog.dismiss();startConnectivity(session,change);
+                        }).show();
+                }catch(IllegalArgumentException error){ssid.setError(ui(error.getMessage()));}
+            });
+        });dialog.show();
+    }
     private void sendLoRaProfiles(){
         if(!pageReady||closing)return;
         try{
             JSONArray radios=new JSONArray(),profiles=new JSONArray();
             for(RadioSession s:sessions.values())if(s.connected&&!s.ownId.isEmpty())radios.put(new JSONObject()
                 .put("radio",s.meshcore?"mc":"mt").put("device",s.ownId).put("name",s.ownName)
-                .put("ready",!s.loading&&s.protocol!=null&&!s.protocol.loraAdmin().blocked())
+                .put("ready",!s.loading&&s.protocol!=null&&!(s.protocol.connectivityAdmin().blocked()||s.protocol.loraAdmin().blocked()))
                 .put("message",s.loading?"Wait for radio loading to finish.":s.loraMessage));
             JSONArray all=loraProfiles();for(int i=0;i<all.length();i++){
                 JSONObject p=new JSONObject(all.getJSONObject(i).toString());p.remove("data");profiles.put(p);
@@ -2537,7 +2635,7 @@ public final class MainActivity extends Activity {
             new AlertDialog.Builder(this).setTitle(ui("Copy ")+title+"?").setMessage(source.ownName+" → "+target.ownName+ui(". Only a reported empty slot will be used. Existing names are skipped; the primary channel and radio settings stay unchanged."))
                 .setNegativeButton(ui("Cancel"),null).setPositiveButton(ui("Copy"),(dialog,which)->{
                     try{
-                        if(target.protocol.loraAdmin().blocked())throw new IllegalArgumentException("Wait for the settings operation, or reconnect to check it.");
+                        if((target.protocol.connectivityAdmin().blocked()||target.protocol.loraAdmin().blocked()))throw new IllegalArgumentException("Wait for the settings operation, or reconnect to check it.");
                         target.send(plan.prepare(source.protocol.channelAdmin(),target.protocol.channelAdmin(),source.connected&&!source.loading,target.connected&&!target.loading,source.generation,target.generation,source.channelNames.get(slot)));nodeActionResult(ui("Copy submitted. Check destination channel management for radio verification."));
                     }catch(IllegalArgumentException error){nodeActionResult(error.getMessage());}
                 }).show();
@@ -2685,7 +2783,7 @@ public final class MainActivity extends Activity {
     private void startKnownConnection(String radio,String id) {
         ChatStore.KnownRadio item=chatStore.getRadio(radio,id);if(item==null)return;
         for(RadioSession existing:sessions.values()) if((existing.connected||existing.loading)&&existing.matches(radio,id))return;
-        if(!item.address.isEmpty()){queueBle("known:"+radio+":"+id,false,()->connectKnownReady(radio,id));return;}
+        if(!item.address.isEmpty()&&!item.address.startsWith("tcp://")){queueBle("known:"+radio+":"+id,false,()->connectKnownReady(radio,id));return;}
         connectKnownReady(radio,id);
     }
     private void connectKnownReady(String radio, String id) {
@@ -2702,6 +2800,11 @@ public final class MainActivity extends Activity {
         s.requestedRadio=radio;s.requestedId=id;
         if(s.meshcore)selectedMc=s;else selectedMt=s;
         if (item.address.isEmpty()) { connectUsb(s); return; }
+        if(item.address.startsWith("tcp://")) {
+            try{connectTcp(s,TcpEndpoint.parse(item.address));}
+            catch(IllegalArgumentException error){s.updateStatus("Invalid saved TCP endpoint");}
+            return;
+        }
         BluetoothManager manager=(BluetoothManager)getSystemService(BLUETOOTH_SERVICE);
         BluetoothAdapter adapter=manager==null?null:manager.getAdapter();
         if(adapter==null) { s.updateStatus("Bluetooth unavailable"); return; }
@@ -3196,7 +3299,7 @@ public final class MainActivity extends Activity {
         return p.contains("favorite_pending:"+scope)||(!intent.isEmpty()&&!intent.equals(p.getString("favorite_seen:"+scope,"")));
     }
     private boolean pumpFavorites(RadioSession s){
-        if(!s.connected||s.loading||s.ownId.isEmpty()||s.protocol==null||s.protocol.loraAdmin().blocked()||s.protocol.favoriteAdmin().blocked()||!s.favoriteInFlight.isEmpty())return false;
+        if(!s.connected||s.loading||s.ownId.isEmpty()||s.protocol==null||(s.protocol.connectivityAdmin().blocked()||s.protocol.loraAdmin().blocked())||s.protocol.favoriteAdmin().blocked()||!s.favoriteInFlight.isEmpty())return false;
         long now=SystemClock.elapsedRealtime();if(now<s.favoritePumpAt)return false;s.favoritePumpAt=now+1000;
         SharedPreferences prefs=getPreferences(0);
         for(Map.Entry<String,Boolean> node:s.radioFavorites.entrySet()){
@@ -3894,7 +3997,7 @@ public final class MainActivity extends Activity {
             long traceWait=mtTracerouteAllowance.remaining(SystemClock.elapsedRealtime());
             if(mtTrace&&traceWait>0){nodeActionResult(ui("Meshtastic traceroute is available again in ")+((traceWait+999)/1000)+ui(" seconds. All destinations share this 30-second cooldown."));return;}
             if(isTrace&&session.meshcore&&session.pendingTrace!=0) { nodeActionResult(ui("Wait for the current trace to finish")); return; }
-            if(mtTrace&&session.ble==null&&session.usb==null){nodeActionResult(ui("Reconnect the Meshtastic radio first"));return;}
+            if(mtTrace&&session.ble==null&&session.usb==null&&session.tcp==null){nodeActionResult(ui("Reconnect the Meshtastic radio first"));return;}
             byte[] payload = session.protocol.nodeCommand(action, id, text == null ? "" : text, entry.channel);
             if(isTrace) {
                 long token=session.protocol.lastRequestId(); int generation=session.generation;
@@ -4753,6 +4856,8 @@ public final class MainActivity extends Activity {
         Button usb = new Button(this); usb.setText(ui("USB serial")); row.addView(usb, new LinearLayout.LayoutParams(0, -2, 1));
         ble.setOnClickListener(view -> connectBle(session));
         usb.setOnClickListener(view -> connectUsb(session));
+        Button tcp = new Button(this); tcp.setText("TCP / Wi-Fi"); row.addView(tcp,new LinearLayout.LayoutParams(0,-2,1));
+        tcp.setOnClickListener(view -> showTcpConnection(session));
     }
 
     private void buildMessages() {
@@ -4882,6 +4987,57 @@ public final class MainActivity extends Activity {
             selected.sendTracked(payload);
             compose.setText(""); renderChat();
         } catch (IllegalArgumentException error) { selected.updateStatus(error.getMessage()); }
+    }
+
+    private void showTcpConnection(RadioSession session) {
+        String family=session.meshcore?"mc":"mt";
+        LinearLayout form=vertical();form.setPadding(dp(20),dp(8),dp(20),dp(8));
+        TextView help=new TextView(this);
+        help.setText(ui(session.meshcore?"Enter a MeshCore TCP companion or serial bridge endpoint.":"Enter the Meshtastic radio's network address."));form.addView(help);
+        EditText host=new EditText(this);host.setSingleLine(true);host.setHint(ui("Host or IP address"));
+        host.setInputType(android.text.InputType.TYPE_CLASS_TEXT|android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        host.setText(getPreferences(0).getString("tcp_host_"+family,""));form.addView(host);
+        EditText port=new EditText(this);port.setSingleLine(true);port.setHint(ui("Port"));port.setInputType(android.text.InputType.TYPE_CLASS_NUMBER);
+        port.setText(String.valueOf(getPreferences(0).getInt("tcp_port_"+family,session.meshcore?5000:4403)));form.addView(port);
+        TextView note=new TextView(this);note.setText(ui("Use a trusted local network or VPN. TCP is not encrypted."));form.addView(note);
+        AlertDialog dialog=new AlertDialog.Builder(this).setTitle(session.name+" · TCP / Wi-Fi").setView(form)
+                .setNegativeButton(ui("Cancel"),null).setPositiveButton(ui("Connect"),null).create();
+        dialog.setOnShowListener(ignored->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(view->{
+            try {
+                TcpEndpoint endpoint=new TcpEndpoint(host.getText().toString(),Integer.parseInt(port.getText().toString().trim()));
+                getPreferences(0).edit().putString("tcp_host_"+family,endpoint.host).putInt("tcp_port_"+family,endpoint.port).apply();
+                dialog.dismiss();connectTcp(session,endpoint);
+            }catch(IllegalArgumentException error){host.setError(ui("Enter a valid host/IP and port (1–65535)"));}
+        }));
+        dialog.show();
+    }
+
+    private void connectTcp(RadioSession session,TcpEndpoint endpoint) {
+        session.start();
+        // The saved address is transport tagged; BLE reconnect logic must not consume it.
+        session.bleAddress=endpoint.address();
+        final int generation=session.generation;
+        session.tcp=new TcpRadio(session.meshcore,new TcpRadio.Listener(){
+            @Override public void ready(){main.post(()->{if(session.generation==generation)session.ready();});}
+            @Override public void received(byte[] bytes){main.post(()->{
+                if(session.generation!=generation)return;
+                if(!session.typeVerified){
+                    if(!RadioDetection.isIdentity(session.meshcore,bytes))return;
+                    session.typeVerified=true;
+                }
+                session.receive(bytes);
+            });}
+            @Override public void written(byte[] bytes,boolean success,String reason){main.post(()->{if(session.generation==generation)session.written(bytes,success,reason);});}
+            @Override public void failed(String reason){main.post(()->{
+                if(session.generation!=generation)return;
+                boolean wasConnected=session.connected;
+                session.markPendingUnconfirmed();session.generation++;session.close();session.loading=false;
+                session.updateStatus(reason);
+                if(wasConnected)showDisconnectWarning(session.ownName.isEmpty()?session.name:session.ownName);
+            });}
+        });
+        session.updateStatus("TCP connecting: "+endpoint.host+":"+endpoint.port);
+        session.tcp.connect(endpoint);
     }
 
     private void connectUsb(RadioSession session) {

@@ -1,5 +1,17 @@
 # Licensing and provenance for SV8TTL LoRa Dash
 
+## 6 December 2026 — 0.10.48 publication authorized
+
+The user authorized the APK build and GitHub update for optional MT/MC TCP, local radio Wi-Fi/Bluetooth configuration and the receiving-preset fix for phone-timestamped signal reports. This supersedes the earlier build/publication deferral. Changes and tests are locally authored using the references below; no additional third-party code or assets were copied. Existing attribution, application ID and signing configuration are preserved. This remains an independent Android adaptation based on OverMesh Lite. Production signing and replacement licensing remain undecided; physical connection-switching and phone checks remain pending.
+
+## 5 December 2026 — local radio connectivity settings, source preview
+
+The local connectivity state machine, native editor, Greek labels and tests are locally authored. Protocol references consulted: [Meshtastic admin schema](https://github.com/meshtastic/protobufs/blob/master/meshtastic/admin.proto), [configuration schema](https://github.com/meshtastic/protobufs/blob/master/meshtastic/config.proto), and [MeshCore companion command handling](https://github.com/meshcore-dev/MeshCore/blob/companion-v1.18.0/examples/companion_radio/MyMesh.cpp). No reference implementation was copied into the product. Existing notices, provenance review requirements, application ID and signing configuration remain in place. This is an independent Android adaptation based on OverMesh Lite. No installation or publication was performed for this feature. The user subsequently requested no further APK builds; follow-up validation is source/test-only. Physical connection switching remains pending.
+
+## 4 December 2026 — optional TCP connections, local build
+
+The user requested TCP support for both Meshtastic and MeshCore. The socket transport, endpoint validation, UI integration and regression tests are locally authored. Existing SerialFraming is reused. Wire behavior was checked against the official Meshtastic SDK protocol documentation (https://github.com/meshtastic/meshtastic-sdk/blob/main/docs/protocol.md) and MeshCore Python TCP transport (https://github.com/meshcore-dev/meshcore_py/blob/main/src/meshcore/tcp_cx.py); no third-party implementation was copied. Android connected-device foreground service requirements were checked at https://developer.android.com/develop/background-work/services/fgs/service-types. New Greek TCP labels are locally authored. Existing notices, application ID and signing configuration are preserved. No new release publication is performed. Physical TCP/BLE/USB and phone inset checks remain pending.
+
 ## 2 December 2026 — 0.10.47 APK and source publication authorized
 
 The user requested an APK build and GitHub update for the Greek Notes wording, retaining Καταγραφή χρήσης for utilization recording. Wording was supplied by the user; no third-party code or assets were added. Existing MIT attribution, provenance, application ID and signing configuration are preserved. This remains an independent Android adaptation based on OverMesh Lite, not an official OverMesh release. Production signing and replacement licensing remain undecided. Physical phone/radio checks remain pending.

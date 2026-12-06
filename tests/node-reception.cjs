@@ -54,6 +54,10 @@ const {pathToFileURL}=require('node:url');
  assert.doesNotMatch(await first.innerText(),/reachability|availability|Saved record/);
  assert.equal(await page.evaluate(()=>{const d=nodeDetails('mt',{id:'missing'});return [...d.querySelectorAll('button')].find(b=>b.textContent==='Show on map').disabled;}),true);
  assert.equal(await page.evaluate(()=>{const d=nodeDetails('mt',{id:'positioned',latitude:38,longitude:23});return [...d.querySelectorAll('button')].find(b=>b.textContent==='Show on map').disabled;}),false);
+ const phoneReport=await page.evaluate(()=>nodeSignalReport('mt',{hops:0,lastSignal:{snr:-11,rssi:-116,hops:0,time:1800000000000,phoneTime:true,settings:'Long Fast',mqtt:false}}).textContent);
+ assert.match(phoneReport,/SNR -11 dB · Good/);
+ assert.match(phoneReport,/Recorded by phone/);
+ assert.doesNotMatch(phoneReport,/Unrated|preset unknown/);
  const ratings=await page.evaluate(()=>({
   floors:['Short Fast','Short Slow','Medium Fast','Medium Slow','Long Fast','Long Slow'].map(n=>nodeSnrFloor('mt',n)),
   snr:[-17.49,-17.5,-22.99,-23,-25,-25.01].map(v=>nodeSnrRating(v,-17.5)[0]),

@@ -12,6 +12,12 @@ public final class ReceptionSettingsSmoke {
   check(ReceptionSettings.observed(custom,2,2,since,now+1,now).isEmpty(),"Future report cannot be attributed");
   check(ReceptionSettings.observed(custom,2,2,0,now,now).isEmpty(),"Unknown settings interval cannot be attributed");
   check(ReceptionSettings.observed(custom,2,2,since,0,now).isEmpty(),"Undated report cannot be attributed");
-  System.out.println("ReceptionSettingsSmoke: 8 checks passed");
+  check(ReceptionSettings.signalObserved("Long Fast",2,2,since,0,now).equals("Long Fast"),"Undated signal uses its displayed phone receipt time and confirmed receiving preset");
+  check(ReceptionSettings.signalObserved("Long Fast",3,2,since,0,now).isEmpty(),"Undated signal cannot reuse settings from a previous connection");
+  check(ReceptionSettings.signalObserved("Long Fast",2,2,0,0,now).isEmpty(),"Undated signal still requires confirmed settings");
+  check(ReceptionSettings.signalObserved("Long Fast",2,2,since,since-1,now).isEmpty(),"Dated old signal must not inherit current preset");
+  check(ReceptionSettings.signalObserved("Long Fast",2,2,since,now+1,now).isEmpty(),"Future signal remains unknown");
+  check(ReceptionSettings.signalObserved("Long Fast",2,2,since,now,now).equals("Long Fast"),"Fresh dated signal retains receiving preset");
+  System.out.println("ReceptionSettingsSmoke: 14 checks passed");
  }
 }

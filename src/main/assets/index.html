@@ -211,7 +211,7 @@
       <button id="config-connect-all" type="button" onclick="showSettingsPage('nodes');connectAllAvailable()"><strong>Connect known nodes</strong></button>
       <h2>Radios</h2>
       <button type="button" onclick="showSettingsPage('nodes')"><strong>My Nodes</strong><span>Connect and manage known radios</span></button>
-      <button type="button" onclick="showSettingsPage('connections')"><strong>Add Radio Connections</strong><span>Add a radio using Bluetooth or USB</span></button>
+      <button type="button" onclick="showSettingsPage('connections')"><strong>Add Radio Connections</strong><span>Add a radio using Bluetooth, USB or TCP</span></button>
       <button type="button" onclick="openIgnoredNodes()"><strong>Manage Ignored</strong><span>Review and unignore Meshtastic nodes</span></button>
       <button type="button" onclick="showSettingsPage('timeouts')"><strong>Request timeouts</strong><span>Signal Quality, Ping and traceroute</span></button>
       <button type="button" onclick="openSettingsWindow('usage')"><strong>MT / MC utilization history</strong><span>Record and compare radio airtime utilization</span></button>
@@ -223,6 +223,7 @@
       <button type="button" onclick="openGeofenceHistory()"><strong>Geofence alerts</strong><span>View recorded alerts on the map</span></button>
       <button type="button" onclick="showSettingsPage('sounds')"><strong>Notifications</strong><span>Silence notifications, sounds and repeats</span></button>
       <h2>Data &amp; app</h2>
+      <button type="button" onclick="AndroidBridge.radioConnectivity()"><strong>Radio Wi-Fi / Bluetooth</strong><span>Read and change the connected radio’s network settings</span></button>
       <button type="button" onclick="showSettingsPage('lora-settings')"><strong>Save / Load Settings</strong><span>Save and restore LoRa profiles for your MT and MC radios</span></button>
       <button type="button" onclick="showSettingsPage('backup')"><strong>App backup</strong><span>Export or merge radios, messages, Log and templates</span></button>
       <button type="button" onclick="showSettingsPage('channel-backup')"><strong>Channel backup</strong><span>Export channel chat as CSV</span></button>
@@ -264,11 +265,11 @@
     <h2>Add Radio Connections</h2>
 
     <section class="radio-card"><strong>MeshCore</strong><div class="radio-state"><span id="mc-status">Disconnected</span><progress id="mc-progress" max="100" value="0" hidden></progress></div>
-      <div class="actions"><button onclick="AndroidBridge.connectBle('mc')">Scan new</button><button onclick="AndroidBridge.connectUsb('mc')">USB serial</button><button id="mc-disconnect" class="disconnect-btn" onclick="AndroidBridge.disconnect('mc')" hidden>Disconnect</button></div>
+      <div class="actions"><button onclick="AndroidBridge.connectBle('mc')">Scan new</button><button onclick="AndroidBridge.connectUsb('mc')">USB serial</button><button onclick="AndroidBridge.connectTcp('mc')">TCP / Wi-Fi</button><button id="mc-disconnect" class="disconnect-btn" onclick="AndroidBridge.disconnect('mc')" hidden>Disconnect</button></div>
       <button id="mc-stop-scan" class="stop-scan-btn" onclick="AndroidBridge.stopScanning('mc')" hidden>Stop scanning</button>
     </section>
     <section class="radio-card"><strong>Meshtastic</strong><div class="radio-state"><span id="mt-status">Disconnected</span><progress id="mt-progress" max="100" value="0" hidden></progress></div>
-      <div class="actions"><button onclick="AndroidBridge.connectBle('mt')">Scan new</button><button onclick="AndroidBridge.connectUsb('mt')">USB serial</button><button id="mt-disconnect" class="disconnect-btn" onclick="AndroidBridge.disconnect('mt')" hidden>Disconnect</button></div>
+      <div class="actions"><button onclick="AndroidBridge.connectBle('mt')">Scan new</button><button onclick="AndroidBridge.connectUsb('mt')">USB serial</button><button onclick="AndroidBridge.connectTcp('mt')">TCP / Wi-Fi</button><button id="mt-disconnect" class="disconnect-btn" onclick="AndroidBridge.disconnect('mt')" hidden>Disconnect</button></div>
       <button id="mt-stop-scan" class="stop-scan-btn" onclick="AndroidBridge.stopScanning('mt')" hidden>Stop scanning</button>
     </section>
     <p class="help">Connect known radios in My Nodes, or scan for new radios here. Multiple radios can stay connected.</p>

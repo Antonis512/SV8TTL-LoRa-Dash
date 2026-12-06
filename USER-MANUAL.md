@@ -5,7 +5,7 @@ Current source manual · 28 November 2026 · application version **0.10.37 (64)*
 
 Language: **English** · [Ελληνικά](USER-MANUAL-el.md)
 
-SV8TTL LoRa Dash is a standalone Android app for connecting to MeshCore and Meshtastic radios through Bluetooth Low Energy or USB serial. Multiple radios can be connected simultaneously, including more than two and a mix of both families: the app sets no fixed device-count limit, but the practical maximum depends on the phone and connections and has not yet been established by physical testing. Chat provides two device viewing slots, with selectors for switching between all connected radios. Core radio messaging works without internet, a Windows computer, or a TCP radio connection.
+SV8TTL LoRa Dash is a standalone Android app for connecting to MeshCore and Meshtastic radios through Bluetooth Low Energy, USB serial, or optional TCP/Wi-Fi. Multiple radios can be connected simultaneously, including more than two and a mix of both families: the app sets no fixed device-count limit, but the practical maximum depends on the phone and connections and has not yet been established by physical testing. Chat provides two device viewing slots, with selectors for switching between all connected radios. BLE/USB radio messaging works without internet, a Windows computer, or a TCP radio connection.
 
 **New to mesh radio?** Untrained Member Mode gives you one Chat screen to choose a destination, send a message or your phone’s location, and reply. Set up **Contacts** first. This is your address book for people: one person can have both a MeshCore (MC) and a Meshtastic (MT) node. You can then choose which contacts and channels to make available in member mode.
 
@@ -147,7 +147,7 @@ These changes still require physical MC/MT radio and phone testing. In particula
 
 ## 1. Install and connect
 
-You need an Android 8.0 or newer phone with a working Android WebView provider, a compatible MeshCore or Meshtastic radio, and either Bluetooth or a USB data connection. For USB, use a phone-compatible USB host adapter or cable as needed.
+You need an Android 8.0 or newer phone with a working Android WebView provider, a compatible MeshCore or Meshtastic radio, and Bluetooth, a USB data connection, or a reachable compatible TCP endpoint. For USB, use a phone-compatible USB host adapter or cable as needed.
 
 The GitHub repository is **Antonis512/SV8TTL-LoRa-Dash**: [open the repository](https://github.com/Antonis512/SV8TTL-LoRa-Dash). Open its **updates** folder and select **SV8TTL-LoRa-Dash-debug.apk**, or use this [direct APK download](https://raw.githubusercontent.com/Antonis512/SV8TTL-LoRa-Dash/main/updates/SV8TTL-LoRa-Dash-debug.apk). On your phone, open the downloaded APK from **Downloads** to install it.
 
@@ -161,6 +161,16 @@ Android may ask you to permit installation from the app opening the APK. The cur
 4. Allow the Bluetooth permissions and activation prompts requested by Android.
 5. Select your radio and complete any Android pairing prompt.
 6. Wait for connection and initial radio data loading to finish. Use **Stop scanning** if you need to cancel discovery.
+
+### Connect by TCP / Wi-Fi
+
+1. Make the radio's TCP service reachable from the phone's network or VPN. MeshCore needs compatible TCP companion firmware or a serial bridge; ordinary BLE firmware alone is not a TCP endpoint.
+2. Open **Add Radio Connections** and tap **TCP / Wi-Fi** under **Meshtastic** or **MeshCore**.
+3. Enter the host/IP and port. Meshtastic defaults to **4403**. MeshCore starts at **5000**; change it to the endpoint's configured port.
+4. Tap **Connect** and wait for the radio's identity, nodes and channels to load. The existing Chat device selection applies.
+5. After a successful identity exchange, use the saved node's **Connect** action to reconnect. Its most recently saved address is used. Disconnect ends the TCP connection; interrupted outgoing messages are not automatically resent.
+
+Hostnames, IPv4 and IPv6 addresses are supported. TCP connections can coexist with BLE, USB and other TCP sessions. **Connect All Available** still discovers USB and Bluetooth only; connect saved TCP nodes individually. TCP is unencrypted: use a trusted local network or VPN. A timeout can indicate an unreachable address, wrong port, wrong radio family or incompatible endpoint. Physical radio validation is pending.
 
 ### Connect by USB
 
@@ -559,3 +569,15 @@ For a reproducible problem, record the app version from **Config → About**, ph
 ## Update 0.10.17
 
 Offline maps → Map Display Style selects Full (default) or Dark and remembers the choice. The six map tools are below the map, above their expanding information panel. The Chat magnifying glass shows or hides message search. Role filters separate MC and MT; MeshCore User is displayed as Companion.
+
+## Radio Wi-Fi / Bluetooth — 0.10.48
+
+1. Connect the radio using an existing Bluetooth, supported USB or TCP connection, and wait for loading to finish. You cannot enable a disconnected radio remotely without a working connection.
+2. Open **Config → Radio Wi-Fi / Bluetooth**, select the radio, and wait for its current settings and capabilities to load.
+3. Choose **Use Wi-Fi**, enter the network name (SSID), and either keep the saved password or enter a new one. Changing the network name requires an explicit password choice. An empty new password selects an open network and requires confirmation.
+4. Alternatively choose **Use Bluetooth**. On Meshtastic this disables radio Wi-Fi and Ethernet and enables Bluetooth. Wi-Fi mode disables radio Bluetooth. Existing IP settings, pairing mode and PIN are preserved.
+5. Confirm **Apply and reconnect**. The radio may reboot/disconnect. For Wi-Fi, put the phone on the same reachable network and use **Add Radio Connections → TCP / Wi-Fi** with the radio's IP (from its screen or router) and configured port. Meshtastic normally uses 4403. For Bluetooth, enable phone Bluetooth and scan again. Reopen this settings screen to verify the result.
+
+MeshCore requires protocol 14 or newer with local CLI and Wi-Fi commands enabled in its firmware build. Unsupported firmware displays an explanation. On compatible builds, **Use Bluetooth** disables Wi-Fi; Bluetooth itself remains controlled by the firmware build. The app cannot add Bluetooth/Wi-Fi capability missing from the installed firmware or hardware. Settings are read back before requesting a reboot; this does not prove that Wi-Fi subsequently connected.
+
+Only the selected local radio is configured. Passwords stay in native memory and are excluded from Chat, WebView state, logs and backups. Settings are unavailable in member mode. Interrupted or rejected operations are not automatically retried; reconnect and read the settings before trying again. Supported USB can provide recovery. Physical MT/MC switching, native dialog keyboard behavior and both Android navigation modes remain pending before publication.

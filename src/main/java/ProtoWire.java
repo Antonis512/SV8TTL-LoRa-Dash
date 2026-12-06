@@ -31,6 +31,7 @@ final class ProtoWire {
         int field;
         int wire;
         Reader(byte[] data) { this.data = data; }
+        int position() { return pos; }
         boolean next() {
             if (pos >= data.length) return false;
             long tag = rawVarint(); field = (int)(tag >>> 3); wire = (int)(tag & 7);

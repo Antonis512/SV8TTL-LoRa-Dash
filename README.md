@@ -1,6 +1,10 @@
 # SV8TTL LoRa Dash
 
-SV8TTL LoRa Dash is a standalone Android app for using MeshCore and Meshtastic nodes through Bluetooth or USB serial. It supports simultaneous connections and works without a Windows computer or TCP radio connection.
+**Config → Radio Wi-Fi / Bluetooth** reads and changes the selected connected radio's network settings without the official app. Meshtastic supports switching between Wi-Fi and Bluetooth where the hardware supports them. MeshCore requires local CLI protocol 14 or newer and firmware exposing Wi-Fi settings; Bluetooth availability is determined by its firmware build. Connect first using a working BLE, USB or TCP connection. Changes can disconnect/reboot the radio; reconnect and read the settings to verify. Physical switching tests remain pending.
+
+SV8TTL LoRa Dash is a standalone Android app for using MeshCore and Meshtastic nodes through Bluetooth, USB serial, or optional TCP/Wi-Fi. It supports simultaneous connections and works without requiring a Windows computer or TCP radio connection.
+
+For TCP, open **Add Radio Connections → TCP / Wi-Fi** under the correct radio family and enter the host/IP and port. Meshtastic defaults to port **4403**; MeshCore offers **5000** as an editable starting value and requires a compatible TCP companion endpoint or serial bridge. Use the actual port configured on the endpoint. Saved nodes reconnect using their last saved connection address. TCP uses an unencrypted stream; use a trusted network or VPN. Physical MC/MT TCP testing remains pending.
 
 - **Chat:** exchange channel and direct messages, reply, search saved conversations, use message templates, share phone positions, and view delivery information. Two viewing slots let you switch between connected nodes.
 - **Persistent sends:** retry a message at intervals of at least two minutes until confirmation, expiry, cancellation or an optional retry limit. Repeat phone-location sharing after movement of at least 100 metres and the configured interval.

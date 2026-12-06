@@ -4,7 +4,7 @@ import java.io.ByteArrayOutputStream;
 import java.util.Arrays;
 import java.util.function.Consumer;
 
-/** Meshtastic and MeshCore use different headers over the same USB serial transport. */
+/** Meshtastic and MeshCore stream headers shared by USB serial and TCP. */
 final class SerialFraming {
     enum Kind { MESHTASTIC, MESHCORE }
     private final Kind kind;

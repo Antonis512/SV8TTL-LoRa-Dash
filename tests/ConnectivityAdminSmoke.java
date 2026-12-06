@@ -21,7 +21,9 @@ public class ConnectivityAdminSmoke {
     static byte[] response(int field,byte[] config,boolean key){
         ProtoWire.Writer w=new ProtoWire.Writer().bytes(6,new ProtoWire.Writer().bytes(field,config).build());if(key)w.bytes(101,new byte[]{9,8,7});return w.build();
     }
-    static byte[] network=new ProtoWire.Writer().varint(1,1).bytes(2,b("Old network")).bytes(3,b("old-password")).bytes(4,b("ntp.example")).varint(5,1).varint(6,1).bytes(7,new byte[]{8,1}).varint(99,1234).build();
+    // Meshtastic config.proto NetworkConfig: field 2 is skipped, SSID=3, PSK=4,
+    // NTP=5, Ethernet=6, address mode=7, IPv4 config=8. Keep independent of production constants.
+    static byte[] network=new ProtoWire.Writer().varint(1,1).bytes(3,b("Old network")).bytes(4,b("old-password")).bytes(5,b("ntp.example")).varint(6,1).varint(7,1).bytes(8,new byte[]{8,1}).varint(99,1234).build();
     static byte[] bluetooth=new ProtoWire.Writer().varint(1,0).varint(2,1).varint(3,123456).varint(99,42).build();
     static byte[] readMt(ConnectivityAdmin a,ConnectivityAdmin.Change change,Result result,boolean passkey){
         byte[] frame=a.start("!12345678",true,change);
@@ -57,14 +59,22 @@ public class ConnectivityAdminSmoke {
         check(n(bt,1)==1&&n(bt,2)==1&&n(bt,3)==123456&&n(bt,99)==42,"Enable BLE preserving pairing and unknown fields");
         check(Arrays.equals(bytes(body(f),101),new byte[]{9,8,7}),"Session key carried on write");
         f=ack(a,f,r);byte[] net=bytes(bytes(body(f),34),4);
-        check(n(net,1)==0&&n(net,5)==0&&n(net,6)==1&&n(net,99)==1234,"BLE mode disables WiFi/ethernet but preserves address mode/unknown fields");
-        check(Arrays.equals(bytes(net,3),b("old-password"))&&Arrays.equals(bytes(net,7),new byte[]{8,1}),"Password/static IP preserved");
+        check(n(net,1)==0&&n(net,6)==0&&n(net,7)==1&&n(net,99)==1234,"BLE mode disables WiFi/ethernet but preserves address mode/unknown fields");
+        check(Arrays.equals(bytes(net,3),b("Old network"))&&Arrays.equals(bytes(net,4),b("old-password"))&&Arrays.equals(bytes(net,8),new byte[]{8,1}),"SSID/password/static IP preserved");
+        check(Arrays.equals(bytes(net,5),b("ntp.example")),"Bluetooth switch preserves NTP server");
         f=ack(a,f,r);check(n(body(f),65)==1,"Commit only after both ACKs");ack(a,f,r);
         check(r.reconnect&&a.blocked()&&r.message.contains("accepted"),"Commit acceptance not claimed as post-reboot verification");
         a.reset();r=new Result();f=readMt(a,new ConnectivityAdmin.Change(true,"New network","new-password",true),r,true);
         f=ack(a,f,r);check(n(bytes(bytes(body(f),34),7),1)==0,"WiFi mode disables BLE");f=ack(a,f,r);net=bytes(bytes(body(f),34),4);
-        check(n(net,1)==1&&Arrays.equals(bytes(net,2),b("New network"))&&Arrays.equals(bytes(net,3),b("new-password")),"WiFi credentials encoded");
+        check(n(net,1)==1&&bytes(net,2)==null&&Arrays.equals(bytes(net,3),b("New network"))&&Arrays.equals(bytes(net,4),b("new-password")),"WiFi credentials encoded in official schema fields");
+        check(Arrays.equals(bytes(net,5),b("ntp.example"))&&n(net,6)==1&&n(net,7)==1&&Arrays.equals(bytes(net,8),new byte[]{8,1})&&n(net,99)==1234,"WiFi change preserves unrelated network fields");
         clock.set(21000);a.poll(r.events);check(a.blocked()&&r.message.contains("Some settings")&&a.next()==null,"Partial write timeout cannot continue");
+        a.reset();r=new Result();f=readMt(a,new ConnectivityAdmin.Change(true,"Old network","",false),r,true);
+        f=ack(a,f,r);f=ack(a,f,r);net=bytes(bytes(body(f),34),4);
+        check(Arrays.equals(bytes(net,3),b("Old network"))&&Arrays.equals(bytes(net,4),b("old-password")),"Keep saved password preserves actual PSK field");
+        a.reset();r=new Result();f=readMt(a,new ConnectivityAdmin.Change(true,"Open network","",true),r,true);
+        f=ack(a,f,r);f=ack(a,f,r);net=bytes(bytes(body(f),34),4);
+        check(Arrays.equals(bytes(net,3),b("Open network"))&&Arrays.equals(bytes(net,4),new byte[0]),"Open network explicitly clears actual PSK field");
         a.reset();r=new Result();check(readMt(a,new ConnectivityAdmin.Change(true,"Old network","",false),r,false)==null,"Missing key blocks all writes");check(r.message.contains("session key"),"Clear missing key error");
         a.reset();r=new Result();check(readMt(a,new ConnectivityAdmin.Change(true,"Changed","",false),r,true)==null,"Changed SSID requires explicit password choice");
         // MC capability and protocol gating.

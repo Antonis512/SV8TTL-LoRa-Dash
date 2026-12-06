@@ -1,5 +1,9 @@
 # Licensing and provenance for SV8TTL LoRa Dash
 
+## 6 December 2026 — 0.10.49 publication authorized
+
+The user authorized the APK build and GitHub update for corrected Meshtastic network field mappings and the MT/MC last-heard fix for undated signal reports. This supersedes the earlier no-build instruction. Changes and regression tests are locally authored; official Meshtastic schemas and MeshCore firmware/protocol documentation were consulted, with no third-party implementation copied. Existing MIT attribution, notices, application ID and signing configuration are preserved. This remains an independent Android adaptation based on OverMesh Lite. Production signing and replacement licensing remain undecided; physical radio and phone checks remain pending.
+
 ## 6 December 2026 — 0.10.48 publication authorized
 
 The user authorized the APK build and GitHub update for optional MT/MC TCP, local radio Wi-Fi/Bluetooth configuration and the receiving-preset fix for phone-timestamped signal reports. This supersedes the earlier build/publication deferral. Changes and tests are locally authored using the references below; no additional third-party code or assets were copied. Existing attribution, application ID and signing configuration are preserved. This remains an independent Android adaptation based on OverMesh Lite. Production signing and replacement licensing remain undecided; physical connection-switching and phone checks remain pending.

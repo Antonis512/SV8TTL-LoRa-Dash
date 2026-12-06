@@ -8,6 +8,8 @@ import java.util.function.LongSupplier;
 
 /** Local connectivity changes only. Credentials stay in memory, never in chat or backups. */
 final class ConnectivityAdmin {
+    // meshtastic/config.proto NetworkConfig skips field 2; these IDs are not sequential.
+    private static final int MT_WIFI_ENABLED=1,MT_WIFI_SSID=3,MT_WIFI_PSK=4,MT_ETH_ENABLED=6;
     static final class State {
         boolean wifiSupported,bleSupported,wifiEnabled,bleEnabled;
         String ssid="";
@@ -106,18 +108,18 @@ final class ConnectivityAdmin {
             }else if(stage==2||stage==3){
                 byte[] config=bytes(body,6);if(config==null)return;
                 byte[] value=bytes(config,stage==2?4:7);if(value==null)return;
-                if(stage==2){network=value;state.wifiEnabled=number(value,1)!=0;state.ssid=text(value,2);stage(3);queue(mtRead(6));}
+                if(stage==2){network=value;state.wifiEnabled=number(value,MT_WIFI_ENABLED)!=0;state.ssid=text(value,MT_WIFI_SSID);stage(3);queue(mtRead(6));}
                 else{
                     bluetooth=value;state.bleEnabled=number(value,1)!=0;
                     if(change==null){finish(events,"Connectivity settings read from the radio.",false);return;}
                     validateCapabilities();
                     // Preserve DHCP/static IP, pairing mode/PIN and all unknown protobuf fields.
                     Map<Integer,byte[]> net=new HashMap<>(),ble=new HashMap<>();
-                    net.put(1,new ProtoWire.Writer().varint(1,change.wifi?1:0).build());
+                    net.put(MT_WIFI_ENABLED,new ProtoWire.Writer().varint(MT_WIFI_ENABLED,change.wifi?1:0).build());
                     if(change.wifi){
-                        net.put(2,new ProtoWire.Writer().bytes(2,change.ssid.getBytes(StandardCharsets.UTF_8)).build());
-                        if(change.replacePassword)net.put(3,new ProtoWire.Writer().bytes(3,change.password.getBytes(StandardCharsets.UTF_8)).build());
-                    }else{net.put(5,new ProtoWire.Writer().varint(5,0).build());}
+                        net.put(MT_WIFI_SSID,new ProtoWire.Writer().bytes(MT_WIFI_SSID,change.ssid.getBytes(StandardCharsets.UTF_8)).build());
+                        if(change.replacePassword)net.put(MT_WIFI_PSK,new ProtoWire.Writer().bytes(MT_WIFI_PSK,change.password.getBytes(StandardCharsets.UTF_8)).build());
+                    }else{net.put(MT_ETH_ENABLED,new ProtoWire.Writer().varint(MT_ETH_ENABLED,0).build());}
                     // Wi-Fi mode explicitly disables BLE; Bluetooth mode restores it atomically.
                     ble.put(1,new ProtoWire.Writer().varint(1,change.wifi?0:1).build());
                     network=replace(network,net);bluetooth=replace(bluetooth,ble);

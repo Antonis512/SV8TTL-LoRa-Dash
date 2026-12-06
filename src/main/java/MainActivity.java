@@ -1225,7 +1225,10 @@ public final class MainActivity extends Activity {
                     if(snr!=null)sample.put("snr",snr);if(rssi!=null)sample.put("rssi",rssi);
                     String device=(meshcore?"mc:":"")+ownId,json=sample.toString();
                     String radio=meshcore?"mc":"mt",receiver=ownId,settings=sample.optString("settings");
-                    long heardSeconds=sample.getLong("time")/1000;
+                    // The signal chart may use phone receipt time for an undated report.
+                    // That is not evidence of when the radio heard this node (queued reports
+                    // can arrive on reconnect). Preserve the radio/message timestamp here.
+                    long heardSeconds=seconds;
                     storeUpdate(()->{
                         chatStore.saveSignal(device,target,json);
                         if(!mqtt&&!target.equals(receiver))chatStore.heard(radio,receiver,target,heardSeconds,settings);

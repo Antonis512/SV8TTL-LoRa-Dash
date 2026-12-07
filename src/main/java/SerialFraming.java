@@ -26,7 +26,7 @@ final class SerialFraming {
     }
 
     void feed(byte[] bytes, Consumer<byte[]> receiver) {
-        pending.writeBytes(bytes); byte[] all = pending.toByteArray(); int pos = 0;
+        pending.write(bytes, 0, bytes.length); byte[] all = pending.toByteArray(); int pos = 0;
         while (pos < all.length) {
             int mark = findMarker(all, pos);
             if (mark < 0) {

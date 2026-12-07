@@ -83,7 +83,8 @@ final class ConnectivityAdmin {
     private byte[] mtRead(int config){return admin(new ProtoWire.Writer().varint(5,config).build(),true);}
     private byte[] mtWrite(byte[] operation){
         if(key==null||key.length==0)throw new IllegalArgumentException("Radio did not provide an admin session key.");
-        ByteArrayOutputStream body=new ByteArrayOutputStream();body.writeBytes(operation);body.writeBytes(new ProtoWire.Writer().bytes(101,key).build());
+        ByteArrayOutputStream body=new ByteArrayOutputStream();body.write(operation,0,operation.length);
+        byte[] auth=new ProtoWire.Writer().bytes(101,key).build();body.write(auth,0,auth.length);
         wrote=true;return admin(body.toByteArray(),false);
     }
     private byte[] mtConfig(int field,byte[] config){return mtWrite(new ProtoWire.Writer().bytes(34,new ProtoWire.Writer().bytes(field,config).build()).build());}
@@ -192,6 +193,6 @@ final class ConnectivityAdmin {
     static byte[] replace(byte[] original,Map<Integer,byte[]> changes){
         ByteArrayOutputStream out=new ByteArrayOutputStream();ProtoWire.Reader r=new ProtoWire.Reader(original);int start=0;
         while(r.next()){int field=r.field;r.skip();int end=r.position();if(!changes.containsKey(field))out.write(original,start,end-start);start=end;}
-        for(int field:new TreeSet<>(changes.keySet()))out.writeBytes(changes.get(field));return out.toByteArray();
+        for(int field:new TreeSet<>(changes.keySet())){byte[] value=changes.get(field);out.write(value,0,value.length);}return out.toByteArray();
     }
 }

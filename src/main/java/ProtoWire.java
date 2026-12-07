@@ -16,7 +16,8 @@ final class ProtoWire {
             return this;
         }
         Writer bytes(int field, byte[] value) {
-            rawVarint((field << 3) | 2); rawVarint(value.length); out.writeBytes(value); return this;
+            // writeBytes requires Android 13; retain support for older phones.
+            rawVarint((field << 3) | 2); rawVarint(value.length); out.write(value, 0, value.length); return this;
         }
         byte[] build() { return out.toByteArray(); }
         private void rawVarint(long n) {

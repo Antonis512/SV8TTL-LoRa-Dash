@@ -1,5 +1,9 @@
 # Licensing and provenance for SV8TTL LoRa Dash
 
+## 7 December 2026 — 0.10.50 publication authorized
+
+The user authorized GitHub publication of the Android compatibility fix. All production ByteArrayOutputStream.writeBytes calls were replaced with the compatible write overload. Changes are locally authored; no third-party implementation was copied. Existing notices, application ID and signing configuration remain unchanged. This is an independent Android adaptation based on OverMesh Lite. Physical older-Android radio verification remains pending.
+
 ## 6 December 2026 — 0.10.49 publication authorized
 
 The user authorized the APK build and GitHub update for corrected Meshtastic network field mappings and the MT/MC last-heard fix for undated signal reports. This supersedes the earlier no-build instruction. Changes and regression tests are locally authored; official Meshtastic schemas and MeshCore firmware/protocol documentation were consulted, with no third-party implementation copied. Existing MIT attribution, notices, application ID and signing configuration are preserved. This remains an independent Android adaptation based on OverMesh Lite. Production signing and replacement licensing remain undecided; physical radio and phone checks remain pending.
@@ -320,3 +324,4 @@ Inspected the official published MeshCore app's raw-receive handler to verify th
 ## 20 October 2026 — MeshCore loading comparison
 
 Inspected the public official web app at https://app.meshcore.nz/ and its main.dart.js on 20 October 2026; retained bundle SHA-256: 250b3e2baec6a69623a0a91692cd42a272ce33f832805d0ef11a53140b94a09d. Reference copies remain under ignored build/reference/. Also checked https://docs.meshcore.io/companion_protocol/ and the previously retained MyMesh.cpp response-code definitions. Observed contacts → channels → queued-message loading and continuation past unsupported channel data response 27. Independently implemented queue continuation, reduced database writes and coalesced UI refreshes; no official application code was copied into the product. Existing provenance-audit obligations remain.
+

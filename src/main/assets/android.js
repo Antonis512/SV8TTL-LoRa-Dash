@@ -1073,6 +1073,7 @@ function renderNodes() {
       heading.appendChild(node('span', 'node-star', entry.favorite ? '★' : '☆'));
       heading.appendChild(node('small', '', id.toUpperCase()));
       heading.appendChild(node('span', 'node-name', namedNode(id,entry.id,entry.name)));
+      if(entry.imported)heading.appendChild(node('small','',window.tr?.('Imported')||'Imported'));
       if(contactNames.length)heading.appendChild(node('span','node-contact-name','· '+contactNames.join(' / ')));
       const toggle=()=>{ navigationStack.push(navigationState()); openedNode = openedNode === id + ':' + entry.id ? null : id + ':' + entry.id; scrollToOpenedNode=!!openedNode; renderNodes(); };
       heading.onclick=event=>{event.stopPropagation();toggle();};

@@ -464,7 +464,12 @@ Available actions depend on the contact and network:
 
 - **Meshtastic:** DM, traceroute, node information, position requests and Signal Quality.
 - **MeshCore:** DM, receiver path discovery, compatible learned-repeater trace, and status requests for supported contacts. Ping is available for supported repeaters and repeating room servers.
-- **Map / Share:** Focus a reported position in the in-app offline Map or share node details through Android.
+- **Map:** Focus a reported position in the in-app offline Map.
+- **Share:** Opens sharing for this selected node: show its contact QR code, copy its contact link, or share that link through Android. MeshCore also offers **Share over radio — zero-hop**, forwarding its stored signed advert to nearby radios. This requires a received advert and may include the advert's published position. Radio acceptance does not confirm reception.
+
+**Import node** sits at the right of the Sort row. Choose **Scan contact QR code** (camera permission is requested when needed) or **Paste contact link**. Both work offline with official Meshtastic contact links and MeshCore contact QR links. Legacy MeshCore advert links are accepted as public contact details only; they do not import verified status, advert history, position or routes.
+
+Choose a connected destination of the matching radio family, review the name/ID and destination, then tap **Add to radio**. Existing IDs are skipped. The app saves a private destination backup, writes the missing contact, and reads it back to verify it. Reconnect after success to refresh Nodes. If verification fails, reconnect and use Config → Copy Radio → Verify last copy before retrying. Imported entries are marked **Imported**, not treated as recently heard. Channels, settings and the destination's identity remain unchanged. Meshtastic firmware may favorite an imported contact or evict an older entry when its database is full; read-back checks existing contacts too. Importing does not independently verify public keys or establish radio reachability. **Import node backup** under Config is still the separate JSON/history backup action.
 
 Meshtastic **Signal Quality** stores reception history separately for each receiving radio and remote node. Direct SNR/RSSI graphs exclude relayed and unknown-route receptions. Node statistics are separate and can be requested explicitly; unsupported requests may time out. The latest 1,000 records per pair are retained. **Signal history is not currently included in App Backup.**
 
@@ -581,3 +586,18 @@ Offline maps → Map Display Style selects Full (default) or Dark and remembers 
 MeshCore requires protocol 14 or newer with local CLI and Wi-Fi commands enabled in its firmware build. Unsupported firmware displays an explanation. On compatible builds, **Use Bluetooth** disables Wi-Fi; Bluetooth itself remains controlled by the firmware build. The app cannot add Bluetooth/Wi-Fi capability missing from the installed firmware or hardware. Settings are read back before requesting a reboot; this does not prove that Wi-Fi subsequently connected.
 
 Only the selected local radio is configured. Passwords stay in native memory and are excluded from Chat, WebView state, logs and backups. Settings are unavailable in member mode. Interrupted or rejected operations are not automatically retried; reconnect and read the settings before trying again. Supported USB can provide recovery. Physical MT/MC switching, native dialog keyboard behavior and both Android navigation modes remain pending before publication.
+
+
+## Copy Radio and Transfer nodes / contacts (Beta 0.10.53)
+
+In Config, choose **Copy Radio** to read a connected source, or use a saved source/destination backup. Choose a destination of the same family. Both radios need not be connected at once: read the source, cancel the destination picker, connect the destination, then use the saved backup.
+
+Select the offered categories and optional missing contacts. Channels include keys and overwrite destination slots; extra reported destination slots are cleared. Hardware-dependent settings are offered only for matching reported hardware and firmware. A preview lists the categories and destination channel names before Copy. Fixed coordinates, Wi-Fi credentials and MQTT are separate, unchecked options. Identity, identity keys, device name, firmware, pairing records, hardware pins and calibration are preserved. Wi-Fi copying excludes static IP addresses and Ethernet.
+
+**Transfer nodes / contacts** only adds selected missing IDs. Existing IDs are skipped even when their names/keys differ. Imported entries are labelled **Imported**; signal measurements, heard times and routes are not transferred. Meshtastic firmware may mark imports as favorites and evict old entries when its database is full. Read-back checks that previous contacts remain; an ACK alone is not verification.
+
+Before writing, the app rereads the destination, rejects changes since preview and saves an automatic backup. Keep the app open. An interruption stops the operation without automatically repeating writes. Reconnect and use **Verify last copy**. If it differs, the pending record and backup remain. Use **Use a saved radio backup** to restore compatible settings from an earlier destination backup. Contact transfer is additive; restoring a backup does not delete extra contacts. Backups cover the supported categories, not a byte-for-byte firmware image or identity-key recovery.
+
+**Manage saved radio backups** removes selected local backups. They are stored in the app's private no-backup folder, contain channel/network secrets, and are not included in exported app history or Android cloud backup. Uninstalling or clearing app data removes them. There is a 100-snapshot limit; existing backups are never silently removed.
+
+MeshCore Wi-Fi copying requires local CLI protocol 14+ and readable credentials. MQTT copying is Meshtastic-only. Physical MC/MT checks are pending; emulator and protocol simulations do not prove radio compatibility.

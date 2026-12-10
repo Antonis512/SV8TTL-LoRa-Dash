@@ -108,7 +108,7 @@
     <button class="fpill" id="nodes-mt" onclick="setNodeFilter('mt')">MT</button>
     <button class="fpill" id="nodes-favorites" onclick="toggleFavorites()">★ Favorites</button>
     <select id="nodes-kind" class="form-input" onchange="setNodeKind(this.value)"><option value="all">All</option><option value="infrastructure">Infrastructure</option><option value="users">Users</option></select>
-    <label class="node-hide-label">Sort <select id="nodes-sort" class="form-input" onchange="setNodeSort(this.value)"><option value="name">Name</option><option value="hops-asc">Hop count: lowest first</option><option value="hops-desc">Hop count: highest first</option><option value="heard-desc">Last Heard: newest first</option><option value="heard-asc">Last Heard: oldest first</option></select></label>
+    <div class="nodes-sort-row"><label class="node-hide-label">Sort <select id="nodes-sort" class="form-input" onchange="setNodeSort(this.value)"><option value="name">Name</option><option value="hops-asc">Hop count: lowest first</option><option value="hops-desc">Hop count: highest first</option><option value="heard-desc">Last Heard: newest first</option><option value="heard-asc">Last Heard: oldest first</option></select></label><button id="nodes-import" class="fpill" type="button" onclick="AndroidBridge.importContactNode()"><span aria-hidden="true">↓</span> <span>Import node</span></button></div>
     <select id="nodes-role" class="form-input" onchange="setNodeRole(this.value)"><option value="all">All roles</option></select>
     <select id="nodes-rf" class="form-input" aria-label="Last heard settings filter" onchange="renderNodes()"><option value="all">All settings</option></select>
     <label class="node-device-label">MC <select id="nodes-mc-device" class="form-input" onchange="AndroidBridge.selectDevice('mc',this.value)"></select></label>
@@ -223,6 +223,8 @@
       <button type="button" onclick="openGeofenceHistory()"><strong>Geofence alerts</strong><span>View recorded alerts on the map</span></button>
       <button type="button" onclick="showSettingsPage('sounds')"><strong>Notifications</strong><span>Silence notifications, sounds and repeats</span></button>
       <h2>Data &amp; app</h2>
+      <button type="button" onclick="AndroidBridge.copyRadio()"><strong>Copy Radio</strong><span>Copy supported settings and channels; preserve device identity</span></button>
+      <button type="button" onclick="AndroidBridge.transferRadioContacts()"><strong>Transfer nodes / contacts</strong><span>Add missing contacts without changing radio settings</span></button>
       <button type="button" onclick="AndroidBridge.radioConnectivity()"><strong>Radio Wi-Fi / Bluetooth</strong><span>Read and change the connected radio’s network settings</span></button>
       <button type="button" onclick="showSettingsPage('lora-settings')"><strong>Save / Load Settings</strong><span>Save and restore LoRa profiles for your MT and MC radios</span></button>
       <button type="button" onclick="showSettingsPage('backup')"><strong>App backup</strong><span>Export or merge radios, messages, Log and templates</span></button>

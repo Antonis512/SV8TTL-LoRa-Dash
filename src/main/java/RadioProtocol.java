@@ -55,6 +55,8 @@ interface RadioProtocol {
         default void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted,long receivedAt,int channel) {waypoint(sender,waypointId,name,description,latitude,longitude,deleted);}
 
     }
+    default boolean transferReady(){return true;}
+    default NodeContact shareContact(String id){throw new IllegalArgumentException("This node has no public contact details yet.");}
     default long lastRequestId() { return 0; }
     default boolean requestPending(long id) { return false; }
     default void expireRequest(long id) {}
@@ -84,6 +86,8 @@ interface RadioProtocol {
 }
 
 final class MeshtasticProtocol implements RadioProtocol {
+    private final java.util.Map<String,byte[]> publicContacts=new java.util.HashMap<>();
+    @Override public NodeContact shareContact(String id){return NodeContact.mt(publicContacts.get(id));}
     private final SecureRandom random = new SecureRandom();
     private final java.util.function.LongSupplier clock;
     private long configNonce, configStarted, configProgressAt;
@@ -369,7 +373,7 @@ final class MeshtasticProtocol implements RadioProtocol {
     }
 
     private boolean readNode(byte[] bytes, Events events) {
-        byte[] metrics = null;
+        byte[] metrics = null, publicUser=null;
         boolean favorite=false,ignored=false;
         ProtoWire.Reader r = new ProtoWire.Reader(bytes); long num = 0, lastHeard=0; String name = ""; String role = "";
         String model = "", shortName = ""; int channel = 0, hops = -1; Position position=new Position();
@@ -377,7 +381,8 @@ final class MeshtasticProtocol implements RadioProtocol {
             if (r.field == 1) num = r.number();
             else if (r.field == 2) {
                 role = "Client"; // proto3 omits the default enum value (CLIENT = 0).
-                ProtoWire.Reader user = new ProtoWire.Reader(r.bytes());
+                publicUser=r.bytes();
+                ProtoWire.Reader user = new ProtoWire.Reader(publicUser);
                 while (user.next()) {
                     if (user.field == 2) name = new String(user.bytes(), StandardCharsets.UTF_8);
                     else if (user.field == 3) shortName = new String(user.bytes(), StandardCharsets.UTF_8);
@@ -397,6 +402,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         }
         if(num==0||num==0xffffffffL)return false;
         String id = "!" + String.format("%08x", num);
+        if(publicUser!=null)publicContacts.put(id,new ProtoWire.Writer().varint(1,num).bytes(2,publicUser).build());
         if(configuring&&num!=0){configNodeIds.add(num);configNodes=configNodeIds.size();}
         String suppliedName = name.trim().isEmpty() ? shortName.trim() : name.trim();
         events.nodeName(id,suppliedName,num==myNode?System.currentTimeMillis():0);
@@ -710,6 +716,7 @@ final class MeshtasticProtocol implements RadioProtocol {
                 }
             }
         } else if (port == 4 && body != null) {
+            if(from!=0&&from!=0xffffffffL)publicContacts.put(sender,new ProtoWire.Writer().varint(1,from).bytes(2,body).build());
             ProtoWire.Reader user = new ProtoWire.Reader(body);
             String name = "", shortName = "", role = "Client", model = "";
             while (user.next()) {
@@ -805,6 +812,7 @@ final class MeshCoreProtocol implements RadioProtocol {
     private final java.util.Map<Integer,byte[]> channelSecrets=new java.util.HashMap<>();
     private byte[] advertName;
     @Override public boolean tracksRepeats(long id) {return repeats.contains(id);}
+    @Override public boolean transferReady(){return !initializing&&!syncInFlight&&operation.isEmpty()&&pending==null&&dmSends.isEmpty();}
     private int firmwareVersion;
     private int configuredDirectAttempts=4,configuredFloodAttempts=4;
     void setAttempts(int direct,int flood) {
@@ -971,8 +979,10 @@ final class MeshCoreProtocol implements RadioProtocol {
         return action.equals("copy")?new byte[]{17}:new byte[]{7,(byte)(action.equals("flood")?1:0)};
     }
     boolean hasContactKey(String id){return contactKeys.containsKey(id);}
+    private final java.util.Map<String,String> contactNames=new java.util.HashMap<>();
+    @Override public NodeContact shareContact(String id){return NodeContact.mc(contactKeys.get(id),contactTypes.getOrDefault(id,0),contactNames.get(id));}
     @Override public void forgetNode(String id) {
-        contactTypes.remove(id);contactKeys.remove(id);contactPaths.remove(id);contactPathWidths.remove(id);
+        contactTypes.remove(id);contactKeys.remove(id);contactNames.remove(id);contactPaths.remove(id);contactPathWidths.remove(id);
     }
     private final java.util.Map<String, byte[]> contactKeys = new java.util.concurrent.ConcurrentHashMap<>();
     private final java.util.Map<String, byte[]> contactPaths = new java.util.concurrent.ConcurrentHashMap<>();
@@ -1012,6 +1022,9 @@ final class MeshCoreProtocol implements RadioProtocol {
     @Override public byte[] nodeCommand(String action, String id, String text, int channel) {
         byte[] key = contactKeys.get(id);
         if (key == null) throw new IllegalArgumentException("Contact is no longer loaded");
+        if("share-zero".equals(action)){
+            begin("share-zero");byte[] packet=new byte[33];packet[0]=16;System.arraycopy(key,0,packet,1,32);return packet;
+        }
         if ("reset-path".equals(action)) {
             begin("reset-path");resetTarget=id;
             byte[] packet=new byte[33];packet[0]=13;
@@ -1173,6 +1186,7 @@ final class MeshCoreProtocol implements RadioProtocol {
             for (int i = 1; i <= 6; i++) id.append(String.format("%02x", packet[i] & 255));
             contactTypes.put(id.toString(),packet[33]&255);
             contactKeys.put(id.toString(), java.util.Arrays.copyOfRange(packet, 1, 33));
+            contactNames.put(id.toString(),new String(packet,100,end-100,StandardCharsets.UTF_8));
             int encodedPath = packet[35] & 255;
             int hops = encodedPath == 0xff ? -1 : encodedPath & 0x3f;
             if(hops>=0) knownRoutes.add(id.toString()); else knownRoutes.remove(id.toString());
@@ -1213,6 +1227,7 @@ final class MeshCoreProtocol implements RadioProtocol {
                 events.pathReset(resetTarget);events.actionResult("Outgoing path reset for "+resetTarget);
             } else if(operation.equals("channel")) events.delivery(pendingId,"sent_radio");
             else if(operation.equals("advert")) events.advertResult("Advert accepted by radio",true);
+            else if(operation.equals("share-zero")) events.actionResult("Contact advert accepted by radio for zero-hop sharing. Reception is not confirmed.");
             else if(!operation.equals("status")) return;
             operation="";
         }
@@ -1251,7 +1266,8 @@ final class MeshCoreProtocol implements RadioProtocol {
                 events.trace(new TraceResult(operation.equals("discovery")?discoveryId:traceTag,
                         operation.equals("discovery")?discoveryTarget:traceTarget,new java.util.ArrayList<>(),new java.util.ArrayList<>(),
                         new java.util.ArrayList<>(),new java.util.ArrayList<>(),error)); traceTag=0;discoveryId=0;
-            } else if(operation.equals("advert")||operation.equals("export")) events.advertResult(error,false);
+            } else if(operation.equals("share-zero")) events.actionResult("Could not share contact over radio. A stored signed advert is required; imported contacts may not have one. Try the contact QR code or link.");
+            else if(operation.equals("advert")||operation.equals("export")) events.advertResult(error,false);
             else if(operation.equals("reset-path"))events.actionResult("Path reset failed for "+resetTarget+": "+error);
             else events.actionResult(error);
             operation="";

@@ -88,13 +88,56 @@ import java.nio.charset.StandardCharsets;
 public final class MainActivity extends Activity {
     private String ui(String text){return AppLanguage.text(this,text);}
     private static final int PERSISTENT_LOCATION_PERMISSION=497;
+    private RadioCopyUi radioCopyUi;
+    private NodeContactUi nodeContactUi;
+    private NodeContactUi nodeContacts(){if(nodeContactUi==null)nodeContactUi=new NodeContactUi(this,c->{ensureRadioCopy();radioCopyUi.importContact(c);});return nodeContactUi;}
+    private boolean importedShortId(String radio,String id){
+        if(id.length()!=12)return false;
+        String prefix="imported_contact:"+radio+":"+id;
+        for(Map.Entry<String,?> entry:getPreferences(0).getAll().entrySet())if(entry.getKey().startsWith(prefix)&&Boolean.TRUE.equals(entry.getValue()))return true;
+        return false;
+    }
+    private void ensureRadioCopy(){
+        if(radioCopyUi==null)radioCopyUi=new RadioCopyUi(this,new RadioCopyUi.Host(){
+            public void checkAccess(){
+                try{if(new JSONObject(getPreferences(0).getString("member_config","{}")).optBoolean("enabled"))throw new IllegalArgumentException("Radio settings are unavailable in member mode.");}
+                catch(JSONException e){throw new IllegalArgumentException("Could not check member settings.");}
+            }
+            public List<RadioCopyUi.Radio> radios(){
+                List<RadioCopyUi.Radio> result=new ArrayList<>();
+                for(RadioSession session:sessions.values()){
+                    final int generation=session.generation;
+                    result.add(new RadioCopyUi.Radio(){
+                        public Object token(){return session;}
+                        public String id(){return session.ownId;}
+                        public String name(){return session.ownName.isEmpty()?session.name:session.ownName;}
+                        public boolean mc(){return session.meshcore;}
+                        public boolean valid(){return session.generation==generation&&session.connected&&!session.loading&&session.protocol!=null&&!session.ownId.isEmpty();}
+                        public void check(){
+                            checkConnectivityAccess(session);
+                            if(!valid()||!session.protocol.transferReady()||session.protocol.connectivityAdmin().blocked()||session.protocol.loraAdmin().blocked()||session.protocol.channelAdmin().blocked()||session.protocol.favoriteAdmin().blocked()||!session.favoriteInFlight.isEmpty()||!session.ignoreInFlight.isEmpty())throw new IllegalArgumentException("Wait for current radio commands to finish.");
+                        }
+                        public void send(byte[] b){session.send(b);}
+                        public void disconnect(){session.close();publish();}
+                    });
+                }
+                return result;
+            }
+            public void imported(String radio,java.util.Collection<String> ids){
+                android.content.SharedPreferences.Editor edit=getPreferences(0).edit();
+                for(String id:ids)edit.putBoolean("imported_contact:"+radio+":"+id,true);
+                edit.commit();publish();
+            }
+        });
+    }
+    private void openRadioCopy(boolean contactsOnly){ensureRadioCopy();radioCopyUi.open(contactsOnly);}
     private PersistentJobs persistentJobs;
     private boolean persistentComposing,persistentNativeComposer;
     private Location persistentFix;
     private LocationListener persistentLocationListener;
     private final Runnable persistentRunner=new Runnable(){public void run(){
         if(closing)return;
-        if(persistentJobs!=null)persistentJobs.tick();
+        if(persistentJobs!=null&&(radioCopyUi==null||!radioCopyUi.isBusy()))persistentJobs.tick();
         main.postDelayed(this,1000);
     }};
     private void initPersistentJobs(){
@@ -301,8 +344,8 @@ public final class MainActivity extends Activity {
     private int mapPackStatusPercent=-1;
     private SendChain sendChain;
     private long nextChainSend;
-    private final Runnable chainRunner=new Runnable(){public void run(){if(closing)return;tickChain();main.postDelayed(this,500);}};
-    private final Runnable splitRunner=new Runnable(){public void run(){if(closing)return;for(RadioSession s:sessions.values())tickSplit(s);main.postDelayed(this,100);}};
+    private final Runnable chainRunner=new Runnable(){public void run(){if(closing)return;if(radioCopyUi==null||!radioCopyUi.isBusy())tickChain();main.postDelayed(this,500);}};
+    private final Runnable splitRunner=new Runnable(){public void run(){if(closing)return;if(radioCopyUi==null||!radioCopyUi.isBusy())for(RadioSession s:sessions.values())tickSplit(s);main.postDelayed(this,100);}};
     private final java.util.concurrent.ExecutorService historyWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
     private final java.util.concurrent.ExecutorService radioWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
     private final java.util.concurrent.ExecutorService mapSnapshotWorker=java.util.concurrent.Executors.newSingleThreadExecutor();
@@ -579,6 +622,7 @@ public final class MainActivity extends Activity {
             outgoingWrites.put(payload,protocol.lastRequestId()); send(payload);
         }
         void written(byte[] payload,boolean success,String reason) {
+            if(radioCopyUi!=null)radioCopyUi.written(this,payload,success);
             if(protocol!=null)protocol.connectivityAdmin().written(payload,success,this);
             debug(key+" write bytes="+payload.length+" success="+success+(success?"":" reason="+reason));
             if(this==mapSenseRadio && payload==mapSensePacket){
@@ -828,6 +872,7 @@ public final class MainActivity extends Activity {
         }
 
         void close() {
+            if(radioCopyUi!=null)radioCopyUi.disconnected(this);
             if(connectivityProgress!=null&&connectivityProgress.isShowing())connectivityProgress.setMessage(ui("Connection ended. Reconnect using the selected transport and read settings to verify. If a change was interrupted, some values may already have changed."));
             connectivityReadRequested=false;
             if(protocol!=null)protocol.connectivityAdmin().reset();
@@ -906,6 +951,7 @@ public final class MainActivity extends Activity {
             main.postDelayed(new Runnable() {
                 @Override public void run() {
                     if(generation!=activeGeneration||!connected||protocol==null) return;
+                    if(radioCopyUi!=null&&radioCopyUi.busy(RadioSession.this)){main.postDelayed(this,250);return;}
                     byte[] next=protocol.poll(RadioSession.this);
                     if(next!=null) sendTracked(next);
                     else if(!pumpFavorites(RadioSession.this)&&protocol instanceof MeshCoreProtocol){
@@ -918,6 +964,7 @@ public final class MainActivity extends Activity {
         }
 
         void send(byte[] payload) {
+            if(radioCopyUi!=null&&!radioCopyUi.allowSend(this)){written(payload,false,"Radio copy in progress");return;}
             debug(key+" TX bytes="+payload.length+(meshcore&&payload.length>0?" type="+(payload[0]&255):""));
             if (ble != null) ble.send(payload);
             else if (usb != null) usb.send(payload);
@@ -929,7 +976,9 @@ public final class MainActivity extends Activity {
             debug(key+" RX bytes="+payload.length+(meshcore&&payload.length>0?" type="+(payload[0]&255):""));
             if (protocol == null) return;
             if(meshcore&&loading&&payload.length>0&&(payload[0]==7||payload[0]==8||payload[0]==16||payload[0]==17||payload[0]==27))loadingMessages++;
+            if(radioCopyUi!=null&&radioCopyUi.receive(this,payload))return;
             protocol.receive(payload, this);
+            if(radioCopyUi!=null&&radioCopyUi.busy(this))return;
             byte[] next = protocol.nextCommand();
             if (next != null) send(next);
         }
@@ -1210,6 +1259,8 @@ public final class MainActivity extends Activity {
                     }
                     return;
                 }
+                boolean imported=getPreferences(0).getBoolean("imported_contact:"+ownId+":"+id,false)||importedShortId(ownId,id);
+                if(imported&&(loading||!viaRadio))return; // Imported snapshots are not reception evidence.
                 String radio=meshcore?"mc":"mt",device=ownId,settings=viaRadio?observedSettings(seconds):"";
                 storeUpdate(()->chatStore.heard(radio,device,id,seconds,settings));publishRadioUpdate();
             });
@@ -2149,6 +2200,9 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void favoriteOwnRadio(String key){main.post(()->{RadioSession s=session(key);if(s==null)return;
             String pref="own_favorite:"+s.ownId;getPreferences(0).edit().putBoolean(pref,!getPreferences(0).getBoolean(pref,false)).apply();publish();});}
         @JavascriptInterface public void getLoRaProfiles(){main.post(()->sendLoRaProfiles());}
+        @JavascriptInterface public void copyRadio(){main.post(()->openRadioCopy(false));}
+        @JavascriptInterface public void transferRadioContacts(){main.post(()->openRadioCopy(true));}
+        @JavascriptInterface public void importContactNode(){main.post(()->nodeContacts().openImport());}
         @JavascriptInterface public void radioConnectivity(){main.post(()->chooseConnectivityRadio());}
         @JavascriptInterface public void saveLoRaProfile(String radio,String device,String name){main.post(()->startLoRaProfile(radio,device,name,"",false));}
         @JavascriptInterface public void loadLoRaProfile(String id,boolean check){main.post(()->confirmLoRaProfile(id,check));}
@@ -3003,6 +3057,7 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data) {
         super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode==NodeContactUi.SCAN_REQUEST){nodeContacts().result(requestCode,resultCode,data);return;}
         if(contactActions!=null&&contactActions.result(requestCode,resultCode,data))return;
         if(requestCode==ENABLE_BLUETOOTH) {
             if(resultCode==RESULT_OK&&!bluetoothEnabled()){
@@ -3822,7 +3877,7 @@ public final class MainActivity extends Activity {
         if(!session.loading)for (NodeEntry node : session.knownNodes.values())
             {
                 JSONObject item = new JSONObject().put("id", node.id).put("name", node.name)
-                        .put("heardSettings",heardSettings.getOrDefault(node.id,"")).put("lastHeard",heardTimes.getOrDefault(node.id,0L)).put("role", node.role).put("model", node.model).put("hops", node.hops).put("lastSignal",lastSignals.get(node.id))
+                        .put("imported",getPreferences(0).getBoolean("imported_contact:"+session.ownId+":"+node.id,false)||importedShortId(session.ownId,node.id)).put("heardSettings",heardSettings.getOrDefault(node.id,"")).put("lastHeard",heardTimes.getOrDefault(node.id,0L)).put("role", node.role).put("model", node.model).put("hops", node.hops).put("lastSignal",lastSignals.get(node.id))
                         .put("favoritePending",favoritePending(session.meshcore?"mc":"mt",session.ownId,node.id))
                         .put("ignored",!session.meshcore&&session.radioIgnored.getOrDefault(node.id,false)).put("ignorePending",node.id.equals(session.ignoreInFlight))
                         .put("favorite", getPreferences(0).getBoolean("radio_favorite:"+(session.meshcore ? "mc:" : "mt:") + session.ownId + ":" + node.id, false));
@@ -3978,13 +4033,13 @@ public final class MainActivity extends Activity {
                 publish();nodeActionResult(ui("Favorite change queued; waiting for radio confirmation."));return;
             }
             if ("share".equals(action)) {
-                String details = session.name + " · " + entry.name + " · " + entry.id + " · " + entry.role;
-                if (!entry.model.isEmpty()) details += " · " + entry.model;
-                if (Double.isFinite(entry.latitude) && Double.isFinite(entry.longitude))
-                    details += " · " + entry.latitude + ", " + entry.longitude;
-                Intent share = new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, details);
-                startActivity(Intent.createChooser(share, "Share node info")); return;
+                int generation=session.generation;
+                nodeContacts().share(session.protocol.shareContact(id),()->{
+                    if(session.generation!=generation){nodeActionResult(ui("Connection changed. Open the node again."));return;}
+                    nodeAction(session,id,"share-zero","");
+                });return;
             }
+            if("share-zero".equals(action)&&radioCopyUi!=null&&radioCopyUi.isBusy())throw new IllegalArgumentException("Wait for the current radio operation.");
             if ("dm".equals(action) && (text == null || text.trim().isEmpty())) {
                 nodeActionResult(ui("Enter a direct message first")); return;
             }
@@ -4048,6 +4103,7 @@ public final class MainActivity extends Activity {
             }
             publish();
             if("reset-path".equals(action))nodeActionResult(ui("Resetting path for ")+entry.name+"…",session.key);
+            else if("share-zero".equals(action))nodeActionResult(ui("Sharing contact advert with nearby radios…"),session.key);
             else if(!isTrace&&!"dm".equals(action)) nodeActionResult(("signal".equals(action) ? "Node statistics request" : action.toUpperCase()) + ui(" sent to radio for ") + entry.name);
         } catch (IllegalArgumentException | ActivityNotFoundException error) {
             if(!session.meshcore&&"tr".equals(action)) {

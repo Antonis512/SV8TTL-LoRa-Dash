@@ -1,0 +1,104 @@
+package org.overmesh.android;
+
+import java.util.*;
+import java.io.*;
+
+public final class RadioCopySmoke {
+    static int checks;
+    static void check(boolean value,String why){checks++;if(!value)throw new AssertionError(why);}
+    static byte[] b(byte[] data,int field){return RadioCopyData.bytes(data,field);}
+    static long n(byte[] data,int field){return RadioCopyData.number(data,field);}
+    static byte[] ch(int slot,String name,int role){return new ProtoWire.Writer().varint(1,slot).bytes(2,new ProtoWire.Writer().bytes(2,new byte[]{1}).bytes(3,name.getBytes()).build()).varint(3,role).build();}
+    static byte[] node(long id,String name){return new ProtoWire.Writer().varint(1,id).bytes(2,new ProtoWire.Writer().bytes(1,String.format("!%08x",id).getBytes()).bytes(2,name.getBytes()).bytes(8,new byte[32]).build()).varint(5,1234567).varint(9,3).build();}
+    static final class Mt {
+        ArrayDeque<byte[]> tx=new ArrayDeque<>();long[] clock={0};RadioCopyEngine engine;
+        Map<Integer,byte[]> channels=new TreeMap<>(),configs=new TreeMap<>();Map<Long,byte[]> nodes=new TreeMap<>();
+        RadioCopyData result;String error;List<Integer> writes=new ArrayList<>();boolean omitAck;
+        Mt(){
+            for(int i=0;i<8;i++)channels.put(i,ch(i,i==0?"Primary":"",i==0?1:0));
+            for(int i:new int[]{0,1,2,3,5})configs.put(i,new ProtoWire.Writer().varint(1,1).varint(99,123).build());nodes.put(9L,node(9,"Old contact"));
+        }
+        void start(){engine=new RadioCopyEngine(false,"!00000001",tx::add,()->clock[0]);result=null;error=null;}
+        void done(RadioCopyData data,String error){this.result=data;this.error=error;}
+        byte[] response(byte[] command,int port,byte[] body){long req=n(b(command,1),6);return new ProtoWire.Writer().bytes(2,new ProtoWire.Writer().fixed32(1,1).bytes(4,new ProtoWire.Writer().varint(1,port).bytes(2,body).fixed32(6,req).build()).build()).build();}
+        void drain(){int guard=0;while(!tx.isEmpty()){check(++guard<100,"Bounded transaction");byte[] command=tx.remove();if(n(command,3)==69421){for(byte[] nd:nodes.values())engine.receive(new ProtoWire.Writer().bytes(4,nd).build());engine.receive(new ProtoWire.Writer().varint(7,69421).build());continue;}
+            byte[] body=b(b(b(command,1),4),2),reply=null;int field=0;ProtoWire.Reader r=new ProtoWire.Reader(body);while(r.next()){if(r.field!=101)field=r.field;r.skip();}
+            if(field==12)reply=new ProtoWire.Writer().bytes(13,new ProtoWire.Writer().bytes(1,"2.7.20".getBytes()).varint(4,1).varint(9,43).build()).build();
+            else if(field==1)reply=new ProtoWire.Writer().bytes(2,channels.get((int)n(body,1)-1)).build();
+            else if(field==5){int c=(int)n(body,5);reply=new ProtoWire.Writer().bytes(6,new ProtoWire.Writer().bytes(c+1,configs.get(c)).build()).build();}
+            else if(field==7)reply=new ProtoWire.Writer().bytes(8,new ProtoWire.Writer().bytes(1,new ProtoWire.Writer().varint(1,1).build()).build()).build();
+            else if(field==3)reply=new ProtoWire.Writer().bytes(4,new byte[0]).build();
+            else {
+                check(n(body,32)==0&&b(body,32).length==0,"Never set owner");writes.add(field);
+                if(field==33){byte[] channel=b(body,33);channels.put((int)n(channel,1),channel);}
+                if(field==34){byte[] cfg=b(body,34);ProtoWire.Reader c=new ProtoWire.Reader(cfg);c.next();check(c.field!=8&&c.field!=9,"Never write identity/security config");configs.put(c.field-1,c.bytes());}
+                if(field==66){byte[] contact=b(body,66);nodes.put(n(contact,1),contact);}
+                if(!omitAck)engine.receive(response(command,5,new byte[0]));continue;
+            }
+            engine.receive(response(command,6,RadioCopyEngine.concat(reply,new ProtoWire.Writer().bytes(101,new byte[]{4,5,6}).build())));
+        }}
+        RadioCopyData read(){start();engine.read("MT",false,this::done);drain();check("".equals(error),"MT snapshot completes: "+error);return result;}
+    }
+    static byte[] mcContact(int key,String name){byte[] c=new byte[148];c[0]=3;Arrays.fill(c,1,33,(byte)key);c[33]=1;c[34]=3;c[35]=2;c[36]=5;c[37]=6;System.arraycopy(name.getBytes(),0,c,100,name.length());Arrays.fill(c,132,148,(byte)7);return c;}
+    static final class Mc {
+        ArrayDeque<byte[]> tx=new ArrayDeque<>();RadioCopyEngine engine;RadioCopyData result;String error;
+        String ssid="Test WiFi",password="test-password";boolean wifi=true;
+        final byte[] info=new byte[82],self=new byte[58];Map<Integer,byte[]> channels=new TreeMap<>();Map<String,byte[]> contacts=new TreeMap<>();
+        Mc(){info[0]=13;info[1]=10;info[2]=10;info[3]=2;System.arraycopy("Board".getBytes(),0,info,20,5);System.arraycopy("1.18".getBytes(),0,info,60,4);self[0]=5;self[2]=10;self[3]=22;Arrays.fill(self,4,36,(byte)1);little(self,48,868000);little(self,52,125000);self[56]=9;self[57]=5;for(int i=0;i<2;i++)channels.put(i,RadioCopyData.emptyMcChannel(i));}
+        void start(){engine=new RadioCopyEngine(true,RadioCopyData.hex(self,4,32),tx::add,()->0);result=null;error=null;}
+        void done(RadioCopyData data,String error){result=data;this.error=error;}
+        void drain(){int guard=0;while(!tx.isEmpty()){check(++guard<100,"Bounded MC transaction");byte[] cmd=tx.remove();switch(cmd[0]&255){
+            case 22:engine.receive(info);break;
+            case 1:engine.receive(self);break;
+            case 31:engine.receive(channels.get(cmd[1]&255));break;
+            case 4:engine.receive(new byte[]{2});for(byte[] c:contacts.values()){byte[] reply=c.clone();reply[0]=3;engine.receive(reply);}engine.receive(new byte[]{4});break;
+            case 66:
+                String text=new String(cmd,1,cmd.length-1,java.nio.charset.StandardCharsets.UTF_8),prefix=text.substring(0,3),cli=text.substring(3),reply;
+                if(cli.equals("get wifi.enabled"))reply="> "+(wifi?1:0);
+                else if(cli.equals("get wifi.ssid"))reply="> "+ssid;
+                else if(cli.equals("get wifi.pwd"))reply="> "+password;
+                else if(cli.startsWith("set wifi.ssid ")){ssid=cli.substring(14);reply="> wifi.ssid is now "+ssid;}
+                else if(cli.startsWith("set wifi.pwd ")){password=cli.substring(13);reply="> wifi.pwd updated";}
+                else if(cli.startsWith("set wifi.enabled ")){wifi=cli.endsWith("1");reply="> wifi.enabled is now "+(wifi?1:0);}
+                else throw new AssertionError("Unexpected CLI command");
+                engine.receive(RadioCopyEngine.concat(new byte[]{29},(prefix+reply).getBytes(java.nio.charset.StandardCharsets.UTF_8)));break;
+            case 19:engine.written(cmd,true);break;
+            case 14:System.arraycopy(cmd,1,self,36,8);engine.receive(new byte[]{0});break;
+            case 32:byte[] ch=cmd.clone();ch[0]=18;channels.put(ch[1]&255,ch);engine.receive(new byte[]{0});break;
+            case 9:contacts.put(RadioCopyData.hex(cmd,1,32),cmd);engine.receive(new byte[]{0});break;
+            case 11:System.arraycopy(cmd,1,self,48,10);info[80]=cmd[11];engine.receive(new byte[]{0});break;
+            case 12:self[2]=cmd[1];engine.receive(new byte[]{0});break;
+            case 38:self[47]=cmd[1];self[46]=cmd[2];self[45]=cmd[3];self[44]=cmd[4];engine.receive(new byte[]{0});break;
+            default:throw new AssertionError("Unexpected MC command "+cmd[0]);
+        }}}
+        RadioCopyData read(){start();engine.read("MC",false,this::done);drain();check("".equals(error),"MC snapshot completes: "+error);return result;}
+    }
+    static void little(byte[] b,int at,long v){for(int i=0;i<4;i++)b[at+i]=(byte)(v>>>(8*i));}
+    public static void main(String[] args)throws Exception{
+        Mt mt=new Mt();RadioCopyData before=mt.read(),source=mt.read();source.id="!00000002";
+        source.values.put("c0",new ProtoWire.Writer().varint(1,5).varint(4,99).varint(9,1).varint(99,666).build());
+        source.values.put("ch0",ch(0,"NewPrimary",1));source.contacts.put("!00000003",RadioCopyData.mtContact(node(3,"Needed")));
+        RadioCopyData plan=source.plan(before,new LinkedHashSet<>(Arrays.asList(RadioCopyData.CHANNELS,RadioCopyData.BEHAVIOUR)),new LinkedHashSet<>(source.contacts.keySet()));
+        check(n(plan.values.get("c0"),1)==5,"Role copied");check(n(plan.values.get("c0"),4)==0&&n(plan.values.get("c0"),9)==0,"Pins/managed mode excluded");check(n(plan.values.get("c0"),99)==123,"Destination unknown fields preserved");check(plan.contacts.size()==1,"Existing contacts skipped");check(n(plan.contacts.values().iterator().next(),5)==0,"No heard timestamp copied");
+        mt.start();mt.engine.apply(plan,mt::done);mt.drain();check("".equals(mt.error),"MT copy acknowledged");check(mt.writes.get(0)==66&&mt.writes.contains(64)&&mt.writes.get(mt.writes.size()-1)==65,"MT transaction begins and commits");
+        check(plan.differences(mt.read()).isEmpty(),"MT persisted read-back matches");
+        RadioCopyData mismatch=mt.read();mismatch.mc=true;try{source.plan(mismatch,new HashSet<>(),new HashSet<>());throw new AssertionError("Mixed family accepted");}catch(IllegalArgumentException expected){checks++;}
+        mismatch.mc=false;mismatch.firmware="other";check(!source.categories(mismatch).contains(RadioCopyData.BEHAVIOUR)&&source.categories(mismatch).contains(RadioCopyData.CHANNELS),"Hardware/firmware capability gating");
+        File file=File.createTempFile("radio-copy-test", ".rcp");try{plan.save(file);check(RadioCopyData.load(file).retained.keySet().equals(plan.retained.keySet())&&Arrays.equals(RadioCopyData.load(file).values.get("ch0"),plan.values.get("ch0")),"Durable snapshot roundtrip");}finally{file.delete();}
+        mt.start();mt.engine.apply(plan,mt::done);mt.omitAck=true;mt.drain();mt.clock[0]=40000;mt.engine.tick();check(mt.error.contains("timed out")&&!mt.engine.active()&&mt.tx.isEmpty(),"Timeout stops without replay");
+        Mt correlation=new Mt();correlation.start();correlation.engine.read("MT",true,correlation::done);byte[] request=correlation.tx.peek();byte[] unrelated=new ProtoWire.Writer().bytes(2,new ProtoWire.Writer().fixed32(1,99).bytes(4,new ProtoWire.Writer().varint(1,1).bytes(2,"chat".getBytes()).build()).build()).build();check(!correlation.engine.receive(unrelated),"Unrelated chat is not swallowed");
+        byte[] wrong=correlation.response(request,6,new ProtoWire.Writer().bytes(13,new byte[0]).build());wrong= new ProtoWire.Writer().bytes(2,RadioCopyData.merge(b(wrong,2),new ProtoWire.Writer().fixed32(1,99).build(),new int[]{1})).build();correlation.engine.receive(wrong);check(correlation.tx.size()==1,"Wrong-source admin response ignored");
+        Mc mc=new Mc();RadioCopyData mcBefore=mc.read(),mcSource=mc.read();mcSource.id="source";byte[] contact=RadioCopyData.mcContact(mcContact(8,"Rescue"));String id=RadioCopyData.hex(contact,1,32);mcSource.contacts.put(id,contact);mcSource.values.get("ch0")[2]='A';
+        check(contact[35]==(byte)255&&contact[34]==0&&contact[36]==0&&contact[132]==0,"MC paths, flags, advert time stripped");
+        RadioCopyData mcPlan=mcSource.plan(mcBefore,new HashSet<>(Arrays.asList(RadioCopyData.CHANNELS,RadioCopyData.LORA,RadioCopyData.BEHAVIOUR)),new HashSet<>(Arrays.asList(id)));
+        mc.start();mc.engine.apply(mcPlan,mc::done);mc.drain();check("".equals(mc.error),"MC writes acknowledged");check(mcPlan.differences(mc.read()).isEmpty(),"MC read-back verifies contacts and settings");
+        mcBefore.capacity=0;try{mcSource.plan(mcBefore,new HashSet<>(),new HashSet<>(Arrays.asList(id)));throw new AssertionError("Capacity exceeded");}catch(IllegalArgumentException expected){checks++;}
+        Mc network=new Mc();network.info[1]=14;RadioCopyData wifiBefore=network.read(),wifiSource=network.read();wifiSource.id="wifi-source";
+        wifiSource.values.put("wifi",new ProtoWire.Writer().varint(1,1).bytes(3,"New WiFi".getBytes()).bytes(4,"new-password".getBytes()).build());
+        RadioCopyData wifiPlan=wifiSource.plan(wifiBefore,new HashSet<>(Arrays.asList(RadioCopyData.NETWORK)),new HashSet<>());
+        network.start();network.engine.apply(wifiPlan,network::done);network.drain();check(network.error.contains("Verify last copy"),"WiFi restart keeps verification pending");check(wifiPlan.differences(network.read()).isEmpty(),"MC WiFi read-back verifies credentials");
+        RadioCopyData lost=network.read();wifiPlan.retained.put("missing",new byte[0]);check(!wifiPlan.differences(lost).isEmpty(),"Evicted previous contacts cannot pass verification");
+        Mt failed=new Mt();failed.start();failed.engine.apply(plan,failed::done);byte[] first=failed.tx.remove();failed.engine.receive(failed.response(first,5,new ProtoWire.Writer().varint(3,3).build()));check(!failed.engine.active()&&failed.tx.isEmpty()&&failed.error.contains("rejected"),"Rejected authorization performs no writes");
+        System.out.println("RadioCopySmoke: "+checks+" checks passed");
+    }
+}

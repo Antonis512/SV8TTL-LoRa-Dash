@@ -1,0 +1,14 @@
+ZXing Android Embedded 4.3.0
+JourneyApps and contributors
+https://github.com/journeyapps/zxing-android-embedded/tree/v4.3.0
+Apache License 2.0: ZXing-Android-Embedded-LICENSE.txt
+
+ZXing Core 3.5.3
+ZXing authors and contributors
+https://github.com/zxing/zxing/tree/zxing-3.5.3
+Apache License 2.0: ZXing-Core-LICENSE.txt
+Upstream notices: ZXing-Core-NOTICE.txt
+
+Used for offline contact QR generation and camera scanning.
+AndroidX transitive libraries are provided by the Android Open Source Project
+under Apache License 2.0; see Dependencies.txt for the license text.

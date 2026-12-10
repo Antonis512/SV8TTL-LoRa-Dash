@@ -1,5 +1,18 @@
 # Licensing and provenance for SV8TTL LoRa Dash
 
+## 10 December 2026 — 0.10.53 publication authorized
+
+The user authorized publishing the pending radio-copy, contact-transfer and contact-sharing/import changes, together with the Chat scrolling fix, APK and updater manifest. This supersedes the local-preview publication status recorded below for 0.10.51 and 0.10.52. Changes and regression tests are locally authored. ZXing dependency licenses and notices are included as recorded below. Existing MIT attribution, application ID and debug signing configuration are preserved. This remains an independent Android adaptation based on OverMesh Lite, not an official release. Replacement licensing and production signing remain undecided. Physical radio, camera and phone checks remain pending.
+
+## 9 December 2026 — contact sharing and import, local preview
+
+The user approved per-node sharing and a right-aligned Import node control beside Sort. Contact codecs, dialogs and integration are locally authored using the official Meshtastic SharedContact schema and MeshCore contact-QR/companion protocol documentation as references. No official application implementation was copied. Offline QR scanning and generation use ZXing Android Embedded 4.3.0 (JourneyApps and contributors) and ZXing Core 3.5.3 (ZXing authors), Apache-2.0. Their license texts and upstream ZXing notices are bundled under `src/main/assets/licenses/ZXing-*`; the existing AndroidX Apache notice applies to the scanner's AndroidX dependencies. Existing MIT attribution, application ID and signing configuration are preserved. Version 0.10.52 is a local preview; the published update feed remains 0.10.50. Physical phone/radio interoperability remains pending.
+
+## 8 December 2026 — radio copy and contact transfer, local preview
+
+The user approved Copy Radio and Transfer nodes/contacts, explicitly excluding device identity and identity keys. The implementation and tests are locally authored. Protocol references: official Meshtastic admin/config/module_config/mesh protobuf schemas and firmware AdminModule/NodeDB; MeshCore companion-v1.18.0 MyMesh.cpp command definitions and handlers. Reference sources were consulted, not copied into the app. Existing notices, application ID and signing configuration are preserved. Version 0.10.50 was published separately; 0.10.51 is a local feature preview with physical radio validation pending. This remains an independent Android adaptation based on OverMesh Lite.
+
+
 ## 7 December 2026 — 0.10.50 publication authorized
 
 The user authorized GitHub publication of the Android compatibility fix. All production ByteArrayOutputStream.writeBytes calls were replaced with the compatible write overload. Changes are locally authored; no third-party implementation was copied. Existing notices, application ID and signing configuration remain unchanged. This is an independent Android adaptation based on OverMesh Lite. Physical older-Android radio verification remains pending.
@@ -324,4 +337,3 @@ Inspected the official published MeshCore app's raw-receive handler to verify th
 ## 20 October 2026 — MeshCore loading comparison
 
 Inspected the public official web app at https://app.meshcore.nz/ and its main.dart.js on 20 October 2026; retained bundle SHA-256: 250b3e2baec6a69623a0a91692cd42a272ce33f832805d0ef11a53140b94a09d. Reference copies remain under ignored build/reference/. Also checked https://docs.meshcore.io/companion_protocol/ and the previously retained MyMesh.cpp response-code definitions. Observed contacts → channels → queued-message loading and continuation past unsupported channel data response 27. Independently implemented queue continuation, reduced database writes and coalesced UI refreshes; no official application code was copied into the product. Existing provenance-audit obligations remain.
-

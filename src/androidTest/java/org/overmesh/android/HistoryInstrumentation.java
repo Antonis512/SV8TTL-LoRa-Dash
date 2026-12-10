@@ -15,11 +15,12 @@ import org.json.JSONArray;
 /** Device tests use a separate database and chain directory, never the user's history. */
 public final class HistoryInstrumentation extends Instrumentation {
     private static void check(boolean value,String message){if(!value)throw new AssertionError(message);}
-    private boolean routesOnly;
-    @Override public void onCreate(Bundle args){super.onCreate(args);routesOnly=args!=null&&"true".equals(args.getString("routesOnly"));start();}
+    private boolean routesOnly,copyOnly;
+    @Override public void onCreate(Bundle args){super.onCreate(args);routesOnly=args!=null&&"true".equals(args.getString("routesOnly"));copyOnly=args!=null&&"true".equals(args.getString("copyOnly"));start();}
     @Override public void onStart(){
         Bundle report=new Bundle();ChatStore store=null;
         try {
+            if(copyOnly){RadioCopyUiAssertions.run(this);report.putString("stream","Radio copy native UI: selection, overwrite preview, backup, writes, contact merge, identity preservation, read-back and dialog insets passed.\n");finish(Activity.RESULT_OK,report);return;}
             ContactFavoriteAssertions.run();
             ContextWrapper context=new ContextWrapper(getTargetContext()){
                 @Override public File getDatabasePath(String name){return super.getDatabasePath("regression-"+name);}

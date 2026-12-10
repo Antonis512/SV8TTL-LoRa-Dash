@@ -1,5 +1,7 @@
 # SV8TTL LoRa Dash
 
+**Beta 0.10.53:** Nodes → **Import node**, beside Sort, scans a contact QR code or accepts a pasted contact link. A node's **Share** action offers its contact QR/link and, for MeshCore, zero-hop advert sharing. Config → **Copy Radio** and **Transfer nodes / contacts** provide private backups and read-back verification. Chat scrolls newly sent channel and direct messages into view. Source, APK and update manifest are published together. See [radio copy notes](RADIO-COPY-2026-12-08.md), [contact sharing notes](NODE-CONTACTS-2026-12-09.md) and [build notes](BUILD-0.10.53.md). Physical radio and camera interoperability checks remain pending.
+
 **Config → Radio Wi-Fi / Bluetooth** reads and changes the selected connected radio's network settings without the official app. Meshtastic supports switching between Wi-Fi and Bluetooth where the hardware supports them. MeshCore requires local CLI protocol 14 or newer and firmware exposing Wi-Fi settings; Bluetooth availability is determined by its firmware build. Connect first using a working BLE, USB or TCP connection. Changes can disconnect/reboot the radio; reconnect and read the settings to verify. Physical switching tests remain pending.
 
 SV8TTL LoRa Dash is a standalone Android app for using MeshCore and Meshtastic nodes through Bluetooth, USB serial, or optional TCP/Wi-Fi. It supports simultaneous connections and works without requiring a Windows computer or TCP radio connection.

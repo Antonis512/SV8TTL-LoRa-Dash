@@ -77,14 +77,18 @@ function beginHistoryView(host,radio,peer,ch,entries){
   view.opened=!!(view.anchor||entries.length);
  }
  const top=host.scrollTop;
- const keep=view.rendered&&host.scrollHeight-host.clientHeight-top>32;
+ const newestOwn=entries.reduce((max,m)=>m.own&&!m.reaction?Math.max(max,m.id||0):max,0);
+ const sent=view.rendered&&newestOwn>(view.newestOwn||0);
+ view.newestOwn=newestOwn;
+ const keep=!sent&&view.rendered&&host.scrollHeight-host.clientHeight-top>32;
  view.rendered=true;
  clear(host);
  host.onscroll=null;
- return {view,top,keep};
+ return {view,top,keep,sent};
 }
 function finishHistoryView(host,context,radio,peer,ch,entries){
- const {view,top,keep}=context;
+ const {view,top,keep,sent}=context;
+ if(sent)view.positioned=true;
  const divider=host.querySelector('.unread-divider');
  if(view.anchor&&!view.positioned){
   if(divider){
@@ -103,6 +107,9 @@ function finishHistoryView(host,context,radio,peer,ch,entries){
   host.querySelector('.history-older:not(:disabled)')?.click();
  }
  host.scrollTop=keep?top:host.scrollHeight;
+ if(sent)requestAnimationFrame(()=>{
+  if(activeTab==='chat'&&openHistory===view)host.scrollTop=host.scrollHeight;
+ });
 }
 function insertUnreadDivider(host,view,entry){
  if(view.anchor&&entry.id===view.anchor)host.appendChild(node('div','unread-divider',tr('Unread messages')));

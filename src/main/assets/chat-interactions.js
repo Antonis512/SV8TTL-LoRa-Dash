@@ -278,6 +278,14 @@ window.onComposeQueued=function(key,peer,text) {
   }
   pendingCompose=null;
   if(!peer) {channelReply=null;renderReplyPreview();}
+  if(current&&activeTab==='chat') {
+    const view=openHistory,host=el(peer?'dm-chat-history':'chat-messages');
+    if(view)view.positioned=true;
+    host.scrollTop=host.scrollHeight;
+    requestAnimationFrame(()=>{
+      if(activeTab==='chat'&&openHistory===view)host.scrollTop=host.scrollHeight;
+    });
+  }
 };
 function applyComposerFont() {
   document.documentElement.style.setProperty('--composer-font',(15+composerFontStep*2)+'px');

@@ -2109,5 +2109,13 @@
   "Could not create the QR code. Use Copy contact link.": "Δεν ήταν δυνατή η δημιουργία QR. Χρησιμοποιήστε την αντιγραφή συνδέσμου επαφής.",
   "Contact advert accepted by radio for zero-hop sharing. Reception is not confirmed.": "Ο κόμβος αποδέχτηκε το advert επαφής για κοινοποίηση zero-hop. Η λήψη δεν έχει επιβεβαιωθεί.",
   "Could not share contact over radio. A stored signed advert is required; imported contacts may not have one. Try the contact QR code or link.": "Δεν ήταν δυνατή η ασύρματη κοινοποίηση επαφής. Απαιτείται αποθηκευμένο, υπογεγραμμένο advert, το οποίο μπορεί να μην υπάρχει για εισαγόμενες επαφές. Δοκιμάστε το QR ή τον σύνδεσμο επαφής.",
-  "Sharing contact advert with nearby radios…": "Κοινοποίηση advert επαφής σε κοντινούς κόμβους…"
+  "Sharing contact advert with nearby radios…": "Κοινοποίηση advert επαφής σε κοντινούς κόμβους…",
+  "Signal report": "Αναφορά σήματος",
+  "Request signal report": "Αίτημα αναφοράς σήματος",
+  "Statistics": "Στατιστικά",
+  "Statistics history period": "Περίοδος ιστορικού στατιστικών",
+  "Clear statistics history": "Εκκαθάριση ιστορικού στατιστικών",
+  "Delete all saved node statistics for this receiver/node pair? Signal readings are kept.": "Διαγραφή όλων των αποθηκευμένων στατιστικών για αυτό το ζεύγος δέκτη/κόμβου; Οι μετρήσεις σήματος διατηρούνται.",
+  "Delete all saved signal readings for this receiver/node pair? Node statistics are kept.": "Διαγραφή όλων των αποθηκευμένων μετρήσεων σήματος για αυτό το ζεύγος δέκτη/κόμβου; Τα στατιστικά κόμβου διατηρούνται.",
+  "Statistics reported by the selected node, including reports received through relays or MQTT. These describe that node, not the signal strength at your radio.": "Στατιστικά που αναφέρει ο επιλεγμένος κόμβος, συμπεριλαμβανομένων αναφορών μέσω αναμεταδοτών ή MQTT. Περιγράφουν αυτόν τον κόμβο, όχι την ισχύ σήματος στον δικό σας κόμβο."
 }

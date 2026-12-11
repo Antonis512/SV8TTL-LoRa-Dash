@@ -28,9 +28,9 @@ function nodeSignalReport(radio,entry){
   return box;
 }
 let signalView=null;
-function openSignalHistory(key,peer) {
-  signalView={key,peer,hours:24,message:''};
-  const card=dialogCard(tr('Signal Quality'));card.id='signal-history';
+function openSignalHistory(key,peer,statistics=false) {
+  signalView={key,peer,statistics,hours:24,message:''};
+  const card=dialogCard(tr(statistics?'Statistics':'Signal Quality'));card.id='signal-history';
   card.appendChild(node('p','',tr('Loading saved readings…')));
   AndroidBridge.signalHistory(key,peer,false);
 }
@@ -71,30 +71,33 @@ window.onSignalHistory=data=>{
 function renderSignalHistory() {
   const view=signalView,data=view.data,card=el('signal-history');if(!card||!data)return;
   const oldScroll=card.scrollTop;clear(card);
-  card.appendChild(node('h2','',tr('Signal Quality · ')+data.name));
+  card.appendChild(node('h2','',tr(view.statistics?'Statistics':'Signal Quality')+' · '+data.name));
   card.appendChild(node('p','help',tr('Receiving MT radio: ')+(data.receiver||data.key)));
   const tools=node('div','signal-tools');
-  const range=node('select','form-input');range.setAttribute('aria-label',tr('Signal history period'));
-  for(const [hours,title]of [[24,'Last 24 hours'],[168,'Last 7 days'],[0,'All saved']]){const o=node('option','',title);o.value=hours;range.appendChild(o);}
+  const range=node('select','form-input');range.setAttribute('aria-label',tr(view.statistics?'Statistics history period':'Signal history period'));
+  for(const [hours,title]of [[24,'Last 24 hours'],[168,'Last 7 days'],[0,'All saved']]){const o=node('option','',tr(title));o.value=hours;range.appendChild(o);}
   range.value=view.hours;range.onchange=()=>{view.hours=Number(range.value);renderSignalHistory();};tools.appendChild(range);
-  const request=dialogAction(tools,tr('Request node statistics'),()=>{view.message='Sending request to radio…';view.pending=true;renderSignalHistory();AndroidBridge.nodeAction(data.key,data.peer,'signal','');});request.disabled=!data.connected||!!view.pending;
+  const request=dialogAction(tools,tr(view.statistics?'Request node statistics':'Request signal report'),()=>{view.message='Sending request to radio…';view.pending=true;renderSignalHistory();AndroidBridge.nodeAction(data.key,data.peer,'signal','');});request.disabled=!data.connected||!!view.pending;
   dialogAction(tools,tr('Refresh'),()=>AndroidBridge.signalHistory(data.key,data.peer,false));card.appendChild(tools);
   const status=node('p','signal-request-status',tr(view.message));status.setAttribute('role','status');card.appendChild(status);
   const cutoff=view.hours?Date.now()-view.hours*3600000:0;
-  const rows=data.rows.filter(r=>r.time>=cutoff&&r.hops===0&&!r.mqtt).sort((a,b)=>b.time-a.time);
+  const rows=data.rows.filter(r=>r.time>=cutoff&&(view.statistics?!!r.stats:r.hops===0&&!r.mqtt&&(Number.isFinite(r.snr)||Number.isFinite(r.rssi)))).sort((a,b)=>b.time-a.time);
   const direct=rows.filter(r=>r.hops===0&&!r.mqtt&&(Number.isFinite(r.snr)||Number.isFinite(r.rssi)));
+  if(!view.statistics){
   card.appendChild(node('p','help',tr('Only confirmed direct receptions (0 hops) are shown throughout Signal Quality. Relayed, unknown-hop and MQTT reports are excluded. Readings accumulate automatically when this app receives packets from the connected radio.')));
   card.append(signalGraph(direct,'snr','SNR (dB)','#79d894'),signalGraph(direct,'rssi','RSSI (dBm)','#72b8ff'));
   if(direct.length){const summary=node('p','help',direct.length+' direct receptions. ');for(const [field,unit]of [['snr','dB'],['rssi','dBm']]){const values=direct.map(r=>r[field]).filter(Number.isFinite);if(values.length)summary.appendChild(document.createTextNode(field.toUpperCase()+': latest '+values[0]+' '+unit+', min '+Math.min(...values)+', max '+Math.max(...values)+', average '+(values.reduce((a,b)=>a+b,0)/values.length).toFixed(1)+'. '));}card.appendChild(summary);}
-  card.appendChild(node('h3','',tr('Node statistics')));
-  card.appendChild(node('p','help',tr('Statistics received directly from the selected node (0 hops), including its noise floor when available. These are separate from signal strength measured at your radio.')));
-  const stats=rows.filter(r=>r.stats);
-  if(!stats.length)card.appendChild(node('p','help',tr('No saved node statistics in this period. Remote requests depend on firmware support.')));
-  for(const r of stats){const item=node('details','signal-record');item.appendChild(node('summary','',signalDate(r.time)+' · '+(r.requested?tr('Requested'):tr('Automatically received'))+(r.phoneTime?tr(' · phone receipt time'):'')));item.appendChild(node('pre','',trStatistics(r.stats)));card.appendChild(item);}
   card.appendChild(node('h3','',tr('Reception details')));
   if(!rows.length)card.appendChild(node('p','help',tr('No saved readings yet.')));
   for(const r of rows.filter(r=>Number.isFinite(r.snr)||Number.isFinite(r.rssi))){const item=node('div','signal-record');const direct=r.hops===0&&!r.mqtt;item.appendChild(node('strong','',signalDate(r.time)+(r.phoneTime?tr(' · phone receipt time'):'')));item.appendChild(node('p','',direct?tr('Direct · 0 hops'):r.hops>0?tr('Last-hop reception · ')+r.hops+' hops':tr('Unknown route · excluded from direct graph')));item.appendChild(node('p','','SNR: '+(Number.isFinite(r.snr)?r.snr+' dB':'not reported')+tr(' · RSSI: ')+(Number.isFinite(r.rssi)?r.rssi+' dBm':'not reported')));card.appendChild(item);}
+  } else {
+  card.appendChild(node('h3','',tr('Node statistics')));
+  card.appendChild(node('p','help',tr('Statistics reported by the selected node, including reports received through relays or MQTT. These describe that node, not the signal strength at your radio.')));
+  const stats=rows.filter(r=>r.stats);
+  if(!stats.length)card.appendChild(node('p','help',tr('No saved node statistics in this period. Remote requests depend on firmware support.')));
+  for(const r of stats){const item=node('details','signal-record');item.appendChild(node('summary','',signalDate(r.time)+' · '+(r.requested?tr('Requested'):tr('Automatically received'))+(r.phoneTime?tr(' · phone receipt time'):'')));item.appendChild(node('p','help',r.mqtt?'MQTT':r.hops===0?tr('Direct · 0 hops'):r.hops>0?tr('Hops')+': '+r.hops:tr('Hop count unknown')));item.appendChild(node('pre','',trStatistics(r.stats)));card.appendChild(item);}
+  }
   card.appendChild(node('p','help',tr('Stored on this phone: newest 1,000 records per receiving radio and remote node. Signal history is not included in App Backup.')));
-  dialogAction(card,tr('Clear this signal history'),()=>{if(!card.querySelector('.signal-clear-confirm')){const confirm=node('div','signal-clear-confirm');confirm.appendChild(node('p','',tr('Delete all saved signal readings and node statistics for this receiver/node pair?')));dialogAction(confirm,tr('Delete saved readings'),()=>{view.message='History cleared.';AndroidBridge.signalHistory(data.key,data.peer,true);});dialogAction(confirm,tr('Keep history'),()=>confirm.remove());card.appendChild(confirm);confirm.scrollIntoView({block:'nearest'});}});
+  dialogAction(card,tr(view.statistics?'Clear statistics history':'Clear this signal history'),()=>{if(!card.querySelector('.signal-clear-confirm')){const confirm=node('div','signal-clear-confirm');confirm.appendChild(node('p','',tr(view.statistics?'Delete all saved node statistics for this receiver/node pair? Signal readings are kept.':'Delete all saved signal readings for this receiver/node pair? Node statistics are kept.')));dialogAction(confirm,tr('Delete saved readings'),()=>{view.message='History cleared.';AndroidBridge.clearSignalHistory(data.key,data.peer,view.statistics);});dialogAction(confirm,tr('Keep history'),()=>confirm.remove());card.appendChild(confirm);confirm.scrollIntoView({block:'nearest'});}});
   dialogAction(card,tr('Close'),()=>{el('dm-context').hidden=true;signalView=null;});card.scrollTop=oldScroll;
 }

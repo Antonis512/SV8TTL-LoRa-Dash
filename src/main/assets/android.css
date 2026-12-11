@@ -525,3 +525,6 @@ body.member-mode #settings-my-nodes-page .node-management{display:none}
 #chat-position,#dm-position { max-width:80px; white-space:normal; }
 
 .composing .composer-templates { display:flex; }
+
+.node-report-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.node-report-actions button { min-width:0; white-space:normal; }

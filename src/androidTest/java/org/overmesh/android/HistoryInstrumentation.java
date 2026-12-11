@@ -61,6 +61,15 @@ public final class HistoryInstrumentation extends Instrumentation {
             store.saveSignal("mc:mt-a","peer-a","{\"snr\":-3,\"hops\":2}");
             check(store.latestSignals("mc:mt-a").get("peer-a").getInt("hops")==2,"Most recently recorded reception replaces old direct summary");
             store.deleteRadio("mc","mt-a");check(store.latestSignals("mc:mt-a").isEmpty()&&!store.latestSignals("mt-a").isEmpty(),"MC radio deletion preserves MT summaries");
+            store.saveSignal("stats-test","peer-a","{\"snr\":0,\"rssi\":-100,\"hops\":2,\"stats\":\"Packets received: 18\"}");
+            store.saveSignal("stats-test","peer-b","{\"stats\":\"Keep other peer\"}");
+            store.clearSignalFields("stats-test","peer-a",false);
+            JSONObject statsOnly=store.signals("stats-test","peer-a").getJSONObject(0);
+            check(!statsOnly.has("snr")&&!statsOnly.has("rssi")&&statsOnly.getString("stats").contains("18"),"Clearing signal readings preserves relayed statistics");
+            store.saveSignal("stats-test","peer-a","{\"snr\":0,\"stats\":\"New statistics\"}");
+            store.clearSignalFields("stats-test","peer-a",true);
+            check(store.signals("stats-test","peer-a").length()==1&&store.signals("stats-test","peer-a").getJSONObject(0).getDouble("snr")==0&&!store.signals("stats-test","peer-a").getJSONObject(0).has("stats"),"Clearing statistics preserves zero SNR and deletes empty records");
+            check(store.signals("stats-test","peer-b").length()==1,"Separate history clearing isolates peers");
             for(int i=0;i<1005;i++)store.saveSignal("mt-a","peer-a","{\"time\":"+i+"}");
             check(store.signals("mt-a","peer-a").length()==1000&&store.signals("mt-a","peer-a").getJSONObject(0).getInt("time")==1004,"Bounded signal history retains newest rows");
             store.clearSignals("mt-a","peer-a");check(store.signals("mt-b","peer-a").length()==1,"Clear isolates receiver");

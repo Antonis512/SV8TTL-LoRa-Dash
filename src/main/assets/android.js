@@ -702,7 +702,12 @@ function nodeDetails(radio, entry) {
   const mapButton=nodeButton(details,tr('Show on map'),'map',radio,entry,()=>openMapNode(radioType(radio),entry.id,state[radio].ownId));
   mapButton.disabled=!mapHasPosition({lat:entry.latitude,lon:entry.longitude});
   if(mapButton.disabled)mapButton.title=tr('Position unavailable');
-  if(radioType(radio)==='mt')nodeButton(details,tr('Signal Quality'),'',radio,entry,()=>openSignalHistory(state[radio].key,entry.id));
+  if(radioType(radio)==='mt'){
+    const reports=node('div','node-actions node-report-actions');
+    nodeButton(reports,tr('Signal report'),'',radio,entry,()=>openSignalHistory(state[radio].key,entry.id));
+    nodeButton(reports,tr('Statistics'),'',radio,entry,()=>openSignalHistory(state[radio].key,entry.id,true));
+    details.appendChild(reports);
+  }
   if(state[radio].lastTrace?.target===entry.id) nodeButton(details,state[radio].lastTrace.action==='discovery'?tr('Last path discovery'):tr('Last trace'),'',radio,entry,()=>onTraceResult(state[radio].lastTrace));
   return details;
 }

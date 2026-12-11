@@ -301,6 +301,20 @@ final class ChatStore extends SQLiteOpenHelper {
         }
         return rows;
     }
+    void clearSignalFields(String ownId,String peer,boolean statistics) {
+        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+        try(Cursor c=db.rawQuery("SELECT id,body FROM signal_history WHERE node_id=? AND peer=?",new String[]{ownId,peer})) {
+            while(c.moveToNext())try {
+                org.json.JSONObject row=new org.json.JSONObject(c.getString(1));
+                if(statistics)row.remove("stats");
+                else {row.remove("snr");row.remove("rssi");}
+                String[] id={Long.toString(c.getLong(0))};
+                if(row.optString("stats").isEmpty()&&!row.has("snr")&&!row.has("rssi"))db.delete("signal_history","id=?",id);
+                else {ContentValues values=new ContentValues();values.put("body",row.toString());db.update("signal_history",values,"id=?",id);}
+            } catch(org.json.JSONException ignored){}
+            db.setTransactionSuccessful();
+        } finally {db.endTransaction();}
+    }
     void clearSignals(String ownId,String peer) {getWritableDatabase().delete("signal_history","node_id=? AND peer=?",new String[]{ownId,peer});}
     void pendingSettings(String json) {ContentValues v=new ContentValues();v.put("id",1);v.put("body",json);getWritableDatabase().insertWithOnConflict("pending_backup_settings",null,v,SQLiteDatabase.CONFLICT_REPLACE);}
     String pendingSettings() {try(Cursor c=getReadableDatabase().rawQuery("SELECT body FROM pending_backup_settings WHERE id=1",null)){return c.moveToFirst()?c.getString(0):null;}}

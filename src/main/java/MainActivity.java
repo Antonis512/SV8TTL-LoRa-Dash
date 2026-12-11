@@ -1878,6 +1878,15 @@ public final class MainActivity extends Activity {
             if(target==null){target=new RadioSession(known.name,radio.equals("mc"));target.ownId=id;target.ownName=known.name;sessions.put(target.key,target);loadSessionHistory(target);}
             chatLeft=target;publish();if(pageReady)web.evaluateJavascript("window.openSavedChatView("+channel+")",null);
         });}
+        @JavascriptInterface public void clearSignalHistory(String key,String peer,boolean statistics) {
+            main.post(()->{
+                RadioSession s=session(key);if(s==null||s.meshcore||s.ownId.isEmpty()||peer==null||!peer.matches("![0-9a-fA-F]{8}"))return;
+                flushRadioStorage(()->{
+                    chatStore.clearSignalFields(s.ownId,peer,statistics);
+                    signalHistory(key,peer,false);
+                });
+            });
+        }
         @JavascriptInterface public void signalHistory(String key,String peer,boolean clear) {
             main.post(()->{
                 RadioSession s=session(key);if(s==null||s.meshcore||s.ownId.isEmpty()||peer==null||!peer.matches("![0-9a-fA-F]{8}"))return;

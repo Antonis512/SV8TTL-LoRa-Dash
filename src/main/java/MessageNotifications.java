@@ -24,10 +24,35 @@ final class MessageNotifications {
                 .putExtra("newNode",id).putExtra("receivingDevice",device)
                 .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pending=PendingIntent.getActivity(context,0,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        String text=newNodeText(id,name);
         Notification alert=new Notification.Builder(context,NEW_NODES).setSmallIcon(R.drawable.ic_radio)
-                .setContentTitle(AppLanguage.text(context,"New Node Seen")).setContentText(name.equals(id)?id:name+" · "+id)
+                .setContentTitle(AppLanguage.text(context,"New Node Seen")).setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text)).setOnlyAlertOnce(true)
                 .setContentIntent(pending).setAutoCancel(true).setCategory(Notification.CATEGORY_STATUS).build();
         try{manager.notify("new-node:"+device+":"+id,204,alert);}catch(SecurityException denied){}
+    }
+    static String newNodeText(String id,String name) {
+        String label=name==null?"":name.trim();
+        return label.isEmpty()||label.equals(id)?id:label+" · "+id;
+    }
+    static void updateNewNodeName(Context context,String device,String id,String name) {
+        String text=newNodeText(id,name);
+        if(text.equals(id))return; // Never replace a known name with a partial identity report.
+        NotificationManager manager=context.getSystemService(NotificationManager.class);
+        String tag="new-node:"+device+":"+id;
+        try {
+            for(android.service.notification.StatusBarNotification active:manager.getActiveNotifications()) {
+                if(active.getId()!=204||!tag.equals(active.getTag()))continue;
+                Notification previous=active.getNotification();
+                if(text.contentEquals(previous.extras.getCharSequence(Notification.EXTRA_TEXT,"")))return;
+                Notification updated=Notification.Builder.recoverBuilder(context,previous)
+                        .setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text))
+                        .setOnlyAlertOnce(true).build();
+                manager.notify(tag,204,updated);
+                return;
+            }
+        }catch(SecurityException denied){}
+        // A dismissed or tapped notification stays dismissed; this is not a new discovery.
     }
     static boolean allowed(Context context) {
         NotificationManager manager=context.getSystemService(NotificationManager.class);

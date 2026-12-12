@@ -935,13 +935,13 @@ function renderMyNodes() {
     const checked=node('input',''); checked.type='checkbox'; checked.dataset.knownKey=item.radio+':'+item.id;
     checked.checked=selectedKnown.has(checked.dataset.knownKey);
     checked.setAttribute('aria-label',tr('Select ')+(item.name||item.id));
-    picker.append(checked,node('span','',item.connected?tr('Connected'):tr('Select')));
+    picker.append(checked,node('span','',item.connecting?tr('Connecting…'):item.connected?tr('Connected'):tr('Select')));
     card.appendChild(picker);
     card.appendChild(node('span','radio-type-badge',(item.detectedRadio||item.radio).toUpperCase()));
     if(item.connecting) {const progress=node('progress','known-progress');progress.setAttribute('aria-label',tr('Connecting radio'));card.append(progress,node('div','node-facts',item.connectionStatus||tr('Connecting…')));}
     const heading=node('div','known-node-heading');
     heading.appendChild(node('strong','',item.name || item.id));
-    if(item.connected) heading.appendChild(node('strong','connected-label',tr('Connected')));
+    if(item.connecting||item.connected) heading.appendChild(node('strong','connected-label',tr(item.connecting?'Connecting…':'Connected')));
     card.appendChild(heading);
     if(item.connected) {
       const missing=item.radio==='mc'?'TX airtime · RX airtime':'AirUtil TX · ChUtil';
@@ -949,7 +949,7 @@ function renderMyNodes() {
     }
     if(item.unread) card.appendChild(node('span','unread-badge',item.dmUnread?tr('Unread direct messages'):tr('Unread messages')));
     card.appendChild(node('div','node-facts',(item.detectedRadio||item.radio).toUpperCase() + (item.id ? ' · ' + (item.radio==='mc'?tr('Public key: '):tr('Node ID: ')) + item.id : '') +
-      (item.connected ? tr(' · Connected') : '') + (item.lastSeen ? tr(' · Last connected ') + new Date(item.lastSeen).toLocaleString(undefined,{hourCycle:'h23'}) : tr(' · From an older app version'))));
+      (item.connected&&!item.connecting ? tr(' · Connected') : '') + (item.lastSeen ? tr(' · Last connected ') + new Date(item.lastSeen).toLocaleString(undefined,{hourCycle:'h23'}) : tr(' · From an older app version'))));
     const actions = node('div','actions');
     const view = node('button','',tr('View messages'));
     view.onclick = () => viewSavedMessages(item.radio,item.id);

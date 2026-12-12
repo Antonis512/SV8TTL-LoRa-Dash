@@ -40,9 +40,9 @@ function signalViewOpen(key,peer) {
 window.onSignalSampleSaved=(key,peer)=>{
   if(signalViewOpen(key,peer))AndroidBridge.signalHistory(key,peer,false);
 };
-window.onSignalRequestResult=(key,peer,message,pending=false)=>{
+window.onSignalRequestResult=(key,peer,message,pending=false,remainingMs=0)=>{
   if(!signalViewOpen(key,peer))return;
-  signalView.message=message;signalView.pending=pending;if(signalView.data){signalView.data.requestStatus=message;signalView.data.requestPending=pending;renderSignalHistory();}AndroidBridge.signalHistory(key,peer,false);
+  signalView.message=message;signalView.pending=pending;signalView.deadline=performance.now()+remainingMs;if(signalView.data){signalView.data.requestStatus=message;signalView.data.requestPending=pending;renderSignalHistory();}AndroidBridge.signalHistory(key,peer,false);
 };
 function signalDate(time) {
   return new Date(time).toLocaleString(undefined,{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hourCycle:'h23'});
@@ -66,7 +66,7 @@ function signalGraph(rows,field,label,color) {
 }
 window.onSignalHistory=data=>{
   if(!signalViewOpen(data.key,data.peer))return;
-  signalView.data=data;signalView.message=data.requestStatus??signalView.message;signalView.pending=!!data.requestPending;renderSignalHistory();
+  signalView.data=data;signalView.message=data.requestStatus??signalView.message;signalView.pending=!!data.requestPending;signalView.deadline=performance.now()+(data.remainingMs||0);renderSignalHistory();
 };
 function renderSignalHistory() {
   const view=signalView,data=view.data,card=el('signal-history');if(!card||!data)return;
@@ -77,9 +77,10 @@ function renderSignalHistory() {
   const range=node('select','form-input');range.setAttribute('aria-label',tr(view.statistics?'Statistics history period':'Signal history period'));
   for(const [hours,title]of [[24,'Last 24 hours'],[168,'Last 7 days'],[0,'All saved']]){const o=node('option','',tr(title));o.value=hours;range.appendChild(o);}
   range.value=view.hours;range.onchange=()=>{view.hours=Number(range.value);renderSignalHistory();};tools.appendChild(range);
-  const request=dialogAction(tools,tr(view.statistics?'Request node statistics':'Request signal report'),()=>{view.message='Sending request to radio…';view.pending=true;renderSignalHistory();AndroidBridge.nodeAction(data.key,data.peer,'signal','');});request.disabled=!data.connected||!!view.pending;
+  const request=dialogAction(tools,tr(view.statistics?'Request node statistics':'Request signal report'),()=>{view.message='Sending request to radio…';view.pending=true;view.deadline=performance.now()+(state?.requestTimeouts?.signal??60)*1000;renderSignalHistory();AndroidBridge.nodeAction(data.key,data.peer,'signal','');});request.disabled=!data.connected||!!view.pending;
   dialogAction(tools,tr('Refresh'),()=>AndroidBridge.signalHistory(data.key,data.peer,false));card.appendChild(tools);
   const status=node('p','signal-request-status',tr(view.message));status.setAttribute('role','status');card.appendChild(status);
+  if(view.pending)requestCountdown(card,Math.max(0,(view.deadline||performance.now())-performance.now()));
   const cutoff=view.hours?Date.now()-view.hours*3600000:0;
   const rows=data.rows.filter(r=>r.time>=cutoff&&(view.statistics?!!r.stats:r.hops===0&&!r.mqtt&&(Number.isFinite(r.snr)||Number.isFinite(r.rssi)))).sort((a,b)=>b.time-a.time);
   const direct=rows.filter(r=>r.hops===0&&!r.mqtt&&(Number.isFinite(r.snr)||Number.isFinite(r.rssi)));

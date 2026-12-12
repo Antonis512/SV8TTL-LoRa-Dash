@@ -658,11 +658,12 @@ public final class MainActivity extends Activity {
             mapData.sharedLocation(radio,ownId,stream,ownId,ownName.isEmpty()?ownId:ownName,channel,marker.latitude,marker.longitude,entry.receivedAt*1000);
             sendMapData();
         }
-        long pendingSignal;
+        long pendingSignal,signalDeadline;
         String signalTarget="",signalStatus="";
         void signalNotice(String target,String message,boolean pending) {
             signalTarget=target;signalStatus=message;
-            if(pageReady&&!closing)web.evaluateJavascript("window.onSignalRequestResult("+JSONObject.quote(key)+","+JSONObject.quote(target)+","+JSONObject.quote(message)+","+pending+")",null);
+            if(!pending)signalDeadline=0;
+            if(pageReady&&!closing)web.evaluateJavascript("window.onSignalRequestResult("+JSONObject.quote(key)+","+JSONObject.quote(target)+","+JSONObject.quote(message)+","+pending+","+Math.max(0,signalDeadline-SystemClock.elapsedRealtime())+")",null);
         }
         long pendingTrace;
         final Map<Long,String> pendingMtTraces=new LinkedHashMap<>();
@@ -935,7 +936,7 @@ public final class MainActivity extends Activity {
         void ready() { ready(true); }
         void ready(boolean sendInitial) {
             if(ble!=null&&!bluetoothEnabled()){reconcileBleState();publish();return;}
-            connected = true; updateStatus("Connected");
+            connected = true; updateStatus("Connecting…");
             if (protocol != null) {
                 byte[] initial=protocol.initialCommand();
                 if(sendInitial){
@@ -1355,7 +1356,19 @@ public final class MainActivity extends Activity {
             int attempt=generation;
             main.post(()->{
                 if(generation!=attempt)return;
-                storeUpdate(()->{try{ContactsStore.updateNodeName(chatStore,meshcore?"mc":"mt",id,name,observedAt);}catch(Exception error){debug("Contact node name update failed");}});
+                String radio=meshcore?"mc":"mt";
+                storeUpdate(()->{try{
+                    ContactsStore.updateNodeName(chatStore,radio,id,name,observedAt);
+                    if(chatStore.updateKnownRadioName(radio,id,name,observedAt)) {
+                        Runnable refresh=()->{
+                            for(RadioSession remembered:sessions.values())
+                                if(remembered.matches(radio,id)&&!remembered.connected&&!remembered.loading)remembered.ownName=name;
+                            publishRadioUpdate();
+                        };
+                        List<Runnable> committed=radioCommitCallbacks.get();
+                        if(committed!=null)committed.add(refresh);else main.post(refresh);
+                    }
+                }catch(Exception error){debug("Contact node name update failed");}});
             });
         }
         @Override public void positionInfo(String id,NodePosition incoming) {
@@ -1372,16 +1385,20 @@ public final class MainActivity extends Activity {
             int currentGeneration = generation;
             main.post(() -> {
                 if (generation != currentGeneration) return;
-                if(!meshcore && !model.isEmpty() && !ownId.isEmpty() && !id.equals(ownId)){
+                NodeEntry old = knownNodes.get(id);
+                String displayName=name.trim().isEmpty()||name.equals(id)
+                        ?old!=null&&!old.name.trim().isEmpty()?old.name:id:name.trim();
+                if(!meshcore && !ownId.isEmpty() && !id.equals(ownId)){
                     String seenKey="mt_seen_identity:"+ownId+":"+id;
                     SharedPreferences prefs=getPreferences(0);
-                    if(!prefs.contains(seenKey)){
+                    boolean alerts=prefs.getBoolean("new_node_alerts",true)&&!notificationsSilenced("mt",id);
+                    if(!model.isEmpty()&&!prefs.contains(seenKey)){
                         prefs.edit().putBoolean(seenKey,true).apply();
-                        if(syncSucceeded && !loading && connected && prefs.getBoolean("new_node_alerts",true)&&!notificationsSilenced("mt",id))
-                            MessageNotifications.showNewNode(MainActivity.this,ownId,id,name.isEmpty()?id:name);
+                        if(syncSucceeded && !loading && connected && alerts)
+                            MessageNotifications.showNewNode(MainActivity.this,ownId,id,displayName);
                     }
+                    if(alerts)MessageNotifications.updateNewNodeName(MainActivity.this,ownId,id,displayName);
                 }
-                NodeEntry old = knownNodes.get(id);
                 NodePosition position=nodePositions.getOrDefault(id,NodePosition.unknown(latitude,longitude));
                 double lat=position.valid()?position.latitude:old==null?Double.NaN:old.latitude;
                 double lon=position.valid()?position.longitude:old==null?Double.NaN:old.longitude;
@@ -1896,6 +1913,7 @@ public final class MainActivity extends Activity {
                     JSONObject result=new JSONObject().put("key",s.key).put("peer",peer).put("receiver",s.ownName)
                         .put("name",contact==null?peer:contact.name).put("connected",s.connected&&!s.loading)
                         .put("requestStatus",peer.equals(s.signalTarget)?s.signalStatus:"").put("requestPending",peer.equals(s.signalTarget)&&s.pendingSignal!=0)
+                        .put("remainingMs",peer.equals(s.signalTarget)&&s.pendingSignal!=0?Math.max(0,s.signalDeadline-SystemClock.elapsedRealtime()):0)
                         .put("rows",chatStore.signals(s.ownId,peer));
                     if(pageReady&&!closing)web.evaluateJavascript("window.onSignalHistory("+result.toString()+")",null);
                 } catch(JSONException ignored){}
@@ -3765,7 +3783,7 @@ public final class MainActivity extends Activity {
                 String usage="",battery="";
                 String connectionStatus=connecting?"Waiting for Bluetooth permission or activation…":"",detectedRadio="";
                 for(RadioSession s:sessions.values()) if(s.matches(item.radio,item.id)) {
-                    connected|=s.connected;connecting|=s.loading;
+                    connected|=s.connected&&!s.loading;connecting|=s.loading;
                     connectionStatus=s.state;
                     if(s.connected && item.id.equals(s.ownId)){usage=s.ownRadioUsage;battery=s.ownBattery;}
                     if(s.typeVerified&&(s.connected||s.loading))detectedRadio=s.meshcore?"mc":"mt";
@@ -3861,7 +3879,7 @@ public final class MainActivity extends Activity {
         return channelsJson;
     }
     private JSONObject sessionJson(RadioSession session) throws JSONException {
-        JSONObject obj = new JSONObject().put("radio",session.meshcore?"mc":"mt").put("name", session.name).put("state", session.state)
+        JSONObject obj = new JSONObject().put("radio",session.meshcore?"mc":"mt").put("name", session.name).put("state", session.loading?"Connecting…":session.state)
                 .put("rfLabel",sessionRfLabel(session))
                 .put("historyRevision",session.historyRevision)
                 .put("connected", session.connected).put("scanning", session.scanning)
@@ -4074,7 +4092,7 @@ public final class MainActivity extends Activity {
                 }
                 int timeout=requestTimeoutSeconds("ping".equals(action)?"ping":"trace");
                 session.pendingTrace=token; session.traceTarget=id;session.pendingTraceKind=session.meshcore && "tr".equals(action)?"discovery":action;
-                showTracePending(session,token,id);
+                showTracePending(session,token,id,timeout);
                 main.postDelayed(() -> {
                     if(session.generation!=generation) return;
                     if(mtTrace?session.pendingMtTraces.remove(token)==null:session.pendingTrace!=token)return;
@@ -4093,6 +4111,7 @@ public final class MainActivity extends Activity {
             }
             if("signal".equals(action)) {
                 session.pendingSignal=session.protocol.lastRequestId();
+                session.signalDeadline=SystemClock.elapsedRealtime()+requestTimeoutSeconds("signal")*1000L;
                 session.signalNotice(id,"Sending request to radio…",true);
             }
             session.sendTracked(payload);
@@ -4824,9 +4843,9 @@ public final class MainActivity extends Activity {
         return new JSONObject().put("key",s.key).put("radio",s.meshcore?"mc":"mt").put("requestId",token)
                 .put("action",s.pendingTraceKind).put("target",target).put("name",contact==null||contact.name.isEmpty()?target:contact.name);
     }
-    private void showTracePending(RadioSession s,long token,String target) {
+    private void showTracePending(RadioSession s,long token,String target,int timeout) {
         try {
-            JSONObject result=traceBase(s,token,target).put("pending",true);
+            JSONObject result=traceBase(s,token,target).put("pending",true).put("remainingMs",timeout*1000L);
             if(pageReady) web.evaluateJavascript("window.onTraceResult("+result+")",null);
         } catch(JSONException error) {nodeActionResult(ui("Could not display trace"));}
     }

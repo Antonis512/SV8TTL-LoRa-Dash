@@ -1,5 +1,9 @@
 # Licensing and provenance for SV8TTL LoRa Dash
 
+## 12 December 2026 — 0.10.55 publication authorized
+
+The user authorized building and publishing the pending remembered-radio name, connection readiness, request countdown and new-node notification name fixes, including source, debug APK and updater manifest. This supersedes the earlier source-only/no-APK instruction for these changes. Implementation, Greek labels and tests are locally authored. Official Meshtastic NodeInfoModule.cpp and PositionModule.cpp were consulted to explain request behavior; no third-party implementation was copied. Existing MIT attribution, dependency notices, application ID and debug signing configuration are preserved. This remains an independent Android adaptation based on OverMesh Lite, not an official release. Replacement licensing and production signing remain undecided. Physical radio, notification and Android navigation/inset checks remain pending.
+
 ## 11 December 2026 — 0.10.54 publication authorized
 
 The user authorized GitHub publication of the separate Meshtastic Statistics window, signal-report request label, shared statistics history and independent history clearing, together with the debug APK and updater manifest. Changes, Greek labels and tests are locally authored. Official Meshtastic DeviceTelemetry.cpp was consulted to confirm remote LocalStats request behavior; no third-party implementation was copied. Existing MIT attribution, dependency notices, application ID and debug signing configuration are preserved. This is an independent Android adaptation based on OverMesh Lite, not an official release. Replacement licensing and production signing remain undecided. Physical radio and Android navigation/inset checks remain pending.

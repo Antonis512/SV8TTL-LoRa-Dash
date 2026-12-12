@@ -37,7 +37,7 @@ final class ChatStore extends SQLiteOpenHelper {
         final String name;
         SavedChannel(int index, String name) { this.index=index; this.name=name; }
     }
-    ChatStore(Context context) { super(context, "chat-history.db", null, 24); setWriteAheadLoggingEnabled(true); }
+    ChatStore(Context context) { super(context, "chat-history.db", null, 25); setWriteAheadLoggingEnabled(true); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, radio TEXT NOT NULL, " +
                 "node_id TEXT NOT NULL DEFAULT '', channel INTEGER NOT NULL, sender TEXT NOT NULL, " +
@@ -47,6 +47,7 @@ final class ChatStore extends SQLiteOpenHelper {
         createUsageHistory(db);
         addUsageSegments(db);
         createRadioTables(db);
+        addRadioNameFreshness(db);
         addHeardSettings(db);
         createHistoryIndex(db);
         createSignalHistory(db);
@@ -170,6 +171,21 @@ final class ChatStore extends SQLiteOpenHelper {
         if (oldVersion < 12) db.execSQL("CREATE TABLE IF NOT EXISTS pending_backup_settings(id INTEGER PRIMARY KEY,body TEXT NOT NULL)");
         if(oldVersion<16)addHeardSettings(db);
         if(oldVersion<19)addMapPositionMetadata(db);
+        if(oldVersion<25)addRadioNameFreshness(db);
+    }
+    private void addRadioNameFreshness(SQLiteDatabase db) {
+        db.execSQL("ALTER TABLE known_radios ADD COLUMN name_observed_at INTEGER NOT NULL DEFAULT 0");
+        db.execSQL("UPDATE known_radios SET name_observed_at=last_seen");
+    }
+    boolean updateKnownRadioName(String radio,String id,String name,long observedAt) {
+        if(name==null||name.trim().isEmpty()||observedAt<=0||observedAt>System.currentTimeMillis()+300000)return false;
+        if("mc".equals(radio)&&id.matches("[a-fA-F0-9]{12}")) {
+            for(KnownRadio known:radios())if(known.radio.equals(radio)&&known.id.length()==64&&known.id.regionMatches(true,0,id,0,12)){id=known.id;break;}
+        }
+        ContentValues v=new ContentValues();v.put("name",name.trim());v.put("name_observed_at",observedAt);
+        // Hearing a remembered radio does not change its address or last connection time.
+        return getWritableDatabase().update("known_radios",v,"radio=? AND id=? AND name_observed_at<?",
+                new String[]{radio,id,Long.toString(observedAt)})>0;
     }
     private void addMapPositionMetadata(SQLiteDatabase db) {
         for(String table:new String[]{"map_nodes","map_positions"}) {
@@ -533,6 +549,7 @@ final class ChatStore extends SQLiteOpenHelper {
         v.put("name",name.isEmpty() && prior!=null?prior.name:name);
         v.put("address",address.isEmpty() && prior!=null?prior.address:address);
         v.put("last_seen",System.currentTimeMillis());
+        v.put("name_observed_at",System.currentTimeMillis());
         getWritableDatabase().insertWithOnConflict("known_radios",null,v,SQLiteDatabase.CONFLICT_REPLACE);
     }
     boolean importRadio(String radio,String id,String name,String address,long lastSeen) {

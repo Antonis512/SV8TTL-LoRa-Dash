@@ -239,6 +239,19 @@ window.onAdvertResult=function(key,message,success) {
   if(success) {el('advert-dismiss').textContent=tr('OK');card.querySelectorAll('button:not(#advert-dismiss)').forEach(b=>b.disabled=true);}
 };
 
+function requestCountdown(card,remainingMs) {
+  if(!Number.isFinite(remainingMs)||remainingMs<0)return;
+  const label=node('p','request-countdown');label.setAttribute('role','timer');card.appendChild(label);
+  const end=performance.now()+remainingMs;
+  const tick=()=>{
+    if(!label.isConnected||el('dm-context').hidden)return;
+    const seconds=Math.max(0,Math.ceil((end-performance.now())/1000));
+    label.textContent=tr('Time remaining: ')+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0');
+    if(seconds>0)setTimeout(tick,250);
+  };
+  tick();
+}
+
 window.onTraceResult=function(result) {
   // A response is bound to the originating radio and request even if selectors change.
   activeTrace=result;
@@ -258,6 +271,7 @@ window.onTraceResult=function(result) {
       card.appendChild(group);
     }
   }
+  if(result.pending)requestCountdown(card,result.remainingMs);
   dialogAction(card,tr('Close'),()=>el('dm-context').hidden=true);
 };
 function changeComposerFont(delta) {

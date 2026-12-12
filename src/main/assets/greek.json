@@ -2117,5 +2117,6 @@
   "Clear statistics history": "Εκκαθάριση ιστορικού στατιστικών",
   "Delete all saved node statistics for this receiver/node pair? Signal readings are kept.": "Διαγραφή όλων των αποθηκευμένων στατιστικών για αυτό το ζεύγος δέκτη/κόμβου; Οι μετρήσεις σήματος διατηρούνται.",
   "Delete all saved signal readings for this receiver/node pair? Node statistics are kept.": "Διαγραφή όλων των αποθηκευμένων μετρήσεων σήματος για αυτό το ζεύγος δέκτη/κόμβου; Τα στατιστικά κόμβου διατηρούνται.",
-  "Statistics reported by the selected node, including reports received through relays or MQTT. These describe that node, not the signal strength at your radio.": "Στατιστικά που αναφέρει ο επιλεγμένος κόμβος, συμπεριλαμβανομένων αναφορών μέσω αναμεταδοτών ή MQTT. Περιγράφουν αυτόν τον κόμβο, όχι την ισχύ σήματος στον δικό σας κόμβο."
+  "Statistics reported by the selected node, including reports received through relays or MQTT. These describe that node, not the signal strength at your radio.": "Στατιστικά που αναφέρει ο επιλεγμένος κόμβος, συμπεριλαμβανομένων αναφορών μέσω αναμεταδοτών ή MQTT. Περιγράφουν αυτόν τον κόμβο, όχι την ισχύ σήματος στον δικό σας κόμβο.",
+  "Time remaining: ": "Χρόνος που απομένει: "
 }

@@ -423,13 +423,17 @@ public final class MainActivity extends Activity {
         pendingBleActions.put(key,action);bleNeedsScan|=scan;continueBleRequests();publish();
     }
     private void rejectBleRequests(String message) {
+        rejectBleRequests(message,true);
+    }
+    private void rejectBleRequests(String message,boolean showDialog) {
         boolean wasAvailable=connectingAvailable;
         connectingAvailable=false;
         // Do not reopen the permission/activation prompt for every queued radio.
         pendingKnownConnections.clear();
         pendingBleActions.clear();bleNeedsScan=false;blePermissionPending=false;bleEnablePending=false;
         if(scanningSession!=null){scanningSession.state=message;scanningSession.scanning=false;scanningSession=null;}
-        if(pageReady)web.evaluateJavascript("window.onActionNotice('Bluetooth',"+JSONObject.quote(message)+")",null);
+        if(pageReady&&showDialog)web.evaluateJavascript("window.onActionNotice('Bluetooth',"+JSONObject.quote(message)+")",null);
+        else if(!showDialog&&!wasAvailable)android.widget.Toast.makeText(this,ui(message),android.widget.Toast.LENGTH_SHORT).show();
         if(wasAvailable){availableDiscoveryError=message;finishAvailableConnections();}
         publish();
     }
@@ -443,8 +447,24 @@ public final class MainActivity extends Activity {
         if(!missing.isEmpty()) {blePermissionPending=true;requestPermissions(missing.toArray(new String[0]),BLE_PERMISSIONS);return;}
         if(!bluetoothEnabled()) {
             reconcileBleState();publish();bleEnablePending=true;
-            try {startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE),ENABLE_BLUETOOTH);}
-            catch(ActivityNotFoundException|SecurityException error){rejectBleRequests("Cannot request Bluetooth activation. Turn it on in Android settings, then connect again.");}
+            String offMessage="Bluetooth is off. Turn it on in Android settings to connect a Bluetooth radio.";
+            if(getPreferences(0).getBoolean("skip_bluetooth_enable_prompt",false)){
+                rejectBleRequests(offMessage,false);
+                return;
+            }
+            new AlertDialog.Builder(this).setTitle(ui("Enable Bluetooth?"))
+                .setMessage(ui("Bluetooth is off. Turn it on to connect a Bluetooth radio?"))
+                .setPositiveButton(ui("Enable Bluetooth"),(dialog,which)->{
+                    if(bluetoothEnabled()||pendingBleActions.isEmpty()){finishBluetoothActivation();return;}
+                    try {startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE),ENABLE_BLUETOOTH);}
+                    catch(ActivityNotFoundException|SecurityException error){rejectBleRequests("Cannot request Bluetooth activation. Turn it on in Android settings, then connect again.");}
+                })
+                .setNegativeButton(android.R.string.cancel,(dialog,which)->rejectBleRequests(offMessage,false))
+                .setNeutralButton(ui("Do not ask me again"),(dialog,which)->{
+                    getPreferences(0).edit().putBoolean("skip_bluetooth_enable_prompt",true).apply();
+                    rejectBleRequests(offMessage,false);
+                })
+                .setOnCancelListener(dialog->rejectBleRequests(offMessage,false)).show();
             return;
         }
         List<Runnable> actions=new ArrayList<>(pendingBleActions.values());pendingBleActions.clear();bleNeedsScan=false;
@@ -642,6 +662,7 @@ public final class MainActivity extends Activity {
                     if(pendingTrace==token)pendingTrace=0;
                     showTrace(this,new TraceResult(token,target==null?traceTarget:target,new ArrayList<>(),new ArrayList<>(),new ArrayList<>(),new ArrayList<>(),reason));
                 }
+                finishNodeReply(token,"Write failed",reason);
                 if(pendingSignal==token){pendingSignal=0;signalNotice(signalTarget,"Error sending request: "+reason,false);}
                 protocol.expireRequest(token);
             } else if(pendingSignal==token) signalNotice(signalTarget,"Request sent to radio. Waiting for response…",true);
@@ -657,6 +678,29 @@ public final class MainActivity extends Activity {
             String stream="sent-"+java.util.UUID.nameUUIDFromBytes((radio+":"+ownId+":"+channel).getBytes(StandardCharsets.UTF_8));
             mapData.sharedLocation(radio,ownId,stream,ownId,ownName.isEmpty()?ownId:ownName,channel,marker.latitude,marker.longitude,entry.receivedAt*1000);
             sendMapData();
+        }
+        final Map<Long,Runnable> nodeReplyTimers=new LinkedHashMap<>();
+        void waitForNodeReply(long token,String action,NodeEntry entry) {
+            int seconds=requestTimeoutSeconds(action);
+            Runnable timer=()->finishNodeReply(token,"timeout",Integer.toString(seconds));
+            nodeReplyTimers.put(token,timer);
+            main.postDelayed(timer,seconds*1000L);
+            if(pageReady&&!closing)web.evaluateJavascript("window.onNodeRequest("+JSONObject.quote(key)+","+token+","
+                    +JSONObject.quote(action)+","+JSONObject.quote(entry.id)+","+JSONObject.quote(entry.name)+","+seconds+")",null);
+        }
+        void finishNodeReply(long token,String status,String... values) {
+            Runnable timer=nodeReplyTimers.remove(token);
+            if(timer==null)return;
+            main.removeCallbacks(timer);
+            if(protocol!=null)protocol.expireRequest(token);
+            JSONArray fields=new JSONArray();
+            for(String value:values)fields.put(value);
+            if(pageReady&&!closing)web.evaluateJavascript("window.onNodeReply("+JSONObject.quote(key)+","+token+","
+                    +JSONObject.quote(status)+","+fields+")",null);
+        }
+        @Override public void nodeReply(long token,String status,String... values) {
+            int attempt=generation;
+            main.post(()->{if(generation==attempt)finishNodeReply(token,status,values);});
         }
         long pendingSignal,signalDeadline;
         String signalTarget="",signalStatus="";
@@ -873,6 +917,7 @@ public final class MainActivity extends Activity {
         }
 
         void close() {
+            for(Long token:new ArrayList<>(nodeReplyTimers.keySet()))finishNodeReply(token,"Request interrupted: radio disconnected.");
             if(radioCopyUi!=null)radioCopyUi.disconnected(this);
             if(connectivityProgress!=null&&connectivityProgress.isShowing())connectivityProgress.setMessage(ui("Connection ended. Reconnect using the selected transport and read settings to verify. If a change was interrupted, some values may already have changed."));
             connectivityReadRequested=false;
@@ -1920,7 +1965,7 @@ public final class MainActivity extends Activity {
             });
         }
         @JavascriptInterface public void setRequestTimeout(String kind,int seconds){main.post(()->{
-            if(!java.util.Arrays.asList("signal","ping","trace").contains(kind)||seconds<5||seconds>600){nodeActionResult(ui("Choose a timeout from 5 to 600 seconds"));return;}
+            if(!java.util.Arrays.asList("signal","ping","trace","req","pos").contains(kind)||seconds<5||seconds>600){nodeActionResult(ui("Choose a timeout from 5 to 600 seconds"));return;}
             getPreferences(0).edit().putInt("request_timeout_"+kind,seconds).apply();publish();
         });}
         @JavascriptInterface public void saveMemberConfig(String json){main.post(()->{
@@ -2581,7 +2626,7 @@ public final class MainActivity extends Activity {
         try{if(new JSONObject(getPreferences(0).getString("member_config","{}")).optBoolean("enabled"))throw new IllegalArgumentException("Radio settings are unavailable in member mode.");}
         catch(JSONException error){throw new IllegalArgumentException("Could not check member settings.");}
         if(session==null||!session.connected||session.loading||session.protocol==null||session.ownId.isEmpty())throw new IllegalArgumentException("Connect this radio and wait for loading to finish.");
-        if(!session.pendingSends.isEmpty()||!session.outgoingWrites.isEmpty()||session.pendingTrace!=0||session.pendingSignal!=0||!session.pendingPaths.isEmpty())
+        if(!session.pendingSends.isEmpty()||!session.outgoingWrites.isEmpty()||session.pendingTrace!=0||session.pendingSignal!=0||!session.nodeReplyTimers.isEmpty()||!session.pendingPaths.isEmpty())
             throw new IllegalArgumentException("Wait for current radio commands to finish.");
     }
     private void chooseConnectivityRadio(){
@@ -3769,7 +3814,7 @@ public final class MainActivity extends Activity {
             for(Map.Entry<String,?> entry:getPreferences(0).getAll().entrySet())if(entry.getKey().startsWith("node_name_")&&entry.getValue() instanceof String)
                 nodeNames.put(entry.getKey().substring("node_name_".length()),entry.getValue());
             data.put("nodeNames",nodeNames);
-            data.put("requestTimeouts",new JSONObject().put("signal",requestTimeoutSeconds("signal")).put("ping",requestTimeoutSeconds("ping")).put("trace",requestTimeoutSeconds("trace")));
+            data.put("requestTimeouts",new JSONObject().put("signal",requestTimeoutSeconds("signal")).put("ping",requestTimeoutSeconds("ping")).put("trace",requestTimeoutSeconds("trace")).put("req",requestTimeoutSeconds("req")).put("pos",requestTimeoutSeconds("pos")));
             data.put("channelObservationSeconds",channelObservationSeconds());
             data.put("messageSplitEnabled",messageSplitEnabled()).put("messageSplitIntervalSeconds",splitIntervalMs()/1000);
             try {data.put("presetMessages",new JSONArray(getPreferences(0).getString("preset_messages",new JSONArray().put(new JSONObject().put("title","Status Update").put("text","Status:\nLocation:\nNext update:")).toString())));}
@@ -4084,6 +4129,13 @@ public final class MainActivity extends Activity {
             if(isTrace&&session.meshcore&&session.pendingTrace!=0) { nodeActionResult(ui("Wait for the current trace to finish")); return; }
             if(mtTrace&&session.ble==null&&session.usb==null&&session.tcp==null){nodeActionResult(ui("Reconnect the Meshtastic radio first"));return;}
             byte[] payload = session.protocol.nodeCommand(action, id, text == null ? "" : text, entry.channel);
+            if(!session.meshcore&&("req".equals(action)||"pos".equals(action))) {
+                long token=session.protocol.lastRequestId();
+                session.waitForNodeReply(token,action,entry);
+                try {session.sendTracked(payload);}
+                catch(IllegalArgumentException error){session.finishNodeReply(token,"Write failed",error.getMessage());}
+                return;
+            }
             if(isTrace) {
                 long token=session.protocol.lastRequestId(); int generation=session.generation;
                 if(mtTrace) {

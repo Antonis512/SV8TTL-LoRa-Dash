@@ -5,11 +5,13 @@ import java.util.*;
 import java.io.ByteArrayOutputStream;
 
 public final class RadioActionsSmoke {
+    static final List<Object[]> replies=new ArrayList<>();
     static final List<String> deliveries=new ArrayList<>();
     static final List<TraceResult> traces=new ArrayList<>();
     static final List<String> exports=new ArrayList<>();
     static final RadioProtocol.Events events=(RadioProtocol.Events)Proxy.newProxyInstance(
         RadioProtocol.Events.class.getClassLoader(),new Class<?>[]{RadioProtocol.Events.class},(proxy,method,values)->{
+            if(method.getName().equals("nodeReply"))replies.add(values);
             if(method.getName().equals("delivery")) deliveries.add(values[0]+":"+values[1]);
             if(method.getName().equals("trace")) traces.add((TraceResult)values[0]);
             if(method.getName().equals("advertExport")) exports.add((String)values[0]);
@@ -33,6 +35,26 @@ public final class RadioActionsSmoke {
         MeshtasticProtocol mt=new MeshtasticProtocol();
         mt.sendChannel(0,"α".repeat(100));
         rejects(()->mt.sendChannel(0,"α".repeat(100)+"a"),"MT channel byte overflow");
+        mt.nodeCommand("req","!abcdef12","",0);long infoId=mt.lastRequestId();
+        mt.nodeCommand("pos","!abcdef12","",0);long posId=mt.lastRequestId();
+        byte[] identity=new ProtoWire.Writer().bytes(2,"Station".getBytes()).bytes(3,"ST".getBytes()).build();
+        byte[] location=new ProtoWire.Writer().fixed32(1,381000000).fixed32(2,233000000).varint(23,15).build();
+        mt.receive(packet(0xabcdef13L,infoId,4,identity),events);
+        mt.receive(packet(0xabcdef12L,0,4,identity),events);
+        mt.receive(packet(0xabcdef12L,infoId,3,location),events);
+        mt.receive(packet(0xabcdef12L,infoId,5,new byte[0]),events);
+        check(replies.isEmpty(),"Wrong sender, broadcast, wrong port and ACK cannot answer an info request");
+        mt.receive(packet(0xabcdef12L,posId,3,location),events);
+        mt.receive(packet(0xabcdef12L,infoId,4,identity),events);
+        mt.receive(packet(0xabcdef12L,infoId,4,identity),events);
+        check(replies.size()==2&&replies.get(0)[1].equals("position")&&((String[])replies.get(0)[2])[0].equals("38.1")&&
+                replies.get(1)[1].equals("info")&&((String[])replies.get(1)[2])[1].equals("ST"),"Reply fields and out-of-order correlation");
+        mt.nodeCommand("pos","!abcdef12","",0);posId=mt.lastRequestId();
+        mt.receive(packet(0xabcdef12L,posId,3,new byte[0]),events);
+        check(replies.size()==3&&replies.get(2)[1].toString().contains("coordinates"),"Empty position reply");
+        mt.nodeCommand("req","!abcdef12","",0);infoId=mt.lastRequestId();mt.expireRequest(infoId);
+        mt.receive(packet(0xabcdef12L,infoId,4,identity),events);
+        check(replies.size()==3,"Expired request cannot complete late");
         mt.nodeCommand("dm","!abcdef12","😀".repeat(50),0);
         rejects(()->mt.nodeCommand("dm","!abcdef12","😀".repeat(50)+"a",0),"MT DM byte overflow");
         MeshCoreProtocol mc=new MeshCoreProtocol();

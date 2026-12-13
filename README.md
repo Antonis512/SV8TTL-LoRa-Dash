@@ -1,6 +1,6 @@
 # SV8TTL LoRa Dash
 
-**Beta 0.10.55:** My Nodes names update from fresh identity reports heard through another radio. Connection status stays **Connecting…** until node/channel loading completes. TR, Signal report and Statistics show remaining request time. **New Node Seen** notifications show name plus node ID and update silently if the name arrives later. See [build notes](BUILD-0.10.55.md). Physical radio, notification and Android navigation/inset checks remain pending.
+**Beta 0.10.56** adds countdowns and reply details for Meshtastic Req info and Req position, separate request timeouts, and a remembered choice for Bluetooth activation. [Build notes](BUILD-0.10.56.md).
 
 **Config → Radio Wi-Fi / Bluetooth** reads and changes the selected connected radio's network settings without the official app. Meshtastic supports switching between Wi-Fi and Bluetooth where the hardware supports them. MeshCore requires local CLI protocol 14 or newer and firmware exposing Wi-Fi settings; Bluetooth availability is determined by its firmware build. Connect first using a working BLE, USB or TCP connection. Changes can disconnect/reboot the radio; reconnect and read the settings to verify. Physical switching tests remain pending.
 

@@ -252,6 +252,45 @@ function requestCountdown(card,remainingMs) {
   tick();
 }
 
+window.onNodeRequest=function(key,token,action,id,name,seconds) {
+  const title=tr(action==='req'?'Req info':'Req position');
+  const card=dialogCard(title+' · '+(name&&name!==id?name+' · ':'')+id);
+  const body=node('div','node-request-result');
+  body.dataset.key=key;
+  body.dataset.token=String(token);
+  body.setAttribute('role','status');
+  card.appendChild(body);
+  body.appendChild(node('p','',tr('Waiting for the node to reply…')));
+  requestCountdown(body,seconds*1000);
+  dialogAction(card,tr('Close'),()=>el('dm-context').hidden=true);
+};
+window.onNodeReply=function(key,token,status,values) {
+  const overlay=el('dm-context'),body=overlay.querySelector('.node-request-result');
+  if(overlay.hidden||!body||body.dataset.key!==key||body.dataset.token!==String(token))return;
+  delete body.dataset.token;
+  clear(body);
+  const field=(label,value)=>{
+    if(value)body.appendChild(node('p','',tr(label)+': '+value));
+  };
+  if(status==='info'){
+    const [name,shortName,role,hardware]=values;
+    field('Long name',name);
+    field('Short name',shortName);
+    field('Role',tr(role));
+    field('Hardware',hardware);
+  }else if(status==='position'){
+    const [lat,lon,time,radius]=values.map(Number);
+    field('Latitude',lat.toFixed(7));
+    field('Longitude',lon.toFixed(7));
+    if(radius>0)field('Uncertainty radius',Math.round(radius)+' m');
+    if(time>0)field('Position time',signalDate(time));
+  }else if(status==='timeout'){
+    body.appendChild(node('p','',tr('No reply within ')+values[0]+tr(' seconds.')));
+  }else{
+    body.appendChild(node('p','',tr(status)+(values[0]?' · '+tr(values[0]):'')));
+  }
+};
+
 window.onTraceResult=function(result) {
   // A response is bound to the originating radio and request even if selectors change.
   activeTrace=result;

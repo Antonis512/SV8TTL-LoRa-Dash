@@ -1186,7 +1186,7 @@ window.onRadioState = function (next) {
     if(kind==='dm') { openDmScreen(); return; }
     openChannelsScreen(); return;
   }
-  for(const kind of ['signal','ping','trace'])if(document.activeElement!==el('timeout-'+kind))el('timeout-'+kind).value=next.requestTimeouts?.[kind]??60;
+  for(const kind of ['signal','ping','trace','req','pos'])if(document.activeElement!==el('timeout-'+kind))el('timeout-'+kind).value=next.requestTimeouts?.[kind]??60;
   el('mc-status').textContent = tr(next.mc.state);
   el('mt-status').textContent = tr(next.mt.state);
   for (const id of ['mc', 'mt']) {

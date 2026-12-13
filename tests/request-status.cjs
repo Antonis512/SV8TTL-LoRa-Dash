@@ -30,5 +30,26 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{pat
  await page.waitForTimeout(800);
  assert.equal(await page.locator('.request-countdown').innerText(),'Time remaining: 0:00');
  await page.getByRole('button',{name:'Close',exact:true}).click();
+ await page.evaluate(()=>onNodeRequest('mt',21,'req','!22222222','Station',45));
+ const result=page.locator('.node-request-result');
+ assert.match(await result.innerText(),/0:45/);
+ await page.evaluate(()=>{
+  onNodeReply('other',21,'info',['Wrong receiver']);
+  onNodeReply('mt',22,'info',['Wrong request']);
+ });
+ assert.match(await result.innerText(),/Waiting/);
+ await page.evaluate(()=>onNodeReply('mt',21,'info',['Station','ST','Client','T114']));
+ assert.match(await result.innerText(),/Station.*ST.*Client.*T114/s);
+ assert.equal(await page.locator('.request-countdown').count(),0);
+ await page.evaluate(()=>{onNodeRequest('mt',22,'pos','!22222222','Station',60);onNodeReply('mt',22,'position',['38.1','23.3','1700000000000','729.5']);});
+ assert.match(await result.innerText(),/38.1000000.*23.3000000.*730 m/s);
+ await page.evaluate(()=>{onNodeRequest('mt',23,'pos','!22222222','Station',5);onNodeReply('mt',23,'timeout',['5']);onNodeReply('mt',23,'position',['1','2','0','0']);});
+ assert.match(await result.innerText(),/No reply within 5 seconds/);
+ await page.evaluate(()=>{onNodeRequest('mt',24,'req','!22222222','Station',5);onNodeReply('mt',24,'Request interrupted: radio disconnected.',[]);});
+ assert.match(await result.innerText(),/disconnected/);
+ await page.evaluate(()=>onNodeRequest('mt',25,'pos','!22222222','Station',5));
+ await page.locator('#dm-context').getByRole('button',{name:'Close',exact:true}).click();
+ await page.evaluate(()=>onNodeReply('mt',25,'timeout',['5']));
+ assert(await page.locator('#dm-context').isHidden());
  assert.deepEqual(errors,[]);console.log('Connection readiness and TR/signal/statistics countdown, re-render, response, timeout and close checks passed');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

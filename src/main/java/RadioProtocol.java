@@ -23,6 +23,7 @@ interface RadioProtocol {
         void sendResult(boolean accepted, String detail);
         default void delivery(long requestId, String state) {}
         default void trace(TraceResult result) {}
+        default void nodeReply(long requestId,String status,String... values) {}
         default void signalQuality(long requestId,String target,String result) {}
         default void signalSample(String target,long seconds,Float snr,Integer rssi,int hops,String stats,boolean requested,boolean mqtt) {}
         default void advertExport(String uri) {}
@@ -203,11 +204,12 @@ final class MeshtasticProtocol implements RadioProtocol {
     }
     private final java.util.Map<Long,Long> messageTargets=new java.util.LinkedHashMap<>();
     private final java.util.Map<Long,String> traceTargets=new java.util.HashMap<>();
+    private final java.util.Map<Long,String> nodeRequests=new java.util.HashMap<>();
     private final java.util.Map<Long,String> signalTargets=new java.util.HashMap<>();
     @Override public long lastRequestId() { return lastId; }
-    @Override public void expireRequest(long id) { traceTargets.remove(id);signalTargets.remove(id); }
-    @Override public boolean requestPending(long id) {return traceTargets.containsKey(id)||signalTargets.containsKey(id);}
-    private long newId() { long id; do {id=random.nextInt()&0xffffffffL;} while(id==0||messageTargets.containsKey(id)||traceTargets.containsKey(id)||signalTargets.containsKey(id)); return lastId=id; }
+    @Override public void expireRequest(long id) { traceTargets.remove(id);signalTargets.remove(id);nodeRequests.remove(id); }
+    @Override public boolean requestPending(long id) {return traceTargets.containsKey(id)||signalTargets.containsKey(id)||nodeRequests.containsKey(id);}
+    private long newId() { long id; do {id=random.nextInt()&0xffffffffL;} while(id==0||messageTargets.containsKey(id)||traceTargets.containsKey(id)||signalTargets.containsKey(id)||nodeRequests.containsKey(id)); return lastId=id; }
     private void rememberMessage(long id,long target) {
         if(messageTargets.size()>=256) messageTargets.remove(messageTargets.keySet().iterator().next());
         messageTargets.put(id,target);
@@ -307,6 +309,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         if("dm".equals(action)) rememberMessage(requestId,destination);
         if("tr".equals(action)) traceTargets.put(requestId,id);
         if("signal".equals(action)) signalTargets.put(requestId,id);
+        if(port==3||port==4)nodeRequests.put(requestId,port+":"+id.toLowerCase(java.util.Locale.ROOT));
         byte[] packet = new ProtoWire.Writer().fixed32(2, destination)
                 .varint(3, channel).bytes(4, data).fixed32(6, requestId)
                 .varint(9, 3).varint(10, 1).build();
@@ -690,6 +693,12 @@ final class MeshtasticProtocol implements RadioProtocol {
         }
         else if (port == 3 && body != null) {
             Position position=readPosition(body);
+            if(!wantResponse && nodeRequests.remove(requestId,"3:"+sender)) {
+                NodePosition point=position.report("mt_live");
+                if(point.valid())events.nodeReply(requestId,"position",Double.toString(point.latitude),
+                        Double.toString(point.longitude),Long.toString(point.time()),Double.toString(point.uncertaintyRadius("mt")));
+                else events.nodeReply(requestId,"No usable coordinates in the reply.");
+            }
             if (from!=0&&from!=0xffffffffL&&NodePosition.valid(position.lat,position.lon)) {
                 events.positionInfo(sender,position.report("mt_live"));
                 events.position(sender,position.lat,position.lon);
@@ -726,11 +735,16 @@ final class MeshtasticProtocol implements RadioProtocol {
                 else if (user.field == 7) role = roleName((int)user.number());
                 else user.skip();
             }
+            if(!wantResponse && nodeRequests.remove(requestId,"4:"+sender)) {
+                if(body.length==0)events.nodeReply(requestId,"No node information in the reply.");
+                else events.nodeReply(requestId,"info",name.trim(),shortName.trim(),role,model);
+            }
             events.nodeName(sender,name.trim().isEmpty()?shortName.trim():name.trim(),receivedAt*1000);
             events.node(sender, reportedName(sender, name, shortName), role, model, channel, -1, Double.NaN, Double.NaN);
         } else if (port == 5 && body != null && requestId!=0) {
             ProtoWire.Reader routing=new ProtoWire.Reader(body); int error=0;
             while(routing.next()) { if(routing.field==3) error=(int)routing.number(); else routing.skip(); }
+            if(error!=0&&nodeRequests.remove(requestId)!=null)events.nodeReply(requestId,routingError(error));
             if(error!=0&&signalTargets.containsKey(requestId))events.signalQuality(requestId,signalTargets.remove(requestId),routingError(error));
             Long target=messageTargets.get(requestId);
             if(target!=null) events.delivery(requestId,error!=0?"failed: "+routingError(error):

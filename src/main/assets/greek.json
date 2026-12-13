@@ -1,4 +1,9 @@
 {
+  "Enable Bluetooth?": "Ενεργοποίηση Bluetooth;",
+  "Enable Bluetooth": "Ενεργοποίηση Bluetooth",
+  "Bluetooth is off. Turn it on to connect a Bluetooth radio?": "Το Bluetooth είναι απενεργοποιημένο. Θέλετε να το ενεργοποιήσετε για να συνδεθείτε με ασύρματο;",
+  "Do not ask me again": "Να μην ερωτηθώ ξανά",
+  "Bluetooth is off. Turn it on in Android settings to connect a Bluetooth radio.": "Το Bluetooth είναι απενεργοποιημένο. Ενεργοποιήστε το από τις ρυθμίσεις Android για να συνδεθείτε με ασύρματο.",
   "· Battery:": "· Μπαταρία:",
   "· Connected": "· Συνδεδεμένο",
   "· From an older app version": "· Από παλαιότερη έκδοση της εφαρμογής",
@@ -2118,5 +2123,15 @@
   "Delete all saved node statistics for this receiver/node pair? Signal readings are kept.": "Διαγραφή όλων των αποθηκευμένων στατιστικών για αυτό το ζεύγος δέκτη/κόμβου; Οι μετρήσεις σήματος διατηρούνται.",
   "Delete all saved signal readings for this receiver/node pair? Node statistics are kept.": "Διαγραφή όλων των αποθηκευμένων μετρήσεων σήματος για αυτό το ζεύγος δέκτη/κόμβου; Τα στατιστικά κόμβου διατηρούνται.",
   "Statistics reported by the selected node, including reports received through relays or MQTT. These describe that node, not the signal strength at your radio.": "Στατιστικά που αναφέρει ο επιλεγμένος κόμβος, συμπεριλαμβανομένων αναφορών μέσω αναμεταδοτών ή MQTT. Περιγράφουν αυτόν τον κόμβο, όχι την ισχύ σήματος στον δικό σας κόμβο.",
-  "Time remaining: ": "Χρόνος που απομένει: "
+  "Time remaining: ": "Χρόνος που απομένει: ",
+  "Waiting for the node to reply…": "Αναμονή απάντησης από τον κόμβο…",
+  "Long name": "Πλήρες όνομα",
+  "Short name": "Σύντομο όνομα",
+  "Hardware": "Υλικό",
+  "Uncertainty radius": "Ακτίνα αβεβαιότητας",
+  "Position time": "Χρόνος θέσης",
+  "No reply within ": "Δεν ελήφθη απάντηση εντός ",
+  " seconds.": " δευτερολέπτων.",
+  "No usable coordinates in the reply.": "Η απάντηση δεν περιέχει έγκυρες συντεταγμένες.",
+  "No node information in the reply.": "Η απάντηση δεν περιέχει στοιχεία κόμβου."
 }

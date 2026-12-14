@@ -58,7 +58,7 @@
       <div id="channel-message-search" class="message-search-bar" hidden></div>
       <div id="chat-messages"></div>
       <div id="chat-empty">Connect a radio in Config, then choose a channel.</div>
-      <div class="composer-font-tools"><span>Write</span><button type="button" aria-label="Smaller composer text" onclick="changeComposerFont(-1)">A−</button><span class="composer-font-value"></span><button type="button" aria-label="Larger composer text" onclick="changeComposerFont(1)">A+</button></div><div class="composer-templates"><button class="preset-picker-button" type="button" onclick="openPresetPicker('chat-input')">Templates</button><button type="button" onclick="openMessageTemplateEditor(el('chat-input').value)">Save template</button></div><div id="chat-input-bar">
+      <div class="composer-font-tools"><span>Write</span><button type="button" aria-label="Smaller composer text" onclick="changeComposerFont(-1)">A−</button><span class="composer-font-value"></span><button type="button" aria-label="Larger composer text" onclick="changeComposerFont(1)">A+</button></div><div class="composer-templates"><button class="preset-picker-button" type="button" onclick="openPresetPicker('chat-input')">Templates</button><button type="button" onclick="openMecpWindow('chat-input')">MECP</button><button type="button" onclick="openMessageTemplateEditor(el('chat-input').value)">Save template</button></div><div id="chat-input-bar">
         <textarea id="chat-input" class="form-input" placeholder="Message…" rows="1"></textarea>
         <div class="composer-actions"><button id="chat-position" type="button" onpointerdown="event.preventDefault()" onclick="startChatLocation()">Send Psn</button><button id="chat-send" onclick="sendMsg()">Send</button></div>
       </div>
@@ -72,7 +72,7 @@
       <div id="dm-message-search" class="message-search-bar" hidden></div>
       <div id="dm-chat-history"></div>
       <div id="dm-chat-status" aria-live="polite"></div>
-      <div class="composer-font-tools"><span>Write</span><button type="button" aria-label="Smaller composer text" onclick="changeComposerFont(-1)">A−</button><span class="composer-font-value"></span><button type="button" aria-label="Larger composer text" onclick="changeComposerFont(1)">A+</button></div><div class="composer-templates"><button class="preset-picker-button" type="button" onclick="openPresetPicker('dm-input')">Templates</button><button type="button" onclick="openMessageTemplateEditor(el('dm-input').value)">Save template</button></div><div id="dm-compose"><textarea id="dm-input" class="form-input" rows="1" placeholder="Direct message…"></textarea><div class="composer-actions"><button id="dm-position" type="button" onpointerdown="event.preventDefault()" onclick="startChatLocation()">Send Psn</button><button id="dm-reply" onclick="replyDm()">Reply</button></div></div>
+      <div class="composer-font-tools"><span>Write</span><button type="button" aria-label="Smaller composer text" onclick="changeComposerFont(-1)">A−</button><span class="composer-font-value"></span><button type="button" aria-label="Larger composer text" onclick="changeComposerFont(1)">A+</button></div><div class="composer-templates"><button class="preset-picker-button" type="button" onclick="openPresetPicker('dm-input')">Templates</button><button type="button" onclick="openMecpWindow('dm-input')">MECP</button><button type="button" onclick="openMessageTemplateEditor(el('dm-input').value)">Save template</button></div><div id="dm-compose"><textarea id="dm-input" class="form-input" rows="1" placeholder="Direct message…"></textarea><div class="composer-actions"><button id="dm-position" type="button" onpointerdown="event.preventDefault()" onclick="startChatLocation()">Send Psn</button><button id="dm-reply" onclick="replyDm()">Reply</button></div></div>
     </section>
     <aside class="dm-side" id="dm-mt-side"></aside>
   </div>
@@ -434,6 +434,23 @@
   <div class="settings-window-body"><p id="update-message" role="status" aria-live="polite">Checking GitHub…</p></div>
   <div class="settings-window-footer"><button id="update-confirm" type="button" hidden onclick="AndroidBridge.downloadUpdate()">Update</button><button type="button" onclick="closeSettingsWindow('update')">Close</button></div>
 </dialog>
+<dialog id="settings-window-mecp" class="settings-window" aria-labelledby="settings-window-mecp-title">
+  <div class="settings-window-header"><h2 id="settings-window-mecp-title">MECP message</h2><button type="button" class="window-x" aria-label="Close MECP message" onclick="closeSettingsWindow('mecp')">×</button></div>
+  <div class="settings-window-body">
+    <button type="button" class="info-toggle" aria-label="Information about MECP" aria-expanded="false" aria-controls="mecp-help" onclick="toggleInformation(this)">i</button><p id="mecp-help" class="help" hidden>MECP (Mesh Emergency Communication Protocol) sends short codes that every MECP app shows in its own language. Choose a priority and one or more codes. The message goes into the message box; send it as usual.</p>
+    <label>Priority<select id="mecp-severity" class="form-input" onchange="renderMecpPreview()"></select></label>
+    <label>Category<select id="mecp-category" class="form-input" onchange="renderMecpCodes()"></select></label>
+    <div id="mecp-codes" class="mecp-code-list"></div>
+    <p id="mecp-selected" class="help" role="status"></p>
+    <label>People<input id="mecp-pax" class="form-input" type="number" min="0" max="9999" oninput="renderMecpPreview()"></label>
+    <p class="help"><span id="mecp-position-text"></span> <button id="mecp-position-remove" type="button" onclick="removeMecpPosition()">Remove</button></p>
+    <button class="silence-action" type="button" onclick="addMecpPosition()">Add my position</button>
+    <label class="config-switch"><input id="mecp-time" type="checkbox" onchange="renderMecpPreview()"> Add the current time</label>
+    <label>Short text<input id="mecp-free" class="form-input" maxlength="160" oninput="renderMecpPreview()"></label>
+    <p id="mecp-preview" class="help mecp-preview" role="status"></p>
+  </div>
+  <div class="settings-window-footer"><button id="mecp-insert" type="button" onclick="insertMecpMessage()">Put in message box</button><button type="button" onclick="closeSettingsWindow('mecp')">Cancel</button></div>
+</dialog>
 <dialog id="settings-window-presets" class="settings-window" aria-labelledby="settings-window-presets-title">
   <div class="settings-window-header"><h2 id="settings-window-presets-title">Message Templates</h2><button type="button" class="window-x" aria-label="Close Message Templates" onclick="closeSettingsWindow('presets')">×</button></div>
   <div id="preset-choice-list" class="settings-window-body"></div>
@@ -497,6 +514,9 @@
 <dialog id="language-picker" data-language-fixed><h2>Select Language<br>Επιλογή γλώσσας</h2><label><input type="radio" name="app-language" value="en" checked>English</label><label><input type="radio" name="app-language" value="el">Ελληνικά</label><div class="actions"><button type="button" onclick="this.closest('dialog').close()">Cancel / Ακύρωση</button><button type="button" onclick="saveAppLanguage()">Apply / Εφαρμογή</button></div></dialog>
 <script src="greek.js"></script><script src="language.js"></script>
 <script src="diagnostics.js"></script><script src="chat-interactions.js"></script><script src="radio-presets.js"></script><script src="android.js"></script><script src="message-search.js"></script><script src="log.js"></script><script src="contacts.js"></script><script src="member-mode.js"></script><script src="usage-history.js"></script><script src="notification-silence.js"></script><script src="signal-history.js"></script><script src="maplibre-gl.js"></script><script src="pmtiles.js"></script><script src="protomaps-basemaps.js"></script><script src="map-full-style.js"></script><script src="map.js"></script><script src="map-symbols.js"></script><script src="map-marks.js"></script><script src="map-shapes.js"></script><script src="tactical-mode.js"></script>
+<script src="mecp.js"></script>
+<script src="mecp-codes.js"></script>
+<script src="mecp-ui.js"></script>
 <script src="map-tracks.js"></script>
 <script src="persistent.js"></script>
 <script src="lora-settings.js"></script>

@@ -1,0 +1,114 @@
+'use strict';
+// MECP in Chat: received and sent MECP messages are shown in the app's language,
+// and the MECP window writes a message into the composer. See mecp.js.
+function mecpPacks(){
+  const downloaded=typeof state!=='undefined'?state?.mecpPacks:null;
+  return downloaded?.packs?.en?downloaded:MECP_BUNDLED;
+}
+function mecpPack(){const p=mecpPacks();return p.packs[appLanguage]||p.packs.en;}
+function mecpCodeText(code){
+  if(code[0]==='U')return tr('Private use')+' '+code;
+  const pack=mecpPack();
+  return pack.codes[code]||mecpPacks().packs.en.codes[code]||(pack.ui?.unknown_code||'Unknown code')+' '+code;
+}
+function mecpDurationText(minutes){
+  const d=Math.floor(minutes/1440),h=Math.floor(minutes%1440/60),m=minutes%60;
+  return [d?trTemplate('${count} d',[d]):'',h?trTemplate('${count} h',[h]):'',m?trTemplate('${count} min',[m]):''].filter(Boolean).join(' ');
+}
+// Chat bubble body for an MECP message; false when the text is not MECP.
+function appendMecpCard(body,identity){
+  const message=typeof mecpDecode==='function'?mecpDecode(identity.text):null;
+  if(!message)return false;
+  const pack=mecpPack(),v=message.values;
+  body.classList.add('mecp-card','mecp-severity-'+message.severity);
+  const head=node('div','mecp-head');
+  head.append(node('strong','',pack.severities[message.severity]?.local||''),document.createTextNode(' · MECP'));
+  body.append(head,node('div','mecp-codes',message.codes.map(mecpCodeText).join(' · ')));
+  const facts=[];
+  if(v.pax)facts.push(trTemplate('People: ${count}',[v.pax]));
+  if(v.timestamp)facts.push(tr('Time:')+' '+v.timestamp);
+  if(v.duration)facts.push(tr('ETA:')+' '+mecpDurationText(v.duration));
+  if(v.callsign)facts.push(tr('From:')+' '+v.callsign);
+  if(v.reference)facts.push('#'+v.reference);
+  if(v.gps)facts.push(v.gps.lat.toFixed(5)+', '+v.gps.lon.toFixed(5));
+  if(facts.length)body.appendChild(node('div','mecp-facts',facts.join(' · ')));
+  if(message.freetext)body.appendChild(node('div','mecp-text','«'+message.freetext+'»'));
+  body.appendChild(node('div','mecp-raw',identity.text));
+  if(v.gps){
+    const view=node('button','',state?.memberConfig?.enabled?mtWord('viewLocation'):tr('View on map'));
+    view.type='button';
+    view.onclick=event=>{event.stopPropagation();showMemberMap([v.gps.lon,v.gps.lat],identity.name+' · MECP · '+(message.codes.map(mecpCodeText)[0]||''));};
+    body.appendChild(view);
+  }
+  return true;
+}
+
+// The MECP window: severity, codes, people, position, time and a short text.
+let mecpTarget=null,mecpPosition=null,mecpPositionToken=0;
+const mecpSelected=new Set();
+function openMecpWindow(inputId){
+  mecpTarget=inputId;mecpSelected.clear();mecpPosition=null;
+  const pack=mecpPack();
+  const severity=el('mecp-severity');clear(severity);
+  for(const level of ['0','1','2','3']){const o=node('option','',pack.severities[level].label);o.value=level;severity.appendChild(o);}
+  severity.value='3';
+  const category=el('mecp-category');clear(category);
+  for(const [letter,info] of Object.entries(pack.categories)){const o=node('option','',letter+' · '+info.name);o.value=letter;category.appendChild(o);}
+  el('mecp-pax').value='';el('mecp-time').checked=false;
+  // Text already typed becomes the MECP short text.
+  el('mecp-free').value=el(inputId)?.value.replace(/\s+/g,' ').trim().slice(0,160)||'';
+  renderMecpCodes();renderMecpPosition();renderMecpPreview();
+  openSettingsWindow('mecp');
+}
+function renderMecpCodes(){
+  const list=el('mecp-codes');clear(list);
+  const pack=mecpPack(),letter=el('mecp-category').value;
+  for(const [code,text] of Object.entries(pack.codes).filter(([code])=>code[0]===letter)){
+    const label=node('label','config-switch');
+    const box=node('input');box.type='checkbox';box.checked=mecpSelected.has(code);
+    box.onchange=()=>{if(box.checked)mecpSelected.add(code);else mecpSelected.delete(code);renderMecpPreview();};
+    label.append(box,document.createTextNode(' '+code+' · '+text));
+    list.appendChild(label);
+  }
+}
+function renderMecpPosition(){
+  el('mecp-position-text').textContent=mecpPosition?mecpPosition.lat.toFixed(5)+', '+mecpPosition.lon.toFixed(5):tr('No position added');
+  el('mecp-position-remove').hidden=!mecpPosition;
+}
+function addMecpPosition(){
+  mecpPositionToken=++markPhoneSequence;
+  el('mecp-position-text').textContent=tr('Finding your position…');
+  AndroidBridge.fetchMarkPosition(mecpPositionToken);
+}
+function removeMecpPosition(){mecpPosition=null;renderMecpPosition();renderMecpPreview();}
+// Called by onMarkPhonePosition (map.js) for the MECP window's request.
+function mecpPositionFix(token,latitude,longitude,message){
+  if(!mecpPositionToken||token!==mecpPositionToken)return false;
+  mecpPositionToken=0;
+  if(Number.isFinite(latitude)&&Number.isFinite(longitude)){mecpPosition={lat:latitude,lon:longitude};renderMecpPosition();renderMecpPreview();}
+  else el('mecp-position-text').textContent=tr(message);
+  return true;
+}
+function mecpFormMessage(){
+  const codes=[...mecpSelected].sort();
+  if(!codes.length)return null;
+  const now=new Date(),free=el('mecp-free').value;
+  return mecpEncode({severity:Number(el('mecp-severity').value),codes,gps:mecpPosition,pax:Number(el('mecp-pax').value)||0,
+    timestamp:el('mecp-time').checked?String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0'):'',
+    language:free.trim()?appLanguage:'',freetext:free});
+}
+function renderMecpPreview(){
+  const message=mecpFormMessage(),preview=el('mecp-preview'),insert=el('mecp-insert');
+  el('mecp-selected').textContent=mecpSelected.size?[...mecpSelected].sort().map(code=>code+' '+mecpCodeText(code)).join(' · '):tr('Choose at least one code.');
+  if(!message){preview.textContent='';insert.disabled=true;return;}
+  preview.textContent=message.text+' · '+trTemplate('${used} / ${limit} bytes',[message.bytes,MECP_MAX_BYTES]);
+  preview.classList.toggle('map-budget-over',!message.fits);
+  insert.disabled=!message.fits;
+}
+function insertMecpMessage(){
+  const message=mecpFormMessage();if(!message||!message.fits||!mecpTarget)return;
+  const input=el(mecpTarget);
+  closeSettingsWindow('mecp');
+  input.value=message.text;input.setSelectionRange(input.value.length,input.value.length);input.focus();
+  input.dispatchEvent(new Event('input',{bubbles:true}));resizeComposer(input);
+}

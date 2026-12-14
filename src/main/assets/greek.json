@@ -2161,5 +2161,6 @@
   "RX airtime": "Χρόνος λήψης RX",
   "Transmit queue": "Ουρά αποστολής",
   "Receive errors": "Σφάλματα λήψης",
-  "Error events": "Συμβάντα σφαλμάτων"
+  "Error events": "Συμβάντα σφαλμάτων",
+  "↪ Reaction to an unavailable message": "↪ Αντίδραση σε μη διαθέσιμο μήνυμα"
 }

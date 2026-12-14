@@ -461,6 +461,29 @@ function reactionChoices(card,radio,message) {
   }
   card.appendChild(row);
 }
+// Meshtastic reactions whose original message is not in this view (never received, deleted,
+// not yet loaded, or sent without a reference). Grouped per original so each shows once,
+// keyed by the earliest reaction, where the group is drawn.
+function orphanReactionGroups(radio,entries) {
+  const groups=new Map();
+  if(radioType(radio)!=='mt')return groups;
+  const shown=new Set(entries.filter(m=>!m.reaction&&m.packetId).map(m=>m.packetId));
+  for(const r of entries) {
+    if(!r.reaction||(r.replyId&&shown.has(r.replyId)))continue;
+    const key=r.replyId?'reply:'+r.replyId:'reaction:'+r.id;
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(r);
+  }
+  return new Map([...groups.values()].map(group=>[group[0],group]));
+}
+function orphanReactionBubble(radio,group,channelView) {
+  const first=group[0],bubble=node('div','android-msg'+(first.own?' own':''));
+  appendMessageMeta(bubble,radio,first,channelView);
+  bubble.appendChild(node('div','message-quote',tr('↪ Reaction to an unavailable message')));
+  const target=first.replyId||-1;
+  appendReactions(bubble,radio,{packetId:target,peer:first.peer},group.map(r=>({...r,replyId:target})));
+  return bubble;
+}
 function appendReactions(bubble,radio,message,entries) {
   if(radioType(radio)!=='mt'||!message.packetId)return;
   const reactions=entries.filter(r=>r.reaction&&r.replyId===message.packetId&&(!r.peer||r.peer===message.peer));

@@ -573,7 +573,9 @@ function renderDmScreen() {
   ensureMessageSearch('dm',radioType(radio),state[radio].ownId,peer,-1,entries.length);
   const context=beginHistoryView(history,radio,peer,-1,entries);
   addHistoryLoader(history,radio,peer,-1,entries);
-  for(const entry of entries.filter(item=>!item.reaction)) {
+  const orphans=orphanReactionGroups(radio,entries);
+  for(const entry of entries) {
+    if(entry.reaction){const group=orphans.get(entry);if(group)history.appendChild(orphanReactionBubble(radio,group,false));continue;}
     insertUnreadDivider(history,context.view,entry);
     const bubble=node('div','android-msg'+(entry.own?' own':''));
     appendMessageMeta(bubble,radio,entry); 
@@ -874,7 +876,9 @@ function renderChannelsScreen() {
   else resetMessageSearch('channel');
   const context=beginHistoryView(messages,network,'',channel[network],entries);
   if(selectedChannel)addHistoryLoader(messages,network,'',channel[network],entries);
-  for (const entry of entries.filter(item=>!item.reaction)) {
+  const orphans=orphanReactionGroups(network,entries);
+  for (const entry of entries) {
+    if(entry.reaction){const group=orphans.get(entry);if(group)messages.appendChild(orphanReactionBubble(network,group,true));continue;}
     insertUnreadDivider(messages,context.view,entry);
     const bubble = node('div', 'android-msg' + (entry.own ? ' own' : ''));
     appendMessageMeta(bubble,network,entry,true);

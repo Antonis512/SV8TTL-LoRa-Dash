@@ -685,7 +685,8 @@ final class MeshtasticProtocol implements RadioProtocol {
             if (from == myNode) return; // Already recorded as an outgoing message; an echo is not unread.
             String text = new String(body, StandardCharsets.UTF_8);
             if(emoji!=0) {
-                if(replyId!=0&&(to==myNode||to==0xffffffffL)) events.reaction(channel,sender,to==myNode?sender:"",text,receivedAt,packetId,replyId);
+                // A reaction without a reply reference is still kept; the chat shows it as a reaction to an unavailable message.
+                if(to==myNode||to==0xffffffffL) events.reaction(channel,sender,to==myNode?sender:"",text,receivedAt,packetId,replyId);
                 return;
             }
             if (to == myNode && from != myNode) events.directPacket(channel,sender,text,receivedAt,hops,packetId,replyId);

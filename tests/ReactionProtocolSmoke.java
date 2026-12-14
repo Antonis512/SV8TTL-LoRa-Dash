@@ -30,6 +30,12 @@ public class ReactionProtocolSmoke {
   byte[] data=new ProtoWire.Writer().varint(1,1).bytes(2,"👍".getBytes(StandardCharsets.UTF_8)).fixed32(7,55).fixed32(8,1).build();
   byte[] packet=new ProtoWire.Writer().fixed32(1,0xabcdef12L).fixed32(2,0x12345678L).bytes(4,data).fixed32(6,100).build();
   mt.receive(new ProtoWire.Writer().bytes(2,packet).build(),events);check(reactions.get(3)[2].equals("!abcdef12"),"DM reaction scope");check(directs.isEmpty(),"Reactions never become standalone DMs");
+  int before=reactions.size();
+  byte[] noRef=new ProtoWire.Writer().varint(1,1).bytes(2,"👍".getBytes(StandardCharsets.UTF_8)).fixed32(8,1).build();
+  mt.receive(new ProtoWire.Writer().bytes(2,new ProtoWire.Writer().fixed32(1,0xabcdef12L).fixed32(2,0xffffffffL).bytes(4,noRef).fixed32(6,102).build()).build(),events);
+  check(reactions.size()==before+1&&(long)reactions.get(before)[6]==0&&directs.isEmpty(),"Reaction without a reply reference is kept as a reaction");
+  mt.receive(new ProtoWire.Writer().bytes(2,new ProtoWire.Writer().fixed32(1,0xabcdef12L).fixed32(2,0x22222222L).bytes(4,data).fixed32(6,103).build()).build(),events);
+  check(reactions.size()==before+1,"Reaction addressed to another node is ignored");
   data=new ProtoWire.Writer().varint(1,1).bytes(2,"normal DM".getBytes(StandardCharsets.UTF_8)).build();
   packet=new ProtoWire.Writer().fixed32(1,0xabcdef12L).fixed32(2,0x12345678L).bytes(4,data).fixed32(6,101).build();
   mt.receive(new ProtoWire.Writer().bytes(2,packet).build(),events);check(directs.size()==1&&(long)directs.get(0)[5]==101,"DM packet reference preserved");

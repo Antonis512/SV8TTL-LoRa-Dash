@@ -80,6 +80,7 @@ function visibleSharedTracks(){
  const role=el('map-role').value,rf=el('map-rf').value,people=typeof contactPeople==='function'?contactPeople():[];
  for(const route of splitSharedTracks(mapData.sharedPositions||[],mapData.routeBreaks||[]))for(const p of route){
   if(mapData.items.some(i=>i.id===p.stream&&i.enabled===false))continue;
+  if(typeof mapChannelShown==='function'&&!mapChannelShown(p))continue;
   if(network!=='all'&&network!==p.radio||device!=='all'&&device!==p.radio+':'+p.device||from&&p.time<from||to&&p.time>to)continue;
   const node=mapData.nodes.find(n=>n.radio===p.radio&&n.device===p.device&&geofenceNodeKey(n.radio,n.id)===geofenceNodeKey(p.radio,p.sender));
   if(role!=='all'&&(!node||node.radio+':'+node.role!==role)||rf!=='all'&&(!node||heardProfile(node.radio,node.receivingRf)!==rf))continue;

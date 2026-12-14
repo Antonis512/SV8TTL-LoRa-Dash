@@ -46,7 +46,8 @@ function tacticalFromContact(item,contact){
   });
 }
 function tacticalDeleteMatches(){
-  const from=mapMoment(el('tactical-delete-from').value),to=mapMoment(el('tactical-delete-to').value);
+  // "To" includes its whole minute (the field has no seconds).
+  const from=mapMoment(el('tactical-delete-from').value),toMinute=mapMoment(el('tactical-delete-to').value),to=toMinute&&toMinute+59999;
   const channel=el('tactical-delete-channel').value,contactId=el('tactical-delete-contact').value;
   const contact=contactId==='all'?null:contactPeople().find(c=>c.id===contactId);
   return tacticalReceived().filter(i=>{

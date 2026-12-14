@@ -1775,10 +1775,13 @@ public final class MainActivity extends Activity {
                 if(generation!=currentGeneration||meshcore||ownId.isEmpty())return;
                 String itemId="mt-"+sender.replace("!","")+"-"+Long.toHexString(waypointId);
                 // On a public channel a waypoint id can be reused by anyone: keep each version, ignore deletes.
+                // Location sharing keeps one item per sender so its track stays whole.
                 if(!direct&&!trustedForUpdates(channel)){
                     if(deleted)return;
-                    String identity=name+"\n"+description+"\n"+latitude+"\n"+longitude+"\n"+icon+"\n"+expire;
-                    itemId+="-"+java.util.UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8)).toString().substring(0,8);
+                    if(!name.trim().equals("Location")){
+                        String identity=name+"\n"+description+"\n"+latitude+"\n"+longitude+"\n"+icon+"\n"+expire;
+                        itemId+="-"+java.util.UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8)).toString().substring(0,8);
+                    }
                 }
                 if(deleted){mapData.delete(itemId);sendMapData();return;}
                 try{

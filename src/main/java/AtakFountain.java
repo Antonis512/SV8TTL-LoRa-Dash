@@ -194,6 +194,8 @@ final class AtakFountain {
             }
             transfer.touched = now;
             if (transfer.done || transfer.k != k || transfer.length != length || transfer.packets.containsKey(seed)) return null;
+            // A sender never needs many more parts than blocks; a stream of junk parts must not fill memory.
+            if (transfer.packets.size() >= 2 * k + 8) return null;
             byte[] block = Arrays.copyOfRange(packet, HEADER, HEADER + BLOCK);
             transfer.packets.put(seed, block);
             if (transfer.packets.size() < k) return null;

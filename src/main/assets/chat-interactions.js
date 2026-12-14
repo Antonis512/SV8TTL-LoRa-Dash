@@ -318,7 +318,7 @@ window.onTraceResult=function(result) {
 };
 function changeComposerFont(delta) {
   composerFontStep=Math.max(0,Math.min(6,composerFontStep+delta));
-  applyComposerFont();AndroidBridge.setTextSize('composer',composerFontStep);
+  applyComposerFont();window.fitChatComposer?.();AndroidBridge.setTextSize('composer',composerFontStep);
 }
 window.onComposeReleased=function(key,peer,text) {
   if(pendingCompose?.key===key&&pendingCompose.peer===peer&&pendingCompose.text===text)pendingCompose=null;

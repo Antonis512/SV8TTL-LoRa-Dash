@@ -2147,5 +2147,19 @@
   "left": "βγήκε από τη γεωπερίφραξη",
   "possible entrance into": "πιθανή είσοδος στη γεωπερίφραξη",
   "uncertainty area left": "ο κύκλος αβεβαιότητας βγήκε από τη γεωπερίφραξη",
-  "· Heard by:": "· Λήψη από:"
+  "· Heard by:": "· Λήψη από:",
+  "Repeater status": "Κατάσταση επαναλήπτη",
+  "Repeater status received": "Ελήφθη η κατάσταση επαναλήπτη",
+  "Battery": "Μπαταρία",
+  "Uptime": "Χρόνος λειτουργίας",
+  "Last RSSI": "Τελευταίο RSSI",
+  "Last SNR": "Τελευταίο SNR",
+  "Received flood · direct": "Λήψεις flood · απευθείας",
+  "Sent flood · direct": "Αποστολές flood · απευθείας",
+  "Duplicates flood · direct": "Διπλότυπα flood · απευθείας",
+  "TX airtime": "Χρόνος εκπομπής TX",
+  "RX airtime": "Χρόνος λήψης RX",
+  "Transmit queue": "Ουρά αποστολής",
+  "Receive errors": "Σφάλματα λήψης",
+  "Error events": "Συμβάντα σφαλμάτων"
 }

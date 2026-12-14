@@ -1106,9 +1106,24 @@ function renderNodes() {
     scrollToOpenedNode=false;
   }
 }
+function repeaterStatusName(prefix) {
+  for(const radio of Object.keys(state||{})){
+    if(!state[radio]?.nodes||radioType(radio)!=='mc')continue;
+    const entry=state[radio].nodes.find(item=>item.id&&(item.id.startsWith(prefix)||prefix.startsWith(item.id)));
+    if(entry)return localNodeName(radio,entry.id)||entry.name||'';
+  }
+  return '';
+}
 window.onNodeActionResult = function (message,key=null) {
   pendingCompose=null;
   if(/^Direct message sent to radio/.test(message)) return;
+  const status=/^Repeater status: ([0-9a-f]+)\n/.exec(message);
+  if(status) {
+    const name=repeaterStatusName(status[1]),lines=message.split('\n');
+    lines[0]='Node: '+(name?name+' ('+status[1]+')':status[1]);
+    onActionNotice(tr('Repeater status'),trStatistics(lines.join('\n')));
+    message='Repeater status received';
+  }
   if(activeTab==='nodes')el('nodes-action-status').textContent=tr(message);
   if(el('dm-context').hidden && /failed|error|first|wait|choose|limit|shorten|remove|permission|unavailable/i.test(message)) onActionNotice('Action result',message);
   const popup=el('dm-context');

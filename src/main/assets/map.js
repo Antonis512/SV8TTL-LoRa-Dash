@@ -12,7 +12,7 @@ try {
   for(const id of JSON.parse(savedHiddenFences()||'[]'))if(typeof id==='string')hiddenFences.add(id);
 } catch(unavailable){}
 let singleNodePopup=null;
-let mapContactGroups=[];
+let mapContactGroups=[],mapChannels=[],mapContacts=[];
 let mapSelected=null,mapFocusWaiting=false,mapAlertPin=null,mapAlertTime=0;
 let mapProtocol=null,mapDisplayStyle='full';
 const mapUrl=id=>location.origin+'/packs/'+id+'.pmtiles';
@@ -147,8 +147,8 @@ window.onMapData=data=>{
   }
   if(!mapData.packs.some(p=>p.kind===mapLayerKind))mapLayerKind=mapData.packs.some(p=>p.kind==='street')?'street':mapData.packs.some(p=>p.kind==='satellite')?'satellite':'street';
   if(mapFocusWaiting){
-    mapFocusWaiting=false;mapContactGroups=[];renderMapFilters();
-    for(const id of ['map-network','map-device','map-role','map-rf','map-contact'])el(id).value='all';
+    mapFocusWaiting=false;mapContactGroups=[];mapChannels=[];mapContacts=[];renderMapFilters();
+    for(const id of ['map-network','map-device','map-role','map-rf'])el(id).value='all';
     el('map-from').value='';el('map-to').value='';
     el('map-network').value=mapFocus.radio;
     if(mapFocus.device)el('map-device').value=mapFocus.radio+':'+mapFocus.device;
@@ -165,10 +165,8 @@ window.onMapData=data=>{
 function mapFilterRows(){
   const network=el('map-network').value,device=el('map-device').value,role=el('map-role').value,rf=el('map-rf').value;
   const from=mapMoment(el('map-from').value),to=mapMoment(el('map-to').value);
-  const contact=el('map-contact').value;
-  const people=typeof contactPeople==='function'?contactPeople():[];
   const matching=mapData.nodes.filter(n=>{
-    if(contact!=='all'||mapContactGroups.length){const linked=people.filter(c=>(c.nodes||[]).some(a=>a.radio===n.radio&&String(a.id).toLowerCase()===String(n.id).toLowerCase()));if(!linked.some(c=>(contact==='all'||c.id===contact)&&(!mapContactGroups.length||mapContactGroups.some(id=>(c.categories||[]).includes(id)))))return false;}
+    if(!mapWhoShown(n.radio,n.id))return false;
     if(network!=='all'&&n.radio!==network)return false;if(device!=='all'&&n.radio+':'+n.device!==device)return false;if(role!=='all'&&n.radio+':'+n.role!==role)return false;if(rf!=='all'&&heardProfile(n.radio,n.receivingRf)!==rf)return false;
     if(from||to)return mapData.heard.some(h=>h.radio===n.radio&&h.device===n.device&&h.node===n.id&&(!from||h.time>=from)&&(!to||h.time<=to));
     return true;
@@ -216,7 +214,7 @@ function mapPreferredObservation(a,b){
 }
 function mapHasPosition(n){return Number.isFinite(n.lat)&&Number.isFinite(n.lon)&&Math.abs(n.lat)<=90&&Math.abs(n.lon)<=180&&!(n.lat===0&&n.lon===0);}
 function renderMapFilters(){
-  renderMapContactFilters();
+  renderMapContactFilters();renderMapChannelFilters();
   const device=el('map-device'),old=device.value;device.replaceChildren();const all=mapText('option',tr('All devices'));all.value='all';device.appendChild(all);
   const devices=new Map();
   for(const n of mapData.nodes)devices.set(n.radio+':'+n.device,{radio:n.radio,id:n.device,connected:false});
@@ -230,7 +228,7 @@ function renderMapFilters(){
   for(const value of [...new Set(mapData.nodes.map(n=>heardProfile(n.radio,n.receivingRf)))].sort()){const option=mapText('option',value||tr('Unknown'));option.value=value;rf.appendChild(option);}
   if([...rf.options].some(o=>o.value===oldRf))rf.value=oldRf;
 }
-function clearMapFilters(){mapContactGroups=[];renderMapContactFilters();for(const id of ['map-network','map-device','map-role','map-rf','map-contact'])el(id).value='all';el('map-from').value='';el('map-to').value='';renderMap();}
+function clearMapFilters(){mapContactGroups=[];mapChannels=[];mapContacts=[];renderMapContactFilters();renderMapChannelFilters();for(const id of ['map-network','map-device','map-role','map-rf'])el(id).value='all';el('map-from').value='';el('map-to').value='';renderMap();}
 function mapDistanceMeters(a,b){
   const rad=Math.PI/180,lat=(b.lat-a.lat)*rad,lon=(b.lon-a.lon)*rad;
   const h=Math.sin(lat/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(lon/2)**2;
@@ -319,7 +317,7 @@ function renderMap(){
     else {mapSelected=null;mapNotice(tr('No saved position for ')+requested.id+' on this receiving device.',true);}
   }
   const sharedStreams=new Set((mapData.sharedPositions||[]).map(p=>p.stream));
-  for(const item of mapData.items.filter(i=>i.kind==='mark'&&i.enabled&&!sharedStreams.has(i.id))){
+  for(const item of mapData.items.filter(i=>i.kind==='mark'&&i.enabled&&!sharedStreams.has(i.id)&&mapChannelShown(i))){
     const [lon,lat]=item.geometry.coordinates;if(!Number.isFinite(lon)||!Number.isFinite(lat))continue;
     if(!markUsesSymbol(item)){
       const pin=mapText('span','📍');pin.style.fontSize='23px';const popup=document.createElement('div');popup.appendChild(mapText('strong',item.title));popup.appendChild(mapText('div',item.description||tr('Saved mark')));
@@ -500,7 +498,7 @@ function drawMapItems(){
   for(const id of ['map-shapes-line','map-shapes-dash','map-shapes-dot','map-shapes-fill','map-shapes','map-draft-line','map-draft-fill','map-draft','map-radio-path-line','map-radio-path']){
     if(mapView.getLayer(id))mapView.removeLayer(id);else if(mapView.getSource(id))mapView.removeSource(id);
   }
-  const shapes=mapData.items.filter(i=>(i.kind==='geofence'?!hiddenFences.has(i.id):i.kind!=='mark'&&i.enabled)).map(i=>({type:'Feature',properties:{title:i.title,kind:i.kind,color:mapShapeColor(i),line:i.style?.s||'s',width:Number(i.style?.w||2)},geometry:i.geometry}));
+  const shapes=mapData.items.filter(i=>(i.kind==='geofence'?!hiddenFences.has(i.id):i.kind!=='mark'&&i.enabled)&&mapChannelShown(i)).map(i=>({type:'Feature',properties:{title:i.title,kind:i.kind,color:mapShapeColor(i),line:i.style?.s||'s',width:Number(i.style?.w||2)},geometry:i.geometry}));
   if(shapes.length){
     mapView.addSource('map-shapes',{type:'geojson',data:{type:'FeatureCollection',features:shapes}});
     mapView.addLayer({id:'map-shapes-fill',type:'fill',source:'map-shapes',filter:['==',['geometry-type'],'Polygon'],paint:{'fill-color':['get','color'],'fill-opacity':.15}});
@@ -876,8 +874,49 @@ function renderMapContactFilters(){
   const select=el('map-group');mapChoices(select,[['all',tr('All groups / all nodes')],...(mapContactGroups.length?[['',tr('Add another group…')]]:[]),...groups.filter(g=>!mapContactGroups.includes(g.id)).map(g=>[g.id,g.title])]);select.value=mapContactGroups.length?'':'all';
   const selected=el('map-selected-groups');selected.replaceChildren();
   for(const g of groups.filter(g=>mapContactGroups.includes(g.id))){const row=mapText('div','','contact-group-row');row.appendChild(mapText('span',g.title));const remove=mapButton(row,'×',()=>{mapContactGroups=mapContactGroups.filter(id=>id!==g.id);renderMapContactFilters();renderMap();});remove.setAttribute('aria-label',tr('Remove group filter ')+g.title);selected.appendChild(row);}
-  mapChoices(el('map-contact'),[['all',tr('All contacts / all nodes')],...(typeof contactPeople==='function'?contactPeople():[]).map(c=>[c.id,contactName(c)])]);
+  renderMapWhoFilters();
 }
+// Channel filter: marks, overlays, geofences and shared locations by the channel they came on or were sent to
+// (one private channel per team). Nodes have no channel; contact groups filter those.
+function mapChannelName(radio,device,channel){
+  for(const d of [...(state?.devices||[]),...(state?.myNodes||[])])if(d.radio===radio&&(d.ownId===device||d.id===device)){const c=(d.channels||[]).find(c=>Number(c.index)===Number(channel));if(c?.name)return c.name;}
+  return tr('Channel')+' '+channel;
+}
+function mapChannelKeys(entry){
+  if(!entry.radio){if(!entry.sentTo?.length)return [];return entry.sentTo.map(t=>t.peer?'dm':'c:'+mapChannelName(t.radio,t.device,t.channel));}
+  if(!Number.isFinite(Number(entry.channel)))return [];
+  return [Number(entry.channel)>=0?'c:'+mapChannelName(entry.radio,entry.device,entry.channel):'dm'];
+}
+function mapChannelLabel(key){return key==='dm'?tr('Direct messages'):key.slice(2);}
+function mapChannelShown(entry){if(!mapChannels.length)return true;const keys=mapChannelKeys(entry);return !keys.length||keys.some(k=>mapChannels.includes(k));}
+function renderMapChannelFilters(){
+  const keys=new Set();for(const entry of [...mapData.items,...(mapData.sharedPositions||[])])for(const k of mapChannelKeys(entry))keys.add(k);
+  const order=k=>k==='dm'?1:0,known=[...keys].sort((a,b)=>order(a)-order(b)||mapChannelLabel(a).localeCompare(mapChannelLabel(b)));
+  const select=el('map-channel');mapChoices(select,[['all',tr('All channels')],...(mapChannels.length?[['',tr('Add another channel…')]]:[]),...known.filter(k=>!mapChannels.includes(k)).map(k=>[k,mapChannelLabel(k)])]);select.value=mapChannels.length?'':'all';
+  const selected=el('map-selected-channels');selected.replaceChildren();
+  for(const k of mapChannels){const row=mapText('div','','contact-group-row');row.appendChild(mapText('span',mapChannelLabel(k)));const remove=mapButton(row,'×',()=>{mapChannels=mapChannels.filter(id=>id!==k);renderMapChannelFilters();renderMap();});remove.setAttribute('aria-label',tr('Remove channel filter ')+mapChannelLabel(k));selected.appendChild(row);}
+}
+function selectMapChannel(key){if(key==='all')mapChannels=[];else if(key&&!mapChannels.includes(key))mapChannels.push(key);renderMapChannelFilters();renderMap();}
+// Groups and Contacts pick who is shown: a node passes when it belongs to any chosen contact or to a
+// contact in any chosen group. With none chosen, every node passes.
+function mapWhoShown(radio,id){
+  if(!mapContactGroups.length&&!mapContacts.length)return true;
+  const key=geofenceNodeKey(radio,id);
+  const people=typeof contactPeople==='function'?contactPeople():[];
+  return people.some(c=>(c.nodes||[]).some(a=>a.radio===radio&&geofenceNodeKey(a.radio,a.id)===key)&&(mapContacts.includes(c.id)||mapContactGroups.some(g=>(c.categories||[]).includes(g))));
+}
+function renderMapChips(host,keys,label,removeLabel,remove){
+  host.replaceChildren();
+  for(const k of keys){const row=mapText('div','','contact-group-row');row.appendChild(mapText('span',label(k)));const button=mapButton(row,'×',()=>remove(k));button.setAttribute('aria-label',tr(removeLabel)+' '+label(k));host.appendChild(row);}
+}
+function renderMapWhoFilters(){
+  const people=typeof contactPeople==='function'?contactPeople():[];
+  mapContacts=mapContacts.filter(id=>people.some(c=>c.id===id));
+  const name=id=>{const c=people.find(c=>c.id===id);return c?contactName(c):id;};
+  const contact=el('map-contact');mapChoices(contact,[['all',tr('All contacts / all nodes')],...(mapContacts.length?[['',tr('Add another contact…')]]:[]),...people.filter(c=>!mapContacts.includes(c.id)).map(c=>[c.id,contactName(c)])]);contact.value=mapContacts.length?'':'all';
+  renderMapChips(el('map-selected-contacts'),mapContacts,name,'Remove contact filter',k=>{mapContacts=mapContacts.filter(id=>id!==k);renderMapWhoFilters();renderMap();});
+}
+function selectMapContact(id){if(id==='all')mapContacts=[];else if(id&&!mapContacts.includes(id))mapContacts.push(id);renderMapWhoFilters();renderMap();}
 function selectMapGroup(id){if(id==='all')mapContactGroups=[];else if(id&&!mapContactGroups.includes(id))mapContactGroups.push(id);renderMapContactFilters();renderMap();}
 window.mapContactsChanged=()=>{renderMapContactFilters();if(activeTab==='map')renderMap();};
 

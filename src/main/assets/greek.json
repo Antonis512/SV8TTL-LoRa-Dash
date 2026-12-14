@@ -2261,5 +2261,11 @@
   "Receiver:": "Δέκτης:",
   "Also sent for ATAK.": "Στάλθηκε και για ATAK.",
   "Too long for ATAK: ": "Πολύ μεγάλο για ATAK: ",
-  "Also sent for ATAK in parts: ": "Στάλθηκε και για ATAK σε κομμάτια: "
+  "Also sent for ATAK in parts: ": "Στάλθηκε και για ATAK σε κομμάτια: ",
+  "All channels": "Όλα τα κανάλια",
+  "Add another channel…": "Προσθήκη άλλου καναλιού…",
+  "Direct messages": "Προσωπικά μηνύματα",
+  "Remove channel filter": "Αφαίρεση φίλτρου καναλιού",
+  "Add another contact…": "Προσθήκη άλλης επαφής…",
+  "Remove contact filter": "Αφαίρεση φίλτρου επαφής"
 }

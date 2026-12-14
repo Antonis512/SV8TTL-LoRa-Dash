@@ -32,7 +32,7 @@ pip install -r tests/requirements.txt
 npm test
 ```
 
-It needs a JDK 17+ (`java`/`javac` on PATH, or `JAVA_HOME`), Node 22+ and Python 3. The browser tests use installed Google Chrome on Windows, `CHROME_PATH` if set, or else Playwright's Chromium (`npx playwright install chromium`). The first run downloads two jars for the Java tests from Maven Central into `build/test-deps`. Run one group with `npm test -- java` (or `browser`, `python`), or only some tests with `npm test -- ui-smoke RetryProtocol`.
+It needs a JDK 21+ (`java`/`javac` on PATH, or `JAVA_HOME`; Android Studio's bundled `jbr` works), Node 22+ and Python 3. The browser tests use installed Google Chrome on Windows, `CHROME_PATH` if set, or else Playwright's Chromium (`npx playwright install chromium`). The first run downloads two jars for the Java tests from Maven Central into `build/test-deps`. Run one group with `npm test -- java` (or `browser`, `python`), or only some tests with `npm test -- ui-smoke RetryProtocol`.
 
 Tests listed in `tests/known-failures.txt` still run but do not fail the run. Tests that need a phone, an emulator or a map pack are skipped and listed in `tests/run-all.cjs`.
 

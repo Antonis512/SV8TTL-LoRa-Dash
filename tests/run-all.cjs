@@ -5,7 +5,7 @@
 //   npm test -- java              only one group: java, browser or python
 //   npm test -- ui-smoke Retry    only tests whose name contains one of the words
 //
-// Needs: a JDK (javac/java on PATH or JAVA_HOME), Node 22+ with `npm install`,
+// Needs: a JDK 21+ (javac/java on PATH or JAVA_HOME), Node 22+ with `npm install`,
 // Python 3 with `pip install playwright pillow`. Browsers: see tests/browser.cjs.
 // The Java tests compile against Robolectric's android-all jar (real Android
 // framework code that runs on a plain JVM) and org.json. Both are downloaded
@@ -84,6 +84,10 @@ async function javaTests(){
  const names=fs.readdirSync(TESTS).filter(f=>f.endsWith('.java')).map(f=>f.slice(0,-5)).sort();
  const selected=names.filter(n=>!MANUAL.has(n)&&wantTest(n));
  if(selected.length===0)return [];
+ // android-all is built for Java 21; an older javac reports it as missing classes.
+ const version=await run(javaBin('javac'),['-version']);
+ const major=Number((version.out.match(/javac (\d+)/)||[])[1]);
+ if(!(major>=21))return [{group:'java',name:'(compile)',code:1,ms:0,out:`The Java tests need JDK 21 or newer; found: ${version.out.trim()||'no javac'}. Set JAVA_HOME (Android Studio's jbr folder works).`}];
  const jars=[];for(const jar of JARS)jars.push(await download(jar));
  // App sources sit flat in src/main/java; javac's -sourcepath needs package folders.
  const work=path.join(BUILD,'test-java');fs.rmSync(work,{recursive:true,force:true});

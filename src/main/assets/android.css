@@ -361,6 +361,10 @@ button.reaction-chip { color:var(--text); cursor:pointer; font:inherit; }
 #chat-font-larger { grid-column:4; }
 #chat-advert-right { grid-column:5; justify-self:end; }
 #chat-font-bar > * { grid-row:1; }
+/* When the column is too narrow for adverts beside the font controls, adverts get their own row above them. */
+#chat-font-bar.advert-row #chat-advert-left { grid-column:1 / span 2; }
+#chat-font-bar.advert-row #chat-advert-right { grid-column:4 / span 2; }
+#chat-font-bar.advert-row #chat-font-smaller,#chat-font-bar.advert-row #chat-font-size,#chat-font-bar.advert-row #chat-font-larger { grid-row:2; }
 
 #signal-history { width:min(720px,100%); }
 #signal-history h2 { font-size:17px; margin:0; }

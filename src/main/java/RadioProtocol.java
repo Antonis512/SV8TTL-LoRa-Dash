@@ -56,6 +56,8 @@ interface RadioProtocol {
         default void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted) {}
         /** An ATAK user's position from the Meshtastic ATAK plugin; channel -1 when sent to this radio only. */
         default void takPosition(String sender,String callsign,double latitude,double longitude,int team,long receivedAt,int channel) {}
+        /** A CoT mark or delete from the Meshtastic ATAK plugin (port 257). */
+        default void cotEvent(String sender,CotMarker.Event event,long receivedAt,int channel,boolean direct) {}
         default void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted,long receivedAt,int channel) {waypoint(sender,waypointId,name,description,latitude,longitude,deleted);}
         /** expire: Meshtastic waypoint expiry in Unix seconds, 0 for none (1 means deleted). */
         default void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted,long receivedAt,int channel,int icon,long expire) {waypoint(sender,waypointId,name,description,latitude,longitude,deleted,receivedAt,channel);}
@@ -285,6 +287,21 @@ final class MeshtasticProtocol implements RadioProtocol {
         rememberMessage(packetId,destination);
         byte[] packet=new ProtoWire.Writer().fixed32(2,destination).varint(3,channel).bytes(4,data)
                 .fixed32(6,packetId).varint(9,3).varint(10,1).build();
+        return new ProtoWire.Writer().bytes(1,packet).build();
+    }
+    /** A raw data packet on a Meshtastic port (used for CoT on port 257), to a channel or one node. */
+    byte[] dataCommand(int port,byte[] payload,int channel,String peer){
+        if((connectivityAdmin.blocked()||loraAdmin.blocked()))throw new IllegalArgumentException("Wait for the settings operation, or reconnect to check it.");
+        if(channel<0||channel>7||payload.length>233)throw new IllegalArgumentException("Invalid packet");
+        long destination=0xffffffffL;
+        if(peer!=null&&!peer.isEmpty()){
+            if(!peer.matches("![0-9a-fA-F]{8}"))throw new IllegalArgumentException("Invalid recipient");
+            destination=Long.parseUnsignedLong(peer.substring(1),16);
+        }
+        byte[] data=new ProtoWire.Writer().varint(1,port).bytes(2,payload).build();
+        long packetId=newId();
+        byte[] packet=new ProtoWire.Writer().fixed32(2,destination).varint(3,channel).bytes(4,data)
+                .fixed32(6,packetId).varint(9,3).build();
         return new ProtoWire.Writer().bytes(1,packet).build();
     }
     @Override public byte[] sendChannelReply(int channel,String text,long replyId) {
@@ -758,6 +775,10 @@ final class MeshtasticProtocol implements RadioProtocol {
                     else events.channelMessage(channel,sender,location,receivedAt,hops,packetId,0);
                 }
             }
+        } else if (port == CotMarker.PORT && body != null && from != myNode) {
+            // ATAK markers and deletes as CoT (Meshtastic ATAK plugin, port 257).
+            CotMarker.Event cot=CotMarker.parse(body);
+            if(cot!=null)events.cotEvent(sender,cot,receivedAt,channel,to==myNode);
         } else if (port == 72 && body != null && from != myNode) {
             // Meshtastic ATAK plugin: an ATAK user's position and chat.
             TakPacket tak=TakPacket.parse(body);

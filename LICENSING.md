@@ -365,3 +365,7 @@ The symbol shapes follow the public MIL-STD-2525 convention. Meshtastic waypoint
 ## 14 December 2026 — Positions and chat from the Meshtastic ATAK plugin
 
 `src/main/java/TakPacket.java` reads Meshtastic port 72 payloads (the ATAK plugin's TAKPacket: callsign, team, position, chat) so they show on the map and in chat. It was written by hand from the field numbers of the public schema (https://github.com/meshtastic/protobufs, meshtastic/atak.proto, checked 14 December 2026); no schema file or generated code was copied (the protobufs repository is GPL-3.0; field numbers are interface facts needed for interoperability). The app describes this only as "compatible with ATAK"; ATAK is not used in its name or branding.
+
+## 14 December 2026 — Marks to and from ATAK as CoT (Meshtastic port 257)
+
+`src/main/java/CotMarker.java` writes and reads map marks as Cursor-on-Target XML, zlib-compressed, on Meshtastic port 257 (ATAK_FORWARDER), which the Meshtastic ATAK plugin accepts. It was written by hand from the public CoT event format (event/point/detail/contact/remarks, delete type `t-x-d-d` with a link uid) and the plugin's documented behaviour; the plugin source (GPL-3.0, https://github.com/meshtastic/ATAK-Plugin) was read only to confirm the port and that plain zlib or raw XML is accepted; no code was copied. XML is read with simple patterns, never an XML parser, so external entities are not resolved. Described only as "compatible with ATAK".

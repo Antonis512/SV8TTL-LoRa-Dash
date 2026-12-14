@@ -2258,5 +2258,7 @@
   "Drone": "Drone",
   "Boat": "Σκάφος",
   "Police": "Αστυνομία",
-  "Receiver:": "Δέκτης:"
+  "Receiver:": "Δέκτης:",
+  "Also sent for ATAK.": "Στάλθηκε και για ATAK.",
+  "Too long for ATAK: ": "Πολύ μεγάλο για ATAK: "
 }

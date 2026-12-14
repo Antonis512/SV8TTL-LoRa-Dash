@@ -71,8 +71,19 @@ async function conformance(){
   assert.equal(await page.locator('#settings-window-mecp').isVisible(),false);
   assert.equal(await page.locator('#chat-input').inputValue(),'MECP/1/M01 P05 37.985123,23.7271 @'+language+' 3pax near the bridge');
   // Nothing in the window overflows the screen.
-  const wide=await page.evaluate(()=>{openMecpWindow('chat-input');return [...document.querySelectorAll('#settings-window-mecp *')].filter(e=>e.getBoundingClientRect().right>innerWidth+0.5).map(e=>e.id||e.tagName);});
+  const wide=await page.evaluate(()=>{openMecpWindow('chat-input');if(el('mecp-free').value)throw new Error('An MECP message is not reused as short text');return [...document.querySelectorAll('#settings-window-mecp *')].filter(e=>e.getBoundingClientRect().right>innerWidth+0.5).map(e=>e.id||e.tagName);});
   assert.deepEqual(wide,[]);
+  // Code texts downloaded from the MECP repository take the place of the built-in ones.
+  assert.match(await page.locator('#mecp-source').innerText(),t(/Codes: MECP 1\.5\.0 · built into the app/,/Κωδικοί: MECP 1\.5\.0 · ενσωματωμένοι στην εφαρμογή/));
+  await page.getByRole('button',{name:t('Check for new MECP codes','Έλεγχος για νέους κωδικούς MECP')}).click();
+  assert.equal(await page.evaluate(()=>calls.filter(c=>c[0]==='checkMecpCodes').length),1);
+  await page.evaluate(()=>{const p=JSON.parse(JSON.stringify(MECP_BUNDLED));p.version='1.6.0';p.packs.en.codes.M01='Injury (new)';p.packs.el.codes.M01='Τραυματισμός (νέο)';
+    window.onMecpPacks(p,{status:'updated',detail:'1.6.0',checked:Date.UTC(2026,11,15)});});
+  assert.match(await page.locator('#mecp-source').innerText(),t(/Codes: MECP 1\.6\.0 · downloaded from the MECP repository\nUpdated to MECP 1\.6\.0\.\nLast check: 15\/12\/2026/,/Κωδικοί: MECP 1\.6\.0 · από το αποθετήριο MECP\nΕνημερώθηκαν σε MECP 1\.6\.0\.\nΤελευταίος έλεγχος: 15\/12\/2026/));
+  assert.equal(await page.evaluate(()=>mecpCodeText('M01')),t('Injury (new)','Τραυματισμός (νέο)'));
+  await page.evaluate(()=>window.onMecpPacks(null,{status:'error',detail:'GitHub returned 503'}));
+  assert.match(await page.locator('#mecp-source').innerText(),t(/built into the app\nCould not check the MECP repository: GitHub returned 503/,/Δεν ήταν δυνατός ο έλεγχος του αποθετηρίου MECP: GitHub returned 503/));
+  if(shots){await page.locator('#mecp-source').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(shots,`mecp-source-${language}-${width}.png`)});}
   assert.deepEqual(errors,[]);await page.close();
  }
  console.log('MECP chat cards and MECP window passed (EN 390, EL 320)');

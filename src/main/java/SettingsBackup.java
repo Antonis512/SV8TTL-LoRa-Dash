@@ -6,9 +6,9 @@ import android.content.SharedPreferences;
 final class SettingsBackup {
     private SettingsBackup() {}
 
-    /** Settings that only make sense on the phone that wrote them (timers based on that phone's uptime). */
+    /** Settings that only make sense on the phone that wrote them (timers based on that phone's uptime, its last MECP code check). */
     static boolean deviceOnly(String key) {
-        return key.startsWith("multi_send_cooldown_");
+        return key.startsWith("multi_send_cooldown_") || key.equals("mecp_checked_at");
     }
 
     /** Settings the app reads with getLong. JSON turns small numbers into Integer, which getLong cannot read. */

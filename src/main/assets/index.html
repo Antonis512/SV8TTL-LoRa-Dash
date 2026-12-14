@@ -448,6 +448,8 @@
     <label class="config-switch"><input id="mecp-time" type="checkbox" onchange="renderMecpPreview()"> Add the current time</label>
     <label>Short text<input id="mecp-free" class="form-input" maxlength="160" oninput="renderMecpPreview()"></label>
     <p id="mecp-preview" class="help mecp-preview" role="status"></p>
+    <p id="mecp-source" class="help mecp-source" role="status"></p>
+    <button class="silence-action" type="button" onclick="checkMecpCodes()">Check for new MECP codes</button>
   </div>
   <div class="settings-window-footer"><button id="mecp-insert" type="button" onclick="insertMecpMessage()">Put in message box</button><button type="button" onclick="closeSettingsWindow('mecp')">Cancel</button></div>
 </dialog>

@@ -415,6 +415,11 @@ final class ChatStore extends SQLiteOpenHelper {
         ContentValues v=new ContentValues(); v.put("delivery","unconfirmed");
         getWritableDatabase().update("messages",v,"own=1 AND (delivery IN (?,?,?,?) OR delivery LIKE 'sending:%' OR (radio='mc' AND peer<>'' AND delivery='sent_radio'))",new String[]{"queued","sent_to_radio","accepted","relayed"});
     }
+    /** One stored message by its row id, or null. Avoids reading a radio's whole history to find it. */
+    Message message(String radio,String nodeId,long id) {
+        List<Message> found=readMessages("radio=? AND node_id=? AND id=?",new String[]{radio,nodeId,Long.toString(id)},null,"1");
+        return found.isEmpty()?null:found.get(0);
+    }
     List<Message> load(String radio, String nodeId) {
         return readMessages("radio=? AND node_id=?",new String[]{radio,nodeId},"received_at ASC,id ASC",null);
     }

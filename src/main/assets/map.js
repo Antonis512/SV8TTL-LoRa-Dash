@@ -3,8 +3,13 @@ let mapData={nodes:[],positions:[],heard:[],items:[],packs:[]};
 let mapView=null,mapMarkers=[],mapToolName='passive',mapDrawing=null,mapDraft=[],mapMode='online',mapLayerKind='street',mapPackId='',mapFocus=null,mapStyleKey='';
 let draftClosed=false,draftHandles=[],draftSaveId=null,mapStyleReady=false;
 const hiddenFences=new Set();
+// The app's WebView has no web storage, so the phone keeps this list in app settings (and backups).
+function savedHiddenFences(){
+  if(window.AndroidBridge&&AndroidBridge.mapHiddenFences)return AndroidBridge.mapHiddenFences();
+  return localStorage.getItem('map-hidden-fences');
+}
 try {
-  for(const id of JSON.parse(localStorage.getItem('map-hidden-fences')||'[]'))hiddenFences.add(id);
+  for(const id of JSON.parse(savedHiddenFences()||'[]'))if(typeof id==='string')hiddenFences.add(id);
 } catch(unavailable){}
 let singleNodePopup=null;
 let mapContactGroups=[];
@@ -448,7 +453,11 @@ function refreshDraft(){
 }
 function setFenceVisible(id,visible){
   if(visible)hiddenFences.delete(id);else hiddenFences.add(id);
-  try{localStorage.setItem('map-hidden-fences',JSON.stringify([...hiddenFences]));}catch(unavailable){}
+  const saved=JSON.stringify([...hiddenFences]);
+  try{
+    if(window.AndroidBridge&&AndroidBridge.setMapHiddenFences)AndroidBridge.setMapHiddenFences(saved);
+    else localStorage.setItem('map-hidden-fences',saved);
+  }catch(unavailable){}
   drawMapItems();renderMapItems();
 }
 function showMemberMap(coordinates,title){

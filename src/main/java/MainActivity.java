@@ -760,7 +760,7 @@ public final class MainActivity extends Activity {
                 if(entry.delivery.equals("queued")||entry.delivery.equals("sent_to_radio")||entry.delivery.equals("accepted")||entry.delivery.equals("relayed")||
                         (meshcore&&entry.delivery.equals("sent_radio")&&directs.values().stream().anyMatch(list->list.contains(entry)))) {
                     entry.delivery="unconfirmed"; chatStore.setDelivery(entry.id,entry.delivery);
-                    protocol.expireRequest(token); publish();
+                    protocol.expireRequest(token); publishRadioUpdate();
                 }
             },120000);
             if(trackedMessages.size()>256) trackedMessages.remove(trackedMessages.keySet().iterator().next());
@@ -774,7 +774,7 @@ public final class MainActivity extends Activity {
                 if((entry.delivery.equals("delivered")||entry.delivery.equals("delivered_mesh")) && !status.equals("delivered")) return;
                 if(status.equals("accepted")&&!entry.delivery.equals("queued")&&!entry.delivery.equals("sent_to_radio")) return;
                 if(status.equals("sent_to_radio")&&!entry.delivery.equals("queued")) return;
-                entry.delivery=status; chatStore.setDelivery(entry.id,status); persistentResult(entry,meshcore);publish();
+                entry.delivery=status; chatStore.setDelivery(entry.id,status); persistentResult(entry,meshcore);publishRadioUpdate();
             });
         }
         final Map<String,JSONArray> pendingPaths=new java.util.LinkedHashMap<>();
@@ -794,7 +794,7 @@ public final class MainActivity extends Activity {
         @Override public void heardPath(long token,String[] hashes,int snr,int rssi) {
             int activeGeneration=generation;
             main.post(()->{if(generation!=activeGeneration)return;ChatEntry entry=trackedMessages.get(token);
-                if(entry!=null) {addPath(entry,pathRecord(hashes,snr,rssi));publish();}});
+                if(entry!=null) {addPath(entry,pathRecord(hashes,snr,rssi));publishRadioUpdate();}});
         }
         @Override public void channelPath(int channel,long stamp,String text,String[] hashes,int snr,int rssi) {
             int activeGeneration=generation;
@@ -802,7 +802,7 @@ public final class MainActivity extends Activity {
                 if(generation!=activeGeneration)return;
                 JSONObject record=pathRecord(hashes,snr,rssi);
                 for(ChatEntry entry:chats.getOrDefault(channel,java.util.Collections.emptyList()))
-                    if(!entry.own&&entry.receivedAt==stamp&&entry.text.equals(text)) {addPath(entry,record);publish();return;}
+                    if(!entry.own&&entry.receivedAt==stamp&&entry.text.equals(text)) {addPath(entry,record);publishRadioUpdate();return;}
                 String key=pathKey(channel,stamp,text);
                 if(pendingPaths.size()>=256) pendingPaths.remove(pendingPaths.keySet().iterator().next());
                 JSONArray paths=pendingPaths.computeIfAbsent(key,k->new JSONArray());
@@ -816,7 +816,7 @@ public final class MainActivity extends Activity {
                 ChatEntry entry=trackedMessages.get(token);
                 if(entry==null||entry.heardRepeats<0||entry.heardRepeats==Integer.MAX_VALUE) return;
                 entry.heardRepeats++;
-                chatStore.setHeardRepeats(entry.id,entry.heardRepeats);persistentResult(entry,meshcore);publish();
+                chatStore.setHeardRepeats(entry.id,entry.heardRepeats);persistentResult(entry,meshcore);publishRadioUpdate();
             });
         }
         @Override public void trace(TraceResult result) {
@@ -1060,7 +1060,13 @@ public final class MainActivity extends Activity {
             if (protocol == null) return;
             if(meshcore&&loading&&payload.length>0&&(payload[0]==7||payload[0]==8||payload[0]==16||payload[0]==17||payload[0]==27))loadingMessages++;
             if(radioCopyUi!=null&&radioCopyUi.receive(this,payload))return;
-            protocol.receive(payload, this);
+            try {protocol.receive(payload, this);}
+            catch(RuntimeException unreadable) {
+                // One frame the app cannot read must not close the app and every radio connection.
+                StackTraceElement at=unreadable.getStackTrace().length>0?unreadable.getStackTrace()[0]:null;
+                debug(key+" ignored unreadable frame bytes="+payload.length+" error="+unreadable.getClass().getSimpleName()+(at==null?"":" at "+at.getFileName()+":"+at.getLineNumber()));
+                return;
+            }
             if(radioCopyUi!=null&&radioCopyUi.busy(this))return;
             byte[] next = protocol.nextCommand();
             if (next != null) send(next);
@@ -1088,7 +1094,7 @@ public final class MainActivity extends Activity {
                 if (this == mt && mtStatus != null) mtStatus.setText(ui("Meshtastic · ") + text);
                 if (this == mc && mcStatus != null) mcStatus.setText(ui("MeshCore · ") + text);
                 if (selected == this && activeLabel != null) activeLabel.setText(name + " · " + text);
-                publish();
+                publishRadioUpdate();
             });
         }
 
@@ -2033,6 +2039,15 @@ public final class MainActivity extends Activity {
             getPreferences(0).edit().putString("member_language",selected).putString("app_language",selected).apply();publish();
         });}
         @JavascriptInterface public void setAppLanguage(String language){setMemberLanguage(language);}
+        // Geofences hidden on the map. Kept in settings because the WebView has no web storage.
+        @JavascriptInterface public String mapHiddenFences(){return getPreferences(0).getString("map_hidden_fences","[]");}
+        @JavascriptInterface public void setMapHiddenFences(String json){
+            try {
+                JSONArray ids=new JSONArray(json==null?"[]":json),kept=new JSONArray();
+                for(int i=0;i<ids.length()&&kept.length()<1000;i++){String id=ids.optString(i,"");if(!id.isEmpty()&&id.length()<200)kept.put(id);}
+                getPreferences(0).edit().putString("map_hidden_fences",kept.toString()).apply();
+            }catch(JSONException ignored){debug("Ignored invalid hidden geofence list");}
+        }
         @JavascriptInterface public void persistentComposer(boolean busy){main.post(()->persistentComposing=busy);}
         @JavascriptInterface public void startPersistent(String destination,String text,boolean location,int minutes,int expiryMinutes,int retries){main.post(()->{
             try{
@@ -4067,8 +4082,7 @@ public final class MainActivity extends Activity {
     private void sendReaction(String key,long messageId,String number) {
         RadioSession s=sessions.get(key);
         if(s==null||s.meshcore||!s.connected||s.loading||s.protocol==null){nodeActionResult(ui("Connect the corresponding Meshtastic radio first"));return;}
-        ChatStore.Message original=null;
-        for(ChatStore.Message m:chatStore.load("mt",s.ownId))if(m.id==messageId){original=m;break;}
+        ChatStore.Message original=chatStore.message("mt",s.ownId,messageId);
         if(original==null||original.reaction||original.packetId==0){nodeActionResult(ui("Original packet reference unavailable for this message"));return;}
         int channel=original.channel;
         if(!original.peer.isEmpty()) {
@@ -4902,8 +4916,7 @@ public final class MainActivity extends Activity {
         RadioSession s=sessions.get(key);
         if(s==null||s.ownId.isEmpty()) {nodeActionResult(ui("This radio session is no longer available"));return;}
         String radio=s.meshcore?"mc":"mt";
-        ChatStore.Message message=null;
-        for(ChatStore.Message item:chatStore.load(radio,s.ownId)) if(item.id==id) {message=item;break;}
+        ChatStore.Message message=chatStore.message(radio,s.ownId,id);
         if(message==null) {nodeActionResult(ui("Message no longer exists"));return;}
         final ChatStore.Message saved=message;
         if(action.equals("delete")) {
@@ -5561,7 +5574,13 @@ public final class MainActivity extends Activity {
                 File apk=AppUpdater.download(version,getCacheDir());
                 if(!validUpdateApk(apk,version))throw new IllegalStateException("APK package, version or signing key does not match this app");
                 main.post(()->{updateBusy=false;if(closing)return;downloadedUpdate=apk;updateStatus("installing","Opening Android installer…");installDownloadedUpdate();});
-            }catch(Exception error){main.post(()->{updateBusy=false;updateStatus("error","Update failed: "+error.getMessage());});}
+            }catch(Exception error){
+                // Right after a release GitHub can serve the previous APK from its cache for a few minutes.
+                String message=String.valueOf(error.getMessage());
+                String hint=message.startsWith("Update size does not match")||message.startsWith("Update checksum does not match")
+                        ?" GitHub may still be publishing this version. Wait a few minutes, then check for updates again.":"";
+                main.post(()->{updateBusy=false;updateStatus("error","Update failed: "+message+hint);});
+            }
         });
     }
 

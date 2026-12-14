@@ -96,7 +96,6 @@ await page.selectOption('#map-group','g2',{force:true});assert.equal(await page.
 await page.selectOption('#map-device','mt:r2',{force:true});assert.deepEqual(await page.evaluate(()=>mapFilterRows().map(n=>n.id)),['!other']);
 await page.selectOption('#map-device','all',{force:true});await page.selectOption('#map-contact','other',{force:true});assert.equal(await page.evaluate(()=>mapFilterRows().length),2,'groups and contacts add up');
 await page.selectOption('#map-group','all',{force:true});assert.deepEqual(await page.evaluate(()=>mapFilterRows().map(n=>n.radio+n.id)),['mt!other']);
-await page.selectOption('#map-node','mc:!other',{force:true});assert.equal(await page.evaluate(()=>mapFilterRows().length),2,'a chosen node adds to the chosen contact');
 assert.equal(await page.evaluate(()=>mapNodePopup(mapData.nodes[1]).firstElementChild.textContent),'Other');
 await page.evaluate(()=>clearMapFilters());assert.equal(await page.evaluate(()=>mapFilterRows().length),3);
 await page.evaluate(()=>{people.find(c=>c.id==='other').deletedAt=Date.now();onContactsData({items:people});});

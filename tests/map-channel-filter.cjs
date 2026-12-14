@@ -32,19 +32,19 @@ const shots=process.env.MAP_CHANNEL_SHOTS||'';
       const marks=()=>page.evaluate(()=>mapData.items.filter(i=>i.kind==='mark'&&mapChannelShown(i)).map(i=>i.id).join(','));
       const fences=()=>page.evaluate(()=>(s=>s?(s._data?.geojson||s._data||s.serialize().data).features.length:0)(mapView.getSource('map-shapes')));
       const tracks=()=>page.evaluate(()=>visibleSharedTracks().length);
-      assert.deepEqual(await page.locator('#map-channel option').allInnerTexts(),[t('All channels','Όλα τα κανάλια'),'Alpha','Bravo',t('Direct messages','Προσωπικά μηνύματα'),t('Not sent (this phone)','Δεν στάλθηκαν (αυτό το κινητό)')]);
+      assert.deepEqual(await page.locator('#map-channel option').allInnerTexts(),[t('All channels','Όλα τα κανάλια'),'Alpha','Bravo',t('Direct messages','Προσωπικά μηνύματα')]);
       assert.equal(await marks(),'a,b,d,o,l');assert.equal(await fences(),1);assert.equal(await tracks(),1);
       await page.locator('#map-channel').selectOption('c:Alpha');
-      assert.equal(await marks(),'a,o','Alpha: received and own sent');assert.equal(await fences(),0);assert.equal(await tracks(),0);
+      assert.equal(await marks(),'a,o,l','Alpha: received, own sent, and own unsent (always shown)');assert.equal(await fences(),0);assert.equal(await tracks(),0);
       assert.equal(await page.locator('#map-selected-channels .contact-group-row span').allInnerTexts().then(x=>x.join()),'Alpha');
       await page.locator('#map-channel').selectOption('c:Bravo');
-      assert.equal(await marks(),'a,b,o');assert.equal(await fences(),1);assert.equal(await tracks(),1);
+      assert.equal(await marks(),'a,b,o,l');assert.equal(await fences(),1);assert.equal(await tracks(),1);
       if(shots){await page.locator('.map-filters').scrollIntoViewIfNeeded();await page.locator('.map-filters').screenshot({path:path.join(shots,`map-channel-filter-${language}-${width}.png`)});}
       await page.getByRole('button',{name:t('Remove channel filter Alpha','Αφαίρεση φίλτρου καναλιού Alpha')}).click();
-      assert.equal(await marks(),'b');
+      assert.equal(await marks(),'b,l');
       await page.getByRole('button',{name:t('Clear filters','Εκκαθάριση φίλτρων')}).click();
       assert.equal(await marks(),'a,b,d,o,l');assert.equal(await page.locator('#map-channel').inputValue(),'all');
-      // Contacts and nodes: several at once, chips like Groups.
+      // Contacts: several at once, chips like Groups.
       await page.evaluate(()=>{onContactsData({items:[{id:'c1',kind:'contact',alias:'Nikos',categories:[],nodes:[{radio:'mt',id:'!0000bbbb'}]},{id:'c2',kind:'contact',alias:'Maria',categories:[],nodes:[{radio:'mc',id:'ab'.repeat(32)}]}]});
         mapData.nodes=[{radio:'mt',id:'!0000bbbb',name:'Runner',device:'!0000aaaa',lat:37.99,lon:23.70},{radio:'mc',id:'ab'.repeat(32),name:'Medic',device:'mc1',lat:37.99,lon:23.71},{radio:'mt',id:'!0000cccc',name:'Scout',device:'!0000aaaa',lat:37.99,lon:23.72}];renderMap();});
       const who=()=>page.evaluate(()=>mapFilterRows().map(n=>n.name).sort().join(','));
@@ -52,17 +52,14 @@ const shots=process.env.MAP_CHANNEL_SHOTS||'';
       await page.locator('#map-contact').selectOption('c1');assert.equal(await who(),'Runner');
       await page.locator('#map-contact').selectOption('c2');assert.equal(await who(),'Medic,Runner');
       assert.equal(await tracks(),1,'Runner track shown');
-      await page.locator('#map-node').selectOption('mt:!0000cccc');assert.equal(await who(),'Medic,Runner,Scout');
-      await page.locator('#map-contact').selectOption('all');assert.equal(await who(),'Scout');assert.equal(await tracks(),0);
-      assert.deepEqual(await page.locator('#map-selected-nodes .contact-group-row span').allInnerTexts(),['Scout · MT']);
-      if(shots){await page.locator('#map-contact').selectOption('c1');await page.locator('.map-filters').screenshot({path:path.join(shots,`map-who-filter-${language}-${width}.png`)});}
-      await page.getByRole('button',{name:t('Remove node filter Scout · MT','Αφαίρεση φίλτρου κόμβου Scout · MT')}).click();
+      if(shots)await page.locator('.map-filters').screenshot({path:path.join(shots,`map-who-filter-${language}-${width}.png`)});
+      await page.getByRole('button',{name:t('Remove contact filter Nikos','Αφαίρεση φίλτρου επαφής Nikos')}).click();assert.equal(await who(),'Medic');assert.equal(await tracks(),0);
       await page.getByRole('button',{name:t('Clear filters','Εκκαθάριση φίλτρων')}).click();assert.equal(await who(),'Medic,Runner,Scout');
       // Filters row stays inside the screen.
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no sideways scroll');
       assert.deepEqual(errors,[]);
       await page.close();
     }
-    console.log('Map channel filter: options, Alpha/Bravo/DM/local, shapes and shared tracks passed');
+    console.log('Map channel filter: options, Alpha/Bravo/DM, contacts, shapes and shared tracks passed');
   }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1);});

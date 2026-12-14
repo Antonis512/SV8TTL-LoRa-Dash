@@ -1662,7 +1662,7 @@ public final class MainActivity extends Activity {
             int currentGeneration = generation;
             main.post(() -> {
                 if (generation != currentGeneration) return;
-                updateStatus(text);
+                updateStatus(text.startsWith(MeshCoreStatus.TITLE+": ")?ui("Repeater status received"):text);
                 if (pageReady) web.evaluateJavascript("window.onNodeActionResult(" + JSONObject.quote(text) + ","+JSONObject.quote(key)+")", null);
             });
         }

@@ -1340,7 +1340,7 @@ final class MeshCoreProtocol implements RadioProtocol {
             if (++channelQuery < maxChannels) pending = new byte[]{0x1f, (byte)channelQuery};
             else { channelsLoaded=true;syncRequested = true;events.status("MeshCore loading queued messages"); }
         }
-        else if (type == 0x87 && packet.length >= 8) events.actionResult("MeshCore status reply received from " + hex(packet, 2, 6));
+        else if (type == 0x87 && packet.length >= 8) events.actionResult(MeshCoreStatus.describe(packet));
         else if(type==0x8d && packet.length>=10 && discoveryId!=0 && hex(packet,2,6).equals(discoveryTarget)) {
             java.util.List<String> outward=new java.util.ArrayList<>(),back=new java.util.ArrayList<>();
             int offset=8;

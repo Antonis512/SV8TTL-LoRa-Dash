@@ -56,6 +56,17 @@ public class MapShapeShareSmoke {
   check(timed.startsWith("L,x"+Long.toString(30_000_000L,36)+"|Road|"),"expiry option "+timed);
   check(MapShapeShare.decode(timed).expires==1_800_000_000_000L,"expiry decoded");
   check(MapShapeShare.decode("L,q7,x"+Long.toString(30_000_000L,36)+"|Road|"+MapShapeShare.encodePoints(sample)).expires==1_800_000_000_000L,"unknown options ignored");
+  // Circle and style: the centre and radius go over the radio; the receiver rebuilds the polygon.
+  JSONObject circle=new JSONObject().put("lon",23.72).put("lat",37.98).put("r",250);
+  JSONObject style=new JSONObject().put("c","r").put("s","d");
+  String zone=MapShapeShare.data("overlay","Polygon","Zone",points,0,style,circle);
+  check(zone.equals("A,r250,cr,sd|Zone|_~xfF_ywoC"),"circle data "+zone);
+  MapShapeShare.Shape round=MapShapeShare.decode(zone);
+  check(round.circle!=null&&round.circle.getLong("r")==250&&round.style.getString("c").equals("r")&&round.style.getString("s").equals("d"),"circle and style decoded");
+  JSONArray rim=round.geometry.getJSONArray("coordinates").getJSONArray(0);
+  check(rim.length()==49&&Math.abs(rim.getJSONArray(0).getDouble(0)-(23.72+250/(111320*Math.cos(Math.toRadians(37.98)))))<1e-9,"circle ring");
+  check(MapShapeShare.decode("G,w3,cb|Fence|"+MapShapeShare.encodePoints(points)).style.getInt("w")==3,"width");
+  boolean lineCircle=false;try{MapShapeShare.decode("L,r100|Bad|_~xfF_ywoC");}catch(RuntimeException e){lineCircle=true;}check(lineCircle,"a line cannot be a circle");
   for(String bad:new String[]{"A|x|_p~iF~ps|U","X|x|_p~iF~ps|U_ulLnnqC","G||_p~iF~ps|U_ulLnnqC_mqNvxq`@","G|x|_p~iF~ps|"}){
    boolean failed=false;try{MapShapeShare.decode(bad);}catch(RuntimeException e){failed=true;}check(failed,"rejects "+bad);
   }

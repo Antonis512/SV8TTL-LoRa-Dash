@@ -11,7 +11,8 @@ function mapShapePolyline(points){
   for(const [lon,lat] of points){const la=Math.round(lat*1e5),lo=Math.round(lon*1e5);value(la-lastLat);value(lo-lastLon);lastLat=la;lastLon=lo;}
   return out;
 }
-function mapShapePoints(geometry){
+function mapShapePoints(geometry,circle){
+  if(circle)return [[circle.lon,circle.lat]];
   const points=(geometry.type==='Polygon'?geometry.coordinates[0]:geometry.coordinates).slice();
   if(geometry.type==='Polygon'&&points.length>1){
     const a=points[0],b=points.at(-1);
@@ -20,9 +21,9 @@ function mapShapePoints(geometry){
   return points;
 }
 function mapShapeData(item,expires=0){
-  const code=(item.kind==='geofence'?'G':item.geometry.type==='Polygon'?'A':'L')+(expires>0?',x'+mapExpiryCode(expires):'');
+  const code=(item.kind==='geofence'?'G':item.geometry.type==='Polygon'?'A':'L')+mapShapeOptions(item,expires);
   const name=Array.from(String(item.title||'').replace(/\|/g,'/').replace(/[\u0000-\u001f\u007f]/g,' ').trim()).slice(0,60).join('');
-  return code+'|'+name+'|'+mapShapePolyline(mapShapePoints(item.geometry));
+  return code+'|'+name+'|'+mapShapePolyline(mapShapePoints(item.geometry,item.circle));
 }
 // Same split as MapShapeShare.messages: by UTF-8 bytes, never next to a space.
 function mapShapeMessages(item,limit,id='xxx',expires=0){
@@ -41,8 +42,9 @@ function mapShapeBudget(item,device,direct,expires=0){
   if(!item||!device)return {fits:false,text:''};
   const limit=Number(device[direct?'directTextLimit':'channelTextLimit'])||(device.radio==='mt'?200:0);
   if(!limit)return {fits:false,text:tr('Wait for the radio’s message limit.')};
-  const count=mapShapeMessages(item,limit,item.share||'xxx',expires).length,points=mapShapePoints(item.geometry).length;
+  const count=mapShapeMessages(item,limit,item.share||'xxx',expires).length,points=mapShapePoints(item.geometry,item.circle).length;
   if(count>MAP_SHAPE_MAX_MESSAGES)return {fits:false,count,text:trTemplate('Needs ${count} messages for ${points} points; the most is ${max}. Remove some points.',[count,points,MAP_SHAPE_MAX_MESSAGES])};
+  if(item.circle&&count===1)return {fits:true,count,text:trTemplate('Needs 1 message · circle, radius ${radius} m',[Math.round(item.circle.r)])};
   return {fits:count>0,count,text:count===1?trTemplate('Needs 1 message · ${points} points',[points]):trTemplate('Needs ${count} messages · ${points} points · sent one after another',[count,points])};
 }
 
@@ -99,4 +101,50 @@ function mapShapeChatText(text){
   const kinds={L:'Line',A:'Area',G:'Geofence'};
   const label=head?tr(kinds[head[1]])+' «'+head[2]+'»':tr('Map shape');
   return '🗺 '+label+' · '+trTemplate('part ${index} of ${count}',[index,count]);
+}
+
+// Shape colour and line style. Letters are the wire codes (option c/s/w in
+// MapShapeShare.java); no letter means the app's usual amber.
+const MAP_SHAPE_COLORS=[['','Default','#f59e0b'],['r','Red','#e53935'],['o','Orange','#fb8c00'],['y','Yellow','#fdd835'],['g','Green','#43a047'],['c','Cyan','#00acc1'],['b','Blue','#1e88e5'],['p','Purple','#8e24aa'],['w','White','#ffffff'],['k','Black','#212121']];
+const MAP_SHAPE_LINES=[['s','Solid'],['d','Dashed'],['t','Dotted']];
+const MAP_SHAPE_WIDTHS=[['2','Normal'],['1','Thin'],['3','Thick']];
+function mapShapeColor(item){return (MAP_SHAPE_COLORS.find(c=>c[0]===(item.style?.c||''))||MAP_SHAPE_COLORS[0])[2];}
+function mapShapeOptions(item,expires=0){
+  const o=[],st=item.style||{};
+  if(item.circle)o.push('r'+Math.round(item.circle.r));
+  if(st.c)o.push('c'+st.c);
+  if(st.s&&st.s!=='s')o.push('s'+st.s);
+  if(st.w&&Number(st.w)!==2)o.push('w'+st.w);
+  if(expires>0)o.push('x'+mapExpiryCode(expires));
+  return o.map(v=>','+v).join('');
+}
+// A circle is kept as a 48-sided polygon (for drawing and geofence alerts)
+// plus its centre and radius, which is all that goes over the radio.
+function mapCirclePolygon(lon,lat,radius,sides=48){
+  const ring=[];
+  for(let i=0;i<sides;i++){
+    const a=2*Math.PI*i/sides;
+    ring.push([lon+radius*Math.cos(a)/(111320*Math.cos(lat*Math.PI/180)),lat+radius*Math.sin(a)/111320]);
+  }
+  ring.push(ring[0].slice());
+  return {type:'Polygon',coordinates:[ring]};
+}
+function mapDistanceLonLat(a,b){
+  const k=Math.PI/180,x=(b[0]-a[0])*k*Math.cos((a[1]+b[1])/2*k),y=(b[1]-a[1])*k;
+  return Math.hypot(x,y)*6371000;
+}
+function mapRectangle(a,b){
+  return {type:'Polygon',coordinates:[[[a[0],a[1]],[b[0],a[1]],[b[0],b[1]],[a[0],b[1]],[a[0],a[1]]]]};
+}
+// Colour and line choices under the drawing tools.
+function mapShapeStyleControls(host){
+  const row=mapText('div','','map-shape-style');host.appendChild(row);
+  const color=mapSelect(row,'Colour',MAP_SHAPE_COLORS.map(([v,l])=>[v,tr(l)]));
+  const line=mapSelect(row,'Line style',MAP_SHAPE_LINES.map(([v,l])=>[v,tr(l)]));
+  const width=mapSelect(row,'Width',MAP_SHAPE_WIDTHS.map(([v,l])=>[v,tr(l)]));
+  color.id='map-shape-color';line.id='map-shape-line';width.id='map-shape-width';
+  return {
+    value:()=>{const st={};if(color.value)st.c=color.value;if(line.value!=='s')st.s=line.value;if(width.value!=='2')st.w=Number(width.value);return Object.keys(st).length?st:undefined;},
+    set:st=>{color.value=st?.c||'';line.value=st?.s||'s';width.value=String(st?.w||2);}
+  };
 }

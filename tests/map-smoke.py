@@ -121,25 +121,8 @@ with sync_playwright() as playwright:
         time.sleep(0.3)
     assert satellite_requests
     assert page.evaluate("!!mapView.getSource('imagery')")
-    page.evaluate("onSatelliteEstimate({tiles:120,estimatedMB:18,maxZoom:14})")
-    assert "120 tiles" in page.locator("#satellite-estimate").inner_text()
-    page.evaluate("""window.AndroidBridge={estimateSatellite:bounds=>{window.testSatelliteBounds=JSON.parse(bounds);onSatelliteEstimate({tiles:30,estimatedMB:5,maxZoom:14});}};chooseSatelliteArea()""")
-    assert page.evaluate("window.testSatelliteBounds"), (errors, page.locator("#map-status").inner_text())
-    assert len(page.evaluate("window.testSatelliteBounds")) == 4
-    assert "30 tiles" in page.locator("#satellite-estimate").inner_text()
-    page.evaluate("document.getElementById('map-import-dialog').showModal();onSatelliteAccount(true,true,'…12345678')")
-    assert page.locator("#satellite-logoff").is_visible()
-    assert page.locator("#satellite-forget").is_visible()
-    page.evaluate("""AndroidBridge.logOffSatelliteAccount=()=>{window.testLoggedOff=true};
-        document.getElementById('satellite-client-secret').value='temporary secret';logOffSatelliteAccount()""")
-    assert page.evaluate("window.testLoggedOff")
-    assert page.locator("#satellite-client-secret").input_value() == ""
-    page.evaluate("onSatelliteAccount(true,false,'…12345678')")
-    assert page.locator("#satellite-login").is_visible()
-    page.evaluate("""window.confirm=()=>true;AndroidBridge.forgetSatelliteAccount=()=>{window.testForgot=true};
-        document.getElementById('satellite-client-secret').value='temporary secret';forgetSatelliteAccount()""")
-    assert page.evaluate("window.testForgot")
-    assert page.locator("#satellite-client-secret").input_value() == ""
+    # The Copernicus download/account screen was removed in 0.10.36; its page callbacks must stay harmless no-ops.
+    page.evaluate("onSatelliteEstimate({tiles:120,estimatedMB:18,maxZoom:14});onSatelliteAccount(true,true,'x');onSatelliteProgress(1,2)")
     assert not errors, errors
     browser.close()
 server.shutdown()

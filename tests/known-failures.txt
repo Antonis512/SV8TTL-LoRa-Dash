@@ -1,9 +1,2 @@
 # Tests that fail today. They still run, but do not fail the build.
 # Remove a line once its test passes (the runner tells you when).
-
-# Python: the inline Java probes no longer match the app code
-backup-provider-smoke.py
-map-metadata-migration.py
-running-notification-smoke.py
-# Python: map UI smoke test
-map-smoke.py

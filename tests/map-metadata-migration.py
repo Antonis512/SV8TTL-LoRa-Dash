@@ -73,5 +73,7 @@ map_source = (root / "src/main/java/MapData.java").read_text()
 snapshot_query = re.search(r'rawQuery\("(SELECT n\.radio[^"\n]+)"', map_source).group(1)
 row = db.execute(snapshot_query).fetchone()
 assert row[10:] == (1700000010000, 1700000000000, 1700000020000, 13, "mt_snapshot"), row
-assert 'null, 19)' in source and 'if(oldVersion<19)addMapPositionMetadata(db)' in source
+# The database version has moved on since this migration (19); it must stay at or above it.
+version = int(re.search(r'"chat-history\.db", null, (\d+)\)', source).group(1))
+assert version >= 19 and 'if(oldVersion<19)addMapPositionMetadata(db)' in source, version
 print("Map metadata migration passed: legacy coordinates/history preserved, no invented timestamps, idempotent columns, and actual snapshot SQL retains precision/provenance")

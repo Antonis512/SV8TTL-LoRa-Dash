@@ -14,7 +14,8 @@ public class FavoriteProtocolSmoke {
         long[] now={0};List<String> states=new ArrayList<>(),results=new ArrayList<>();
         RadioProtocol.Events e=(RadioProtocol.Events)Proxy.newProxyInstance(RadioProtocol.Events.class.getClassLoader(),new Class[]{RadioProtocol.Events.class},(p,m,v)->{
             if(m.getName().equals("favorite"))states.add(v[0]+":"+v[1]);
-            if(m.getName().equals("favoriteResult"))results.add(v[2]+":"+v[3]);return null;
+            if(m.getName().equals("favoriteResult"))results.add(v[2]+":"+v[3]);
+            if(m.getName().equals("radioRemoved"))results.add("removed:"+v[0]+":"+v[1]);return null;
         });
         FavoriteAdmin mt=new FavoriteAdmin(false,()->now[0]);mt.ownNode(123);
         byte[] read=mt.start("!abcdef12",true,null);
@@ -64,6 +65,24 @@ public class FavoriteProtocolSmoke {
         live.receive(contact,e);check(live.nextCommand()[0]==9,"MC receive loop emits update");
         live.receive(new byte[]{0},e);check(live.nextCommand()[0]==30,"MC receive loop emits verification");
         contact[34]&=0xfe;live.receive(contact,e);check(states.contains("abababababab:false"),"MC receive loop reports confirmed removal");
+        // 30-day clean-up: delete an old node from the radio's own list.
+        FavoriteAdmin mtRemove=new FavoriteAdmin(false,()->now[0]);mtRemove.ownNode(123);
+        rejects(()->mtRemove.startRemove(String.format("!%08x",123),null));
+        read=mtRemove.startRemove("!abcdef12",null);mtRemove.receiveMt(123,6,request(read),owner,e);write=mtRemove.next();
+        check(number(body(write),38)==0xabcdef12L&&number(body(write),39)==0&&Arrays.equals(bytes(body(write),101),new byte[]{7,8}),"MT remove_by_nodenum with passkey");
+        int before=states.size();mtRemove.receiveMt(123,5,request(write),new byte[0],e);
+        check(!mtRemove.active()&&results.get(results.size()-1).equals("removed:!abcdef12:true")&&states.size()==before,"MT removal confirmed by local ACK, no favorite change");
+        read=mtRemove.startRemove("!abcdef12",null);mtRemove.receiveMt(123,6,request(read),owner,e);write=mtRemove.next();
+        mtRemove.receiveMt(123,5,request(write),new ProtoWire.Writer().varint(3,3).build(),e);
+        check(results.get(results.size()-1).equals("removed:!abcdef12:false"),"MT removal rejection reported");
+        FavoriteAdmin mcRemove=new FavoriteAdmin(true,()->now[0]);
+        rejects(()->mcRemove.startRemove(id,null));
+        byte[] remove=mcRemove.startRemove(id,key);
+        check(remove.length==33&&remove[0]==15&&Arrays.equals(Arrays.copyOfRange(remove,1,33),key),"MC CMD_REMOVE_CONTACT with public key");
+        check(mcRemove.blocked(),"MC removal blocks other node updates");
+        mcRemove.receiveMc(new byte[]{0},e);check(!mcRemove.active()&&results.get(results.size()-1).equals("removed:"+id+":true")&&mcRemove.next()==null,"MC removal confirmed by OK");
+        mcRemove.startRemove(id,key);mcRemove.receiveMc(new byte[]{1,2},e);check(results.get(results.size()-1).equals("removed:"+id+":false"),"MC removal error reported");
+        mcRemove.startRemove(id,key);now[0]+=16000;mcRemove.poll(e);check(mcRemove.blocked()&&results.get(results.size()-1).equals("removed:"+id+":false"),"MC removal timeout locks ambiguous stream");
         System.out.println("Favorite protocol checks passed");
     }
 }

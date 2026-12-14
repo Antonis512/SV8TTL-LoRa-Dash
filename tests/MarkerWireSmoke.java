@@ -44,6 +44,21 @@ public class MarkerWireSmoke {
   check(((Long)seen.get(0)[10])==1_800_000_000L&&!((Boolean)seen.get(0)[6]),"waypoint expiry reaches the app, not as a delete");
   byte[] delete=new MeshtasticProtocol().waypointCommand("x","Gate","",37.9,23.7,0,"",0,1);
   check(java.util.Arrays.toString(delete).contains("32, 1,"),"delete waypoint carries expire=1");
+  // Symbol types: affiliation letter + 2-letter type; older codes unchanged.
+  check(MeshCoreMarker.symbolCode("friendly-medical").equals("fmd")&&MeshCoreMarker.symbolName("fmd").equals("friendly-medical"),"typed symbol code");
+  check(MeshCoreMarker.symbolName("hlc").equals("hostile-police")&&MeshCoreMarker.symbolName("f").equals("friendly"),"typed and plain codes");
+  check(MeshCoreMarker.symbolName("fzz").equals("mark")&&MeshCoreMarker.symbolCode("mark-medical").isEmpty()&&MeshCoreMarker.symbolCode("friendly-cat").isEmpty(),"unknown types");
+  for(int i=0;i<MeshCoreMarker.FUNCTIONS.length;i++)for(String a:new String[]{"friendly","hostile","neutral","unknown"}){
+   String name=a+"-"+MeshCoreMarker.FUNCTION_NAMES[i];check(MeshCoreMarker.symbolName(MeshCoreMarker.symbolCode(name)).equals(name),"round trip "+name);}
+  String typed=MeshCoreMarker.encode(37.9,23.7,"Aid","neutral-medical","Tent");
+  check(typed.equals("m:37.900000,23.700000|Aid|poi|nmd|Tent"),"typed marker "+typed);
+  check(MeshCoreMarker.parse("a",typed,false).symbol.equals("neutral-medical"),"typed marker parsed");
+  // Meshtastic: the affiliation is the icon; the type is a readable tag in the description.
+  check(MeshtasticProtocol.waypointIcon("hostile-drone")==0x1F534,"typed icon");
+  check(MeshCoreMarker.waypointDescription("friendly-medical","Tent").equals("[Medical] Tent")&&MeshCoreMarker.waypointDescription("friendly","Tent").equals("Tent"),"waypoint tag");
+  String[] back=MeshCoreMarker.fromWaypoint("friendly","[medical] Tent");check(back[0].equals("friendly-medical")&&back[1].equals("Tent"),"waypoint tag read");
+  back=MeshCoreMarker.fromWaypoint("mark","[Medical] Tent");check(back[0].equals("mark")&&back[1].equals("[Medical] Tent"),"no tag without affiliation");
+  back=MeshCoreMarker.fromWaypoint("friendly","[Note] x");check(back[0].equals("friendly")&&back[1].equals("[Note] x"),"unknown tag kept as text");
   System.out.println("Marker wire: plain, extended and shared MeshCore markers, delete messages, Meshtastic waypoint icons and expiry passed");
  }
 }

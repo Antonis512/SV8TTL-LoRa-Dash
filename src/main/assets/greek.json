@@ -2246,5 +2246,18 @@
   "Rectangle: tap two opposite corners. Circle: tap the centre, then a point on the edge.": "Ορθογώνιο: πατήστε δύο απέναντι γωνίες. Κύκλος: πατήστε το κέντρο και μετά ένα σημείο στην περιφέρεια.",
   "Tap one corner of the rectangle.": "Πατήστε μία γωνία του ορθογωνίου.",
   "Tap the centre of the circle.": "Πατήστε το κέντρο του κύκλου.",
-  "Needs 1 message · circle, radius ${radius} m": "Χρειάζεται 1 μήνυμα · κύκλος, ακτίνα ${radius} m"
+  "Needs 1 message · circle, radius ${radius} m": "Χρειάζεται 1 μήνυμα · κύκλος, ακτίνα ${radius} m",
+  "Infantry": "Πεζικό",
+  "Armour": "Τεθωρακισμένα",
+  "Reconnaissance": "Αναγνώριση",
+  "Engineer": "Μηχανικό",
+  "Medical": "Υγειονομικό",
+  "Supply": "Εφοδιασμός",
+  "Signal": "Διαβιβάσεις",
+  "Vehicle": "Όχημα",
+  "Helicopter": "Ελικόπτερο",
+  "Aircraft": "Αεροσκάφος",
+  "Drone": "Drone",
+  "Boat": "Σκάφος",
+  "Police": "Αστυνομία"
 }

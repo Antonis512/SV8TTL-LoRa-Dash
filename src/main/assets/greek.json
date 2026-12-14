@@ -2,7 +2,6 @@
   "Enable Bluetooth?": "Ενεργοποίηση Bluetooth;",
   "Enable Bluetooth": "Ενεργοποίηση Bluetooth",
   "Bluetooth is off. Turn it on to connect a Bluetooth radio?": "Το Bluetooth είναι απενεργοποιημένο. Θέλετε να το ενεργοποιήσετε για να συνδεθείτε με ασύρματο;",
-  "Do not ask me again": "Να μην ερωτηθώ ξανά",
   "Bluetooth is off. Turn it on in Android settings to connect a Bluetooth radio.": "Το Bluetooth είναι απενεργοποιημένο. Ενεργοποιήστε το από τις ρυθμίσεις Android για να συνδεθείτε με ασύρματο.",
   "· Battery:": "· Μπαταρία:",
   "· Connected": "· Συνδεδεμένο",
@@ -2133,5 +2132,14 @@
   "No reply within ": "Δεν ελήφθη απάντηση εντός ",
   " seconds.": " δευτερολέπτων.",
   "No usable coordinates in the reply.": "Η απάντηση δεν περιέχει έγκυρες συντεταγμένες.",
-  "No node information in the reply.": "Η απάντηση δεν περιέχει στοιχεία κόμβου."
+  "No node information in the reply.": "Η απάντηση δεν περιέχει στοιχεία κόμβου.",
+  "Yes": "Ναι",
+  "YES and do not ask again": "ΝΑΙ και να μην ερωτηθώ ξανά",
+  "NO and do not ask again": "ΟΧΙ και να μην ερωτηθώ ξανά",
+  "Bluetooth is off. Turn it on in Android settings, or change this in Config → Add Radio Connections.": "Το Bluetooth είναι απενεργοποιημένο. Ενεργοποιήστε το από τις ρυθμίσεις Android ή αλλάξτε αυτή την επιλογή στις Ρυθμίσεις → Προσθήκη συνδέσεων.",
+  "When Bluetooth is off": "Όταν το Bluetooth είναι απενεργοποιημένο",
+  "Ask me every time": "Ερώτηση κάθε φορά",
+  "Turn it on without asking": "Ενεργοποίηση χωρίς ερώτηση",
+  "Never turn it on": "Να μην ενεργοποιείται ποτέ",
+  "Never turn it on: you turn Bluetooth on yourself from Android quick settings. On Android 13 and newer, Android always shows its own short prompt before Bluetooth turns on; apps are not allowed to skip it.": "Να μην ενεργοποιείται ποτέ: ενεργοποιείτε το Bluetooth εσείς από τις γρήγορες ρυθμίσεις του Android. Σε Android 13 και νεότερο, το Android εμφανίζει πάντα τη δική του σύντομη ερώτηση πριν ενεργοποιηθεί το Bluetooth· οι εφαρμογές δεν επιτρέπεται να την παραλείψουν."
 }

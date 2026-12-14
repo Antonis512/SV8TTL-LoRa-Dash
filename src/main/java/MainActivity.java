@@ -418,6 +418,36 @@ public final class MainActivity extends Activity {
             }
         }
     };
+    // What to do when a Bluetooth radio is needed and Bluetooth is off: ask, turn it on, or leave it off.
+    private static final String BLUETOOTH_ASK="ask", BLUETOOTH_ALWAYS="always", BLUETOOTH_NEVER="never";
+    private String bluetoothEnableChoice() {
+        android.content.SharedPreferences prefs=getPreferences(0);
+        // 0.10.56 stored a one-way "Do not ask me again" that meant "never". Ask those users once more.
+        if(prefs.contains("skip_bluetooth_enable_prompt"))prefs.edit().remove("skip_bluetooth_enable_prompt").apply();
+        String choice=prefs.getString("bluetooth_enable_choice",BLUETOOTH_ASK);
+        return BLUETOOTH_ALWAYS.equals(choice)||BLUETOOTH_NEVER.equals(choice)?choice:BLUETOOTH_ASK;
+    }
+    private void setBluetoothEnableChoiceValue(String choice) {
+        if(!BLUETOOTH_ALWAYS.equals(choice)&&!BLUETOOTH_NEVER.equals(choice))choice=BLUETOOTH_ASK;
+        getPreferences(0).edit().putString("bluetooth_enable_choice",choice).remove("skip_bluetooth_enable_prompt").apply();
+    }
+    private void turnOnBluetooth() {
+        if(bluetoothEnabled()||pendingBleActions.isEmpty()){finishBluetoothActivation();return;}
+        // Android 12 and older let the app turn Bluetooth on directly. Apps targeting Android 13+
+        // cannot, so there Android shows its own short "Allow?" prompt instead.
+        if(Build.VERSION.SDK_INT<33){
+            try {
+                BluetoothAdapter adapter=bluetoothAdapter();
+                if(adapter!=null&&adapter.enable()){
+                    waitingForBluetoothOn=true;
+                    main.postDelayed(bluetoothActivationTimeout,15000);
+                    return;
+                }
+            }catch(SecurityException denied){debug("Direct Bluetooth activation refused; asking Android");}
+        }
+        try {startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE),ENABLE_BLUETOOTH);}
+        catch(ActivityNotFoundException|SecurityException error){rejectBleRequests("Cannot request Bluetooth activation. Turn it on in Android settings, then connect again.");}
+    }
     private void queueBle(String key,boolean scan,Runnable action) {
         if(closing)return;
         pendingBleActions.put(key,action);bleNeedsScan|=scan;continueBleRequests();publish();
@@ -447,22 +477,20 @@ public final class MainActivity extends Activity {
         if(!missing.isEmpty()) {blePermissionPending=true;requestPermissions(missing.toArray(new String[0]),BLE_PERMISSIONS);return;}
         if(!bluetoothEnabled()) {
             reconcileBleState();publish();bleEnablePending=true;
-            String offMessage="Bluetooth is off. Turn it on in Android settings to connect a Bluetooth radio.";
-            if(getPreferences(0).getBoolean("skip_bluetooth_enable_prompt",false)){
-                rejectBleRequests(offMessage,false);
+            String choice=bluetoothEnableChoice();
+            if(BLUETOOTH_NEVER.equals(choice)){
+                rejectBleRequests("Bluetooth is off. Turn it on in Android settings, or change this in Config → Add Radio Connections.",false);
                 return;
             }
+            if(BLUETOOTH_ALWAYS.equals(choice)){turnOnBluetooth();return;}
+            String offMessage="Bluetooth is off. Turn it on in Android settings to connect a Bluetooth radio.";
+            // Four answers do not fit AlertDialog's three buttons, so they are shown as a list.
+            String[] answers={ui("Yes"),ui("YES and do not ask again"),ui("No"),ui("NO and do not ask again")};
             new AlertDialog.Builder(this).setTitle(ui("Enable Bluetooth?"))
-                .setMessage(ui("Bluetooth is off. Turn it on to connect a Bluetooth radio?"))
-                .setPositiveButton(ui("Enable Bluetooth"),(dialog,which)->{
-                    if(bluetoothEnabled()||pendingBleActions.isEmpty()){finishBluetoothActivation();return;}
-                    try {startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE),ENABLE_BLUETOOTH);}
-                    catch(ActivityNotFoundException|SecurityException error){rejectBleRequests("Cannot request Bluetooth activation. Turn it on in Android settings, then connect again.");}
-                })
-                .setNegativeButton(android.R.string.cancel,(dialog,which)->rejectBleRequests(offMessage,false))
-                .setNeutralButton(ui("Do not ask me again"),(dialog,which)->{
-                    getPreferences(0).edit().putBoolean("skip_bluetooth_enable_prompt",true).apply();
-                    rejectBleRequests(offMessage,false);
+                .setItems(answers,(dialog,which)->{
+                    if(which==1||which==3)setBluetoothEnableChoiceValue(which==1?BLUETOOTH_ALWAYS:BLUETOOTH_NEVER);
+                    if(which<=1)turnOnBluetooth();
+                    else rejectBleRequests(offMessage,false);
                 })
                 .setOnCancelListener(dialog->rejectBleRequests(offMessage,false)).show();
             return;
@@ -2480,6 +2508,9 @@ public final class MainActivity extends Activity {
                 publish();
             });
         }
+        @JavascriptInterface public void setBluetoothEnableChoice(String choice) {
+            main.post(() -> {setBluetoothEnableChoiceValue(choice);publish();});
+        }
         @JavascriptInterface public void setBackgroundMessageNotifications(boolean enabled) {
             main.post(() -> {
                 getPreferences(0).edit().putBoolean("background_message_notifications",enabled).apply();
@@ -3849,6 +3880,7 @@ public final class MainActivity extends Activity {
             data.put("myNodes",myNodes).put("audioEnabled",getPreferences(0).getBoolean("message_audio",true));
             data.put("notificationSilences",notificationSilences());
             data.put("newNodeAlerts",getPreferences(0).getBoolean("new_node_alerts",true));
+            data.put("bluetoothEnableChoice",bluetoothEnableChoice());
             data.put("backgroundMessageNotifications",getPreferences(0).getBoolean("background_message_notifications",false))
                     .put("messageNotificationsAllowed",MessageNotifications.allowed(this));
             JSONObject sound=new JSONObject().put("mode",getPreferences(0).getString("sound_mode","separate"));

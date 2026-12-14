@@ -321,3 +321,11 @@ Signal samples now use that same phone receipt time to associate the receiving r
 Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQualitySmoke and node-reception.cjs, including the reported -11 dB / -116 dBm phone-time sample with Long Fast and a rated SNR. APK build remains deferred at the user's request. On-device verification of new samples after installing a future build remains pending.
 
 6 December 2026 publication validation: user authorized APK build and GitHub update. Version 0.10.48 (75) assembled successfully; application ID retained and APK signing certificate matches the previous distributed APK. Update manifest records the built artifact size and SHA-256. Physical checks listed above remain pending.
+
+## Bluetooth-off choices (replaces 0.10.56 "Do not ask me again")
+
+1. Upgrade a phone where 0.10.56's "Do not ask me again" was pressed. With Bluetooth off, tap Scan new: the app must ask again, now with Yes / YES and do not ask again / No / NO and do not ask again. Config → Add Radio Connections → When Bluetooth is off must show "Ask me every time".
+2. Yes: Bluetooth turns on (Android 13+: after Android's own Allow prompt) and the radio connects. No: nothing turns on, a short notice appears, next attempt asks again.
+3. YES and do not ask again: next time with Bluetooth off, no app question. Android 8–12 turns Bluetooth on directly; Android 13+ shows only Android's own Allow prompt. Setting shows "Turn it on without asking".
+4. NO and do not ask again: next time no question; notice points to Config → Add Radio Connections. Setting shows "Never turn it on". Change it back to "Ask me every time" and confirm the question returns.
+5. Repeat 1–4 in Greek. Restart the app between steps; the choice must persist.

@@ -1759,11 +1759,12 @@ public final class MainActivity extends Activity {
         /** A long CoT event for ATAK sent in several packets; more are sent only when an ATAK receiver asks for them. */
         final class FountainSend {
             final byte[] typed;final int id,k,channel,gen;final String peer;int next,bursts;
-            final Runnable forget=()->fountainSends.remove(this.id);
+            final Runnable forget=this::forget;
             FountainSend(byte[] typed,int channel,String peer){
                 this.typed=typed;this.channel=channel;this.peer=peer==null?"":peer;gen=generation;
                 id=AtakFountain.newTransferId(ownId);k=AtakFountain.blocks(typed.length);
             }
+            void forget(){fountainSends.remove(id);}
             int start(){fountainSends.put(id,this);int count=AtakFountain.firstSend(k);burst(count);return count;}
             void burst(int count){
                 bursts++;main.removeCallbacks(forget);

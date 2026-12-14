@@ -26,8 +26,10 @@ function mapShapeData(item,expires=0){
   return code+'|'+name+'|'+mapShapePolyline(mapShapePoints(item.geometry,item.circle));
 }
 // Same split as MapShapeShare.messages: by UTF-8 bytes, never next to a space.
-function mapShapeMessages(item,limit,id='xxx',expires=0){
-  const data=Array.from(mapShapeData(item,expires)),room=limit-mapShapeBytes(`ov:${id}:1/1:`);
+function mapShapeMessages(item,limit,id='xxx',expires=0){return mapSplitMessages(mapShapeData(item,expires),limit,id);}
+// Long marks use the same parts (MapShapeShare.messages).
+function mapSplitMessages(text,limit,id='xxx'){
+  const data=Array.from(text),room=limit-mapShapeBytes(`ov:${id}:1/1:`);
   if(room<8)return [];
   const chunks=[];let start=0;
   while(start<data.length){
@@ -96,6 +98,8 @@ function mapShapeChatText(text){
   const part=/^ov:[0-9a-z]{3}:([1-9])\/([1-9]):(.+)$/u.exec(text||'');
   if(!part)return null;
   const [,index,count,chunk]=part;
+  const mark=index==='1'?/^m:[^|]*\|([^|]*)\|/.exec(chunk):null;
+  if(mark)return '📍 '+tr('Mark')+' «'+mark[1]+'» · '+trTemplate('part ${index} of ${count}',[index,count]);
   const head=index==='1'?/^([LAG])(?:,[^|]*)?\|([^|]*)\|/.exec(chunk):null;
   const kinds={L:'Line',A:'Area',G:'Geofence'};
   const label=head?tr(kinds[head[1]])+' «'+head[2]+'»':tr('Map shape');

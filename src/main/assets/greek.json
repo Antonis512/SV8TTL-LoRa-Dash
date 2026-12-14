@@ -2291,5 +2291,11 @@
   "1 item matches.": "Ταιριάζει 1 στοιχείο.",
   "items match.": "στοιχεία ταιριάζουν.",
   "Delete from this phone:": "Διαγραφή από αυτό το κινητό:",
-  "Could not mute the channel": "Δεν ήταν δυνατή η σίγαση του καναλιού"
+  "Could not mute the channel": "Δεν ήταν δυνατή η σίγαση του καναλιού",
+  "Mark": "Σημείο",
+  "Too long: the name can have up to 100 characters and the description up to 200.": "Πολύ μεγάλο: το όνομα έως 100 χαρακτήρες και η περιγραφή έως 200.",
+  "Needs ${count} messages; the most is ${max}. Shorten the name or description.": "Χρειάζεται ${count} μηνύματα· το μέγιστο είναι ${max}. Συντομεύστε το όνομα ή την περιγραφή.",
+  "Needs ${count} messages · ${used} bytes · other apps show them as text": "Χρειάζεται ${count} μηνύματα · ${used} bytes · άλλες εφαρμογές τα δείχνουν ως κείμενο",
+  "This mark needs too many messages. Shorten the name or description.": "Το σημείο χρειάζεται πάρα πολλά μηνύματα. Συντομεύστε το όνομα ή την περιγραφή.",
+  "Mark queued for sending. Messages: ": "Το σημείο μπήκε στην ουρά αποστολής. Μηνύματα: "
 }

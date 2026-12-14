@@ -154,6 +154,12 @@ final class MeshCoreMarker {
         return expires > 0 ? marker + "|" + expiryCode(expires) : marker;
     }
 
+    /** Whether the title and note stay within what a receiver accepts (100 and 200 characters). */
+    static boolean fitsParts(String title, String note) {
+        String t = clean(title), n = clean(note);
+        return !t.isEmpty() && t.codePointCount(0, t.length()) <= 100 && n.codePointCount(0, n.length()) <= 200;
+    }
+
     static int bytes(String text) {
         return text.getBytes(StandardCharsets.UTF_8).length;
     }

@@ -70,6 +70,17 @@ public class MapShapeShareSmoke {
   for(String bad:new String[]{"A|x|_p~iF~ps|U","X|x|_p~iF~ps|U_ulLnnqC","G||_p~iF~ps|U_ulLnnqC_mqNvxq`@","G|x|_p~iF~ps|"}){
    boolean failed=false;try{MapShapeShare.decode(bad);}catch(RuntimeException e){failed=true;}check(failed,"rejects "+bad);
   }
+  // A mark too long for one message goes in the same parts; the joined text is the usual marker.
+  String note="Νερό και σκιά δίπλα στο εκκλησάκι, η πηγή τρέχει όλο το χρόνο, προσοχή στον κατήφορο";
+  check(MeshCoreMarker.fitsParts("Πηγή",note)&&!MeshCoreMarker.fitsParts("Πηγή",note+note+note),"mark part limits");
+  String marker=MeshCoreMarker.encode(37.985,23.727,"Πηγή","friendly-medical",note,"k3p",1_800_000_000_000L);
+  List<String> markParts=MapShapeShare.messages("k3p",marker,120);
+  check(markParts.size()>1&&markParts.size()<=MapShapeShare.MAX_MESSAGES,"mark parts "+markParts.size());
+  MapShapeShare.Assembler m=new MapShapeShare.Assembler();String markJoined=null;
+  for(int i=markParts.size()-1;i>=0;i--)markJoined=m.accept("alpha",MapShapeShare.parse(markParts.get(i)),0);
+  check(marker.equals(markJoined),"mark joined");
+  MeshCoreMarker fromParts=MeshCoreMarker.parse("Alpha",markJoined,true);
+  check(fromParts!=null&&fromParts.note.equals(note)&&fromParts.symbol.equals("friendly-medical")&&fromParts.share.equals("k3p"),"mark from parts");
   check(MapShapeShare.parse("ov:abc:3/2:x")==null&&MapShapeShare.parse("hello")==null&&MapShapeShare.parse("ov:ABC:1/1:x")==null,"bad headers");
   System.out.println("Map shape share: polyline, split without edge spaces, out-of-order reassembly, expiry and decode passed");
  }

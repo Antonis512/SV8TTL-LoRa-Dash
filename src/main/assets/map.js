@@ -646,7 +646,10 @@ function mapTool(name){
     instruction('1. Tap a point on Map or enter coordinates. 2. Give it a name and save. 3. Optionally send an MT waypoint or an MC marker message to a channel or directly to a contact.');
     instruction('The description is sent with the mark and shown in a label next to its pin. Tap the pin to hide or show the label.');
     const title=markInput(host,'Name','text'),desc=markInput(host,'Description','text');
-    const symbol=mapSelect(host,'Symbol',MARK_SYMBOLS.map(([value,label])=>[value,tr(label)]));symbol.id='map-mark-symbol';
+    const affiliation=mapSelect(host,'Symbol',MARK_SYMBOLS.map(([value,label])=>[value,tr(label)]));affiliation.id='map-mark-symbol';
+    const type=mapSelect(host,'Type',[['',tr('None')],...MARK_FUNCTIONS.map(([value,,label])=>[value,tr(label)])]);type.id='map-mark-type';
+    const symbolValue=()=>affiliation.value==='mark'||!type.value?affiliation.value:affiliation.value+'-'+type.value;
+    affiliation.onchange=()=>{type.parentElement.hidden=affiliation.value==='mark';};affiliation.onchange();
     const lat=markInput(host,'Latitude','number'),lon=markInput(host,'Longitude','number');
     lat.step=lon.step='any';
     const position=mapText('p','');position.id='map-mark-position';position.setAttribute('role','status');
@@ -669,11 +672,12 @@ function mapTool(name){
     const save=mapButton(host,tr('Save mark'),()=>{const latitude=Number(lat.value),longitude=Number(lon.value);if(!title.value.trim()||!lat.value||!lon.value||!Number.isFinite(latitude)||!Number.isFinite(longitude)||latitude<-90||latitude>90||longitude<-180||longitude>180){mapNotice(tr('Enter a name and valid latitude/longitude.'));return;}
       // Editing keeps the id and share id, so sending again updates the mark for receivers.
       const base=editing?mapData.items.find(i=>i.id===editing)||{}:{id:crypto.randomUUID(),created:Date.now()};
-      AndroidBridge.saveMapItem(JSON.stringify({...base,kind:'mark',title:title.value.trim(),description:desc.value.trim(),symbol:symbol.value,geometry:{type:'Point',coordinates:[longitude,latitude]},enabled:true,edited:Date.now()}));
+      AndroidBridge.saveMapItem(JSON.stringify({...base,kind:'mark',title:title.value.trim(),description:desc.value.trim(),symbol:symbolValue(),geometry:{type:'Point',coordinates:[longitude,latitude]},enabled:true,edited:Date.now()}));
       if(editing){mapNotice(base.sent?tr('Saved. Send it again to update it for everyone who received it.'):tr('Saved.'));editing=null;save.textContent=tr('Save mark');}});
     save.id='map-mark-save';
     host.editMark=item=>{
-      editing=item.id;title.value=item.title;desc.value=item.description||'';symbol.value=markSymbol(item);
+      editing=item.id;title.value=item.title;desc.value=item.description||'';
+      const chosen=markSymbol(item);affiliation.value=markAffiliation(chosen);type.value=markFunction(chosen)?.[0]||'';affiliation.onchange();
       position.fill(item.geometry.coordinates[1],item.geometry.coordinates[0],'');
       save.textContent=tr('Save changes');title.scrollIntoView({block:'center'});
     };
@@ -682,7 +686,6 @@ function mapTool(name){
     const mode=mapSelect(host,tr('Destination'),[['channel',tr('Channel')],['direct',tr('Direct message')]]);
     const channel=mapSelect(host,tr('Channel'),[]);
     const peer=mapSelect(host,tr('Recipient'),[]);
-    const hint=mapChannelHint(host,channel);
     const expiry=mapExpirySelect(host);
     const button=mapButton(host,tr('Send mark'),()=>{
       const direct=mode.value==='direct';
@@ -701,7 +704,7 @@ function mapTool(name){
       mapChoices(channel,mapPrivateChannels(selected).map(c=>[String(c.index),c.name]));
       const direct=mode.value==='direct';
       channel.parentElement.hidden=direct;
-      peer.parentElement.hidden=!direct;hint(selected);
+      peer.parentElement.hidden=!direct;
       const contacts=direct&&selected?selected.nodes.filter(n=>nodeMessageable(selected.radio,n)):[];
       mapChoices(peer,[['',tr('Choose a recipient')],...contacts.map(n=>[n.id,(n.name||n.id)+(n.name&&n.name!==n.id?' · '+n.id:'')])]);
       button.textContent=selected?.radio==='mc'?tr('Send MC marker message'):tr('Send waypoint by radio');

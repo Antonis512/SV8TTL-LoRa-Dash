@@ -686,7 +686,6 @@ function mapTool(name){
     const mode=mapSelect(host,tr('Destination'),[['channel',tr('Channel')],['direct',tr('Direct message')]]);
     const channel=mapSelect(host,tr('Channel'),[]);
     const peer=mapSelect(host,tr('Recipient'),[]);
-    const hint=mapChannelHint(host,channel);
     const expiry=mapExpirySelect(host);
     const button=mapButton(host,tr('Send mark'),()=>{
       const direct=mode.value==='direct';
@@ -705,7 +704,7 @@ function mapTool(name){
       mapChoices(channel,mapPrivateChannels(selected).map(c=>[String(c.index),c.name]));
       const direct=mode.value==='direct';
       channel.parentElement.hidden=direct;
-      peer.parentElement.hidden=!direct;hint(selected);
+      peer.parentElement.hidden=!direct;
       const contacts=direct&&selected?selected.nodes.filter(n=>nodeMessageable(selected.radio,n)):[];
       mapChoices(peer,[['',tr('Choose a recipient')],...contacts.map(n=>[n.id,(n.name||n.id)+(n.name&&n.name!==n.id?' · '+n.id:'')])]);
       button.textContent=selected?.radio==='mc'?tr('Send MC marker message'):tr('Send waypoint by radio');

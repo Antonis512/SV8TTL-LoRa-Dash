@@ -101,16 +101,8 @@ function mapExpirySelect(host){
   menu.classList.add('map-expiry');return menu;
 }
 // Marks, overlays and geofences go only to private channels (or contacts), so only the team can change or delete them.
+// The user guide explains why public channels are not listed.
 const mapPrivateChannels=radio=>(radio?.channels||[]).filter(c=>c.private===true);
-function mapChannelHint(host,channel){
-  const hint=mapText('p','');hint.className='map-channel-hint';channel.parentElement.after(hint);
-  return radio=>{
-    const all=radio?.channels||[],usable=mapPrivateChannels(radio);
-    hint.textContent=!radio||usable.length===all.length?'':usable.length?tr('Public channels are not listed: anyone there could change or delete what you share.'):tr('This radio has no private channel. Send to a contact, or add a private channel.');
-    hint.hidden=!hint.textContent||channel.parentElement.hidden;
-    return usable;
-  };
-}
 const mapExpiryAt=menu=>Number(menu?.value)>0?Date.now()+Number(menu.value)*60000:0;
 const markBytes=text=>new TextEncoder().encode(text).length;
 // What one send of this mark costs on the chosen radio, before pressing Send.

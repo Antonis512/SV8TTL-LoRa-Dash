@@ -518,6 +518,15 @@ function drawMapItems(){
     if(segments.length){mapView.addSource('map-radio-path',{type:'geojson',data:{type:'FeatureCollection',features:segments}});mapView.addLayer({id:'map-radio-path-line',type:'line',source:'map-radio-path',paint:{'line-color':'#b49eff','line-width':3,'line-dasharray':[2,3]}});}
   }
 }
+// A received item becomes this phone's own: the sender's updates, deletes and expiry no longer reach it.
+function keepMapItemLocally(item){
+  const {radio,device,channel,share,expires,sentTo,sent,...own}=item;
+  const id=crypto.randomUUID();
+  AndroidBridge.saveMapItem(JSON.stringify({...own,id,edited:Date.now()}));
+  if(item.kind==='geofence'&&hiddenFences.has(item.id))setFenceVisible(id,false);
+  AndroidBridge.deleteMapItem(item.id);
+  mapNotice(tr('Kept on this phone. The sender can no longer change or remove it.'));
+}
 function editMapItem(item){
   mapTool(item.kind);
   const host=el('map-tool-panel');
@@ -531,6 +540,7 @@ function renderMapItems(){const host=el('map-items');host.replaceChildren();if(!
     else mapButton(actions,tr('Send by radio'),()=>{mapTool(item.kind);const menu=el('map-send-shape');menu.value=item.id;menu.refreshTargets();menu.scrollIntoView({block:'center'});});
     if(item.kind!=='mark')mapButton(actions,item.kind==='geofence'?(item.enabled?tr('Disable alerts'):tr('Enable alerts')):(item.enabled?tr('Turn off'):tr('Turn on')),()=>AndroidBridge.toggleMapItem(item.id,!item.enabled));
     if(!item.radio)mapButton(actions,tr('Edit'),()=>editMapItem(item));
+    else mapButton(actions,tr('Keep on this phone'),()=>keepMapItemLocally(item));
     mapButton(actions,tr('Save file'),()=>AndroidBridge.exportMapItem(item.id));
     mapButton(actions,tr('Delete'),()=>deleteMapItemDialog(item));row.appendChild(actions);host.appendChild(row);
   }

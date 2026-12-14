@@ -58,6 +58,15 @@ const shots=process.env.MAP_SHARE_SHOTS||'';
       if(shots)await page.screenshot({path:path.join(shots,`delete-dialog-${language}-${width}.png`)});
       await dialog.getByRole('button',{name:t('Delete for everyone','Διαγραφή για όλους')}).click();
       assert.deepEqual(await page.evaluate(()=>calls.find(c=>c[0]==='everywhere').slice(1)),['own-1']);
+      // Keep on this phone: a local copy without the sender's share id or expiry; the received item goes.
+      assert.equal(await rows.nth(1).getByRole('button',{name:t('Edit','Επεξεργασία'),exact:true}).count(),0);
+      await rows.nth(1).getByRole('button',{name:t('Keep on this phone','Διατήρηση στο κινητό'),exact:true}).click();
+      const kept=JSON.parse(await page.evaluate(()=>calls.filter(c=>c[0]==='save').at(-1)[1]));
+      assert.notEqual(kept.id,'sh-1');assert.equal(kept.title,'Their mark');assert.equal(kept.from,'Alpha · MeshCore');
+      assert.equal(kept.share,undefined);assert.equal(kept.expires,undefined);assert.equal(kept.radio,undefined);
+      assert.deepEqual(await page.evaluate(()=>calls.filter(c=>c[0]==='delete').at(-1).slice(1)),['sh-1']);
+      assert.match(await page.locator('#map-status').innerText(),t(/sender can no longer change/,/δεν μπορεί πλέον/));
+      await page.evaluate(()=>{calls.length=0;});
       // A received item is only removed here.
       await rows.nth(1).getByRole('button',{name:t('Delete','Διαγραφή'),exact:true}).click();
       assert.deepEqual(await page.evaluate(()=>calls.find(c=>c[0]==='delete').slice(1)),['sh-1']);

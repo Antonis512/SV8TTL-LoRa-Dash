@@ -451,6 +451,15 @@ public final class MainActivity extends Activity {
     }
     /** Tactical Mode (Config): ATAK exchange and military-style map symbols. Off by default. */
     boolean tacticalMode() {return getPreferences(0).getBoolean("tactical_mode",false);}
+    /** Channels whose received map data (marks, overlays, geofences, ATAK) is ignored for a while or until unmuted. */
+    private JSONObject tacticalMutes() {
+        try{return new JSONObject(getPreferences(0).getString("tactical_mutes","{}"));}
+        catch(JSONException error){return new JSONObject();}
+    }
+    boolean tacticalMuted(String radio,String device,int channel) {
+        JSONObject rule=tacticalMutes().optJSONObject(radio+":"+device+":"+channel);if(rule==null)return false;
+        long until=rule.optLong("until",0);return until==-1||until>System.currentTimeMillis();
+    }
     private void setBluetoothEnableChoiceValue(String choice) {
         if(!BLUETOOTH_ALWAYS.equals(choice)&&!BLUETOOTH_NEVER.equals(choice))choice=BLUETOOTH_ASK;
         getPreferences(0).edit().putString("bluetooth_enable_choice",choice).remove("skip_bluetooth_enable_prompt").apply();
@@ -1653,6 +1662,7 @@ public final class MainActivity extends Activity {
                 if(prefix>0){from=text.substring(0,prefix);body=text.substring(prefix+2);part=MapShapeShare.parse(body);}
             }
             if(part==null)return;
+            if(channel>=0&&tacticalMuted(channel))return;
             String radio=meshcore?"mc":"mt";
             String data=shapeParts.accept(radio+"\n"+ownId+"\n"+channel+"\n"+from,part,System.currentTimeMillis());
             if(data==null)return;
@@ -1667,7 +1677,7 @@ public final class MainActivity extends Activity {
                 JSONObject item=new JSONObject().put("id",id).put("kind",shape.kind).put("title",shape.name).put("description","")
                         .put("geometry",shape.geometry).put("enabled",!"geofence".equals(shape.kind)).put("share",part.id).put("expires",shape.expires)
                         .put("style",shape.style==null?JSONObject.NULL:shape.style).put("circle",shape.circle==null?JSONObject.NULL:shape.circle)
-                        .put("from",name+(meshcore?" · MeshCore":" · Meshtastic"))
+                        .put("from",name+(meshcore?" · MeshCore":" · Meshtastic")).put("sender",from)
                         .put("radio",radio).put("device",ownId).put("channel",channel).put("created",time).put("edited",time);
                 mapData.put(item,true);sendMapData();
             }catch(Exception error){debug("Invalid shared map shape ignored: "+error.getMessage());}
@@ -1700,13 +1710,14 @@ public final class MainActivity extends Activity {
                 String id="mc-"+java.util.UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8));
                 // With a share id, a later message from the same sender updates this mark.
                 if(!tracking&&!marker.share.isEmpty()&&trustedForUpdates(channel))id=sharedItemId("mc",ownId,marker.sender,marker.share);
+                if(!tracking&&channel>=0&&tacticalMuted(channel))return;
                 String name=marker.sender;
                 NodeEntry contact=channel<0?knownNodes.get(name):null;
                 if(contact!=null&&!contact.name.isEmpty())name=contact.name;
                 JSONObject point=new JSONObject().put("type","Point")
                         .put("coordinates",new JSONArray().put(marker.longitude).put(marker.latitude));
                 JSONObject item=new JSONObject().put("id",id).put("kind","mark").put("title",tracking?"Location":marker.title)
-                        .put("description",marker.note).put("from",name+" · MeshCore").put("symbol",marker.symbol).put("geometry",point)
+                        .put("description",marker.note).put("from",name+" · MeshCore").put("sender",marker.sender).put("symbol",marker.symbol).put("geometry",point)
                         .put("share",marker.share).put("expires",marker.expires)
                         .put("radio","mc").put("device",ownId).put("channel",channel).put("created",time).put("edited",time);
                 if(tracking)mapData.sharedLocation("mc",ownId,id,trackSender,name,channel,marker.latitude,marker.longitude,time);
@@ -1742,21 +1753,22 @@ public final class MainActivity extends Activity {
                         NodeEntry contact=knownNodes.get(sender);String label=contact==null||contact.name.isEmpty()?sender:contact.name;
                         mapData.sharedLocation("mt",ownId,itemId,sender,label,channel,latitude,longitude,time);
                     }
+                    if(!direct&&!name.trim().equals("Location")&&tacticalMuted(channel))return;
                     NodeEntry from=knownNodes.get(sender);
                     JSONObject item=new JSONObject().put("id",itemId).put("kind","mark")
                             .put("title",name.trim().isEmpty()?"Waypoint from "+sender:name.trim())
                             .put("description",MeshCoreMarker.fromWaypoint(MeshtasticProtocol.waypointSymbol(icon),description)[1].trim())
                             .put("symbol",MeshCoreMarker.fromWaypoint(MeshtasticProtocol.waypointSymbol(icon),description)[0])
-                            .put("from",(from==null||from.name.isEmpty()?sender:from.name)+" · Meshtastic")
+                            .put("from",(from==null||from.name.isEmpty()?sender:from.name)+" · Meshtastic").put("sender",sender)
                             .put("expires",expire>1?expire*1000:0)
                             .put("geometry",new JSONObject().put("type","Point").put("coordinates",new JSONArray().put(longitude).put(latitude)))
-                            .put("radio","mt").put("device",ownId).put("enabled",true)
+                            .put("radio","mt").put("device",ownId).put("channel",direct?-1:channel).put("enabled",true)
                             .put("created",time).put("edited",time);
                     mapData.put(item,true);sendMapData();
                 }catch(JSONException error){debug("Invalid radio waypoint ignored");}
             });
         }
-        @Override public boolean atakEnabled(){return tacticalMode();}
+        @Override public boolean tacticalMuted(int channel){return channel>=0&&MainActivity.this.tacticalMuted(meshcore?"mc":"mt",ownId,channel);}
         final AtakFountain.Receiver fountainReceiver=new AtakFountain.Receiver();
         final Map<Integer,FountainSend> fountainSends=new java.util.HashMap<>();
         /** A long CoT event for ATAK sent in several packets; more are sent only when an ATAK receiver asks for them. */
@@ -1830,7 +1842,7 @@ public final class MainActivity extends Activity {
                         return;
                     }
                     String symbol=CotMarker.symbol(event.type);
-                    if(symbol==null)return;
+                    if(symbol==null||!direct&&tacticalMuted(channel))return;
                     long time=receivedAt>0?receivedAt*1000:System.currentTimeMillis();
                     if(!MapLocationHistory.recent(time,System.currentTimeMillis()))return;
                     String key=radio+"\n"+ownId+"\n"+sender+"\n"+event.uid;
@@ -1841,7 +1853,7 @@ public final class MainActivity extends Activity {
                     String title=event.title.length()>100?event.title.substring(0,100):event.title;
                     JSONObject item=new JSONObject().put("id",id).put("kind","mark").put("title",title)
                             .put("description",event.note.length()>500?event.note.substring(0,500):event.note).put("symbol",symbol)
-                            .put("from",(from==null||from.name.isEmpty()?sender:from.name)+" · Meshtastic (ATAK)").put("expires",expires)
+                            .put("from",(from==null||from.name.isEmpty()?sender:from.name)+" · Meshtastic (ATAK)").put("sender",sender).put("expires",expires)
                             .put("geometry",new JSONObject().put("type","Point").put("coordinates",new JSONArray().put(event.longitude).put(event.latitude)))
                             .put("radio",radio).put("device",ownId).put("channel",direct?-1:channel).put("enabled",true).put("created",time).put("edited",time);
                     mapData.put(item,true);sendMapData();
@@ -1856,11 +1868,12 @@ public final class MainActivity extends Activity {
                 try{
                     long time=receivedAt>0?receivedAt*1000:System.currentTimeMillis();
                     if(!MapLocationHistory.recent(time,System.currentTimeMillis()))return;
+                    if(channel>=0&&tacticalMuted(channel))return;
                     String identity="tak\n"+ownId+"\n"+sender;
                     String id="tak-"+java.util.UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8));
                     mapData.sharedLocation("mt",ownId,id,sender,callsign,channel,latitude,longitude,time);
                     JSONObject item=new JSONObject().put("id",id).put("kind","mark").put("title",callsign).put("description","ATAK")
-                            .put("symbol","friendly").put("from",callsign+" · Meshtastic (ATAK)").put("expires",time+30*60000L)
+                            .put("symbol","friendly").put("from",callsign+" · Meshtastic (ATAK)").put("sender",sender).put("expires",time+30*60000L)
                             .put("geometry",new JSONObject().put("type","Point").put("coordinates",new JSONArray().put(longitude).put(latitude)))
                             .put("radio","mt").put("device",ownId).put("channel",channel).put("enabled",true).put("created",time).put("edited",time);
                     mapData.put(item,true);sendMapData();
@@ -2777,6 +2790,24 @@ public final class MainActivity extends Activity {
                 publish();
             });
         }
+        /** minutes 0 = muted until unmuted. */
+        @JavascriptInterface public void setTacticalMute(String radio,String device,int channel,String label,int minutes){main.post(()->{
+            if(!(radio.equals("mc")||radio.equals("mt"))||device.isEmpty()||channel<0||channel>255||minutes<0||minutes>525600)return;
+            try{JSONObject rules=tacticalMutes(),now=new JSONObject();long time=System.currentTimeMillis();
+                // Drop finished timed mutes while saving.
+                for(java.util.Iterator<String> it=rules.keys();it.hasNext();){String k=it.next();JSONObject r=rules.optJSONObject(k);if(r!=null&&(r.optLong("until",0)==-1||r.optLong("until",0)>time))now.put(k,r);}
+                now.put(radio+":"+device+":"+channel,new JSONObject().put("label",label.length()>120?label.substring(0,120):label).put("until",minutes==0?-1:time+minutes*60000L));
+                getPreferences(0).edit().putString("tactical_mutes",now.toString()).apply();publish();
+            }catch(JSONException error){nodeActionResult(ui("Could not mute the channel"));}
+        });}
+        @JavascriptInterface public void clearTacticalMute(String key){main.post(()->{
+            JSONObject rules=tacticalMutes();rules.remove(key);getPreferences(0).edit().putString("tactical_mutes",rules.toString()).apply();publish();
+        });}
+        /** Deletes several map items on this phone only (Tactical mode clean-up). */
+        @JavascriptInterface public void deleteMapItems(String ids){main.post(()->{
+            try{JSONArray list=new JSONArray(ids);for(int i=0;i<list.length()&&i<5000;i++)mapData.delete(list.getString(i));sendMapData();}
+            catch(JSONException error){debug("Invalid map item list");}
+        });}
         @JavascriptInterface public void setTacticalMode(boolean enabled) {
             main.post(() -> {getPreferences(0).edit().putBoolean("tactical_mode",enabled).apply();publish();sendMapData();});
         }
@@ -4289,7 +4320,7 @@ public final class MainActivity extends Activity {
             data.put("myNodes",myNodes).put("audioEnabled",getPreferences(0).getBoolean("message_audio",true));
             data.put("notificationSilences",notificationSilences());
             data.put("newNodeAlerts",getPreferences(0).getBoolean("new_node_alerts",true));
-            data.put("bluetoothEnableChoice",bluetoothEnableChoice()).put("tacticalMode",tacticalMode());
+            data.put("bluetoothEnableChoice",bluetoothEnableChoice()).put("tacticalMode",tacticalMode()).put("tacticalMutes",tacticalMutes());
             data.put("backgroundMessageNotifications",getPreferences(0).getBoolean("background_message_notifications",false))
                     .put("messageNotificationsAllowed",MessageNotifications.allowed(this));
             JSONObject sound=new JSONObject().put("mode",getPreferences(0).getString("sound_mode","separate"));

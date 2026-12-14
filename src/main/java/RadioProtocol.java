@@ -54,6 +54,8 @@ interface RadioProtocol {
         default void heardPath(long requestId,String[] path,int snr,int rssi) {}
         default void channelPath(int channel,long timestamp,String text,String[] path,int snr,int rssi) {}
         default void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted) {}
+        /** An ATAK user's position from the Meshtastic ATAK plugin; channel -1 when sent to this radio only. */
+        default void takPosition(String sender,String callsign,double latitude,double longitude,int team,long receivedAt,int channel) {}
         default void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted,long receivedAt,int channel) {waypoint(sender,waypointId,name,description,latitude,longitude,deleted);}
         /** expire: Meshtastic waypoint expiry in Unix seconds, 0 for none (1 means deleted). */
         default void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted,long receivedAt,int channel,int icon,long expire) {waypoint(sender,waypointId,name,description,latitude,longitude,deleted,receivedAt,channel);}
@@ -754,6 +756,17 @@ final class MeshtasticProtocol implements RadioProtocol {
                     if(!symbolCode.isEmpty()||!note.isEmpty())location+="|"+symbolCode+"|"+note;
                     if(to==myNode)events.directPacket(channel,sender,location,receivedAt,hops,packetId,0);
                     else events.channelMessage(channel,sender,location,receivedAt,hops,packetId,0);
+                }
+            }
+        } else if (port == 72 && body != null && from != myNode) {
+            // Meshtastic ATAK plugin: an ATAK user's position and chat.
+            TakPacket tak=TakPacket.parse(body);
+            if(tak!=null&&!tak.compressed){
+                if(tak.position)events.takPosition(sender,tak.name(),tak.latitude,tak.longitude,tak.team,receivedAt,to==myNode?-1:channel);
+                if(!tak.message.isEmpty()){
+                    String text=tak.name()+": "+tak.message;
+                    if(to==myNode)events.directPacket(channel,sender,text,receivedAt,hops,packetId,0);
+                    else events.channelMessage(channel,sender,text,receivedAt,hops,packetId,0);
                 }
             }
         } else if (port == 4 && body != null) {

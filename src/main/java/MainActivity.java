@@ -1754,6 +1754,25 @@ public final class MainActivity extends Activity {
                 }catch(JSONException error){debug("Invalid radio waypoint ignored");}
             });
         }
+        /** An ATAK user on the mesh (Meshtastic ATAK plugin): one map mark per sender, kept 30 minutes after the last report. */
+        @Override public void takPosition(String sender,String callsign,double latitude,double longitude,int team,long receivedAt,int channel) {
+            int currentGeneration=generation;
+            main.post(()->{
+                if(generation!=currentGeneration||meshcore||ownId.isEmpty())return;
+                try{
+                    long time=receivedAt>0?receivedAt*1000:System.currentTimeMillis();
+                    if(!MapLocationHistory.recent(time,System.currentTimeMillis()))return;
+                    String identity="tak\n"+ownId+"\n"+sender;
+                    String id="tak-"+java.util.UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8));
+                    mapData.sharedLocation("mt",ownId,id,sender,callsign,channel,latitude,longitude,time);
+                    JSONObject item=new JSONObject().put("id",id).put("kind","mark").put("title",callsign).put("description","ATAK")
+                            .put("symbol","friendly").put("from",callsign+" · Meshtastic (ATAK)").put("expires",time+30*60000L)
+                            .put("geometry",new JSONObject().put("type","Point").put("coordinates",new JSONArray().put(longitude).put(latitude)))
+                            .put("radio","mt").put("device",ownId).put("channel",channel).put("enabled",true).put("created",time).put("edited",time);
+                    mapData.put(item,true);sendMapData();
+                }catch(JSONException error){debug("Invalid ATAK position ignored");}
+            });
+        }
         @Override public void ownPosition(double latitude, double longitude) {
             int currentGeneration = generation;
             main.post(() -> {

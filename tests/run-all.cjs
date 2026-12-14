@@ -101,7 +101,7 @@ async function javaTests(){
  const compile=await run(javaBin('javac'),['-nowarn','-encoding','UTF-8','-d',classes,'-cp',cp,'-sourcepath',path.join(work,'src'),...sources],{timeout:600000});
  if(compile.code!==0)return [{group:'java',name:'(compile)',code:compile.code,out:compile.out,ms:compile.ms}];
  const runCp=[classes,...jars].join(path.delimiter);
- return pool(selected.map(n=>async()=>({group:'java',name:n,...await run(javaBin('java'),['-cp',runCp,'org.overmesh.android.'+n])})));
+ return pool(selected.map(n=>async()=>({group:'java',name:n,...await run(javaBin('java'),['-cp',runCp,'org.overmesh.android.'+n])})),true);
 }
 
 function browserTests(){
@@ -115,8 +115,10 @@ function pythonTests(){
  return pool(names.map(n=>async()=>({group:'python',name:n,...await run(pythonBin(),[path.join(TESTS,n)],{env:{PYTHONUTF8:'1'}})})));
 }
 
-async function pool(jobs){
- const limit=Number(process.env.TEST_JOBS||Math.max(1,Math.min(4,os.cpus().length)));
+// Java tests run in parallel. Browser and Python tests run one at a time by default:
+// several use fixed delays and become flaky when they compete for CPU.
+async function pool(jobs,parallel=false){
+ const limit=Number(process.env.TEST_JOBS||(parallel?Math.max(1,Math.min(4,os.cpus().length)):1));
  const results=[];let next=0;
  async function worker(){while(next<jobs.length){const r=await jobs[next++]();report(r);results.push(r);}}
  await Promise.all(Array.from({length:Math.min(limit,jobs.length)},worker));

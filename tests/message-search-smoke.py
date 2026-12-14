@@ -60,7 +60,8 @@ with sync_playwright() as playwright:
     page.locator("#saved-message-search .message-search-senders input").first.uncheck()
     assert page.evaluate("window.testSearch.selected") == ["sender:!040850bc"]
     page.locator("#saved-message-search input[type=search]").fill("directions")
-    page.wait_for_timeout(300)
+    # Search is debounced (220 ms); wait for the request instead of a fixed delay.
+    page.wait_for_function("() => window.testSearch && window.testSearch.query === 'directions'", timeout=5000)
     assert page.evaluate("window.testSearch.query") == "directions"
     page.locator("#settings-window-history .window-x").click()
     assert not dialog.evaluate("element => element.open")
@@ -75,7 +76,8 @@ with sync_playwright() as playwright:
     page.locator("#channel-search-toggle").click()
     assert page.locator("#channel-message-search input[type=search]").is_visible()
     page.locator("#channel-message-search input[type=search]").fill("meeting")
-    page.wait_for_timeout(300)
+    # Search is debounced (220 ms); wait for the request instead of a fixed delay.
+    page.wait_for_function("() => window.testSearch && window.testSearch.query === 'meeting'", timeout=5000)
     assert page.evaluate("window.testSearch.query") == "meeting"
     assert page.evaluate("window.testSearch.selected") == ["own", "sender:Alice"]
     page.evaluate("""state.left.directs={'!alice':[]};dmSelection={radio:'left',peer:'!alice'};
@@ -85,7 +87,8 @@ with sync_playwright() as playwright:
     page.locator("#dm-search-toggle").click()
     assert page.locator("#dm-message-search input[type=search]").is_visible()
     page.locator("#dm-message-search input[type=search]").fill("directions")
-    page.wait_for_timeout(300)
+    # Search is debounced (220 ms); wait for the request instead of a fixed delay.
+    page.wait_for_function("() => window.testSearch && window.testSearch.query === 'directions'", timeout=5000)
     assert page.evaluate("window.testSearch.query") == "directions"
     assert not errors, errors
     browser.close()

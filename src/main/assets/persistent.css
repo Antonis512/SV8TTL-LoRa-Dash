@@ -14,4 +14,7 @@
 @media(max-height:480px){.composing .persistent-summary{display:none}.composing .persistent-controls{margin:2px 0}}
 
 .persistent-chat-controls{flex-wrap:nowrap;align-items:stretch}
-.persistent-chat-controls button{flex:1 1 0;min-width:0;padding:6px 4px;overflow-wrap:anywhere}
+/* Never break inside a word (e.g. Greek "Εμμένον Μήνυμα"): a button is at least as wide as its longest word, and buttons wrap to another row when the column is too narrow. */
+.persistent-chat-controls{flex-wrap:wrap}
+.persistent-chat-controls button{flex:1 1 0;min-width:min-content;padding:6px 4px;overflow-wrap:normal;word-break:normal;hyphens:manual}
+#member-chat .persistent-chat-controls button{min-width:0}

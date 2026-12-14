@@ -1,7 +1,7 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');const path=require('node:path');
 (async()=>{
- const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH||'C:/Program Files/Google/Chrome/Application/chrome.exe'});
+ const browser=await chromium.launch({headless:true,executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe'});
  try{
   const page=await browser.newPage({viewport:{width:390,height:780}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
@@ -26,7 +26,12 @@ const {pathToFileURL}=require('node:url');const path=require('node:path');
   for(const width of [320,390]){
    await page.setViewportSize({width,height:780});await page.evaluate(()=>{switchTab('chat');selectDmPeer('mt','!abcdef12');});
    const row=await page.locator('#dm-center .persistent-chat-controls').evaluate(e=>[...e.children].map(b=>{const r=b.getBoundingClientRect();return {top:r.top,left:r.left,right:r.right,width:r.width};}));
-   assert.equal(row.length,3);assert(row.every(r=>r.width>0&&r.top===row[0].top&&r.left>=0&&r.right<=width));
+   assert.equal(row.length,3);assert(row.every(r=>r.width>0&&r.left>=0&&r.right<=width));
+   // Buttons may wrap to a second row on narrow phones, but a word must never be split across lines.
+   const split=await page.locator('#dm-center .persistent-chat-controls button').evaluateAll(bs=>bs.flatMap(b=>{const text=b.firstChild;if(!text||text.nodeType!==3)return [];const out=[];let at=0;
+    for(const word of text.textContent.split(' ')){const range=document.createRange();range.setStart(text,at);range.setEnd(text,at+word.length);at+=word.length+1;
+     if(new Set([...range.getClientRects()].map(r=>Math.round(r.top))).size>1)out.push(word);}return out;}));
+   assert.deepEqual(split,[],'Words split across lines at '+width+'px');
   }
   await page.evaluate(()=>{switchTab('settings');showSettingsPage('home');});
 

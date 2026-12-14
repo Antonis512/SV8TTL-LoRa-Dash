@@ -277,6 +277,10 @@
       <button id="mt-stop-scan" class="stop-scan-btn" onclick="AndroidBridge.stopScanning('mt')" hidden>Stop scanning</button>
     </section>
     <p class="help">Connect known radios in My Nodes, or scan for new radios here. Multiple radios can stay connected.</p>
+    <fieldset class="sound-frame"><legend>When Bluetooth is off</legend>
+      <select id="bluetooth-enable-choice" class="form-input" aria-label="When Bluetooth is off" onchange="AndroidBridge.setBluetoothEnableChoice(this.value)"><option value="ask">Ask me every time</option><option value="always">Turn it on without asking</option><option value="never">Never turn it on</option></select>
+      <p class="help">Never turn it on: you turn Bluetooth on yourself from Android quick settings. On Android 13 and newer, Android always shows its own short prompt before Bluetooth turns on; apps are not allowed to skip it.</p>
+    </fieldset>
     </div>
     <div id="settings-sounds-page" class="settings-subpage" hidden>
     <button class="settings-back" type="button" onclick="showSettingsPage('home')">← Config</button>

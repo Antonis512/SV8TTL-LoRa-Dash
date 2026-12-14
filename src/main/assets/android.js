@@ -912,6 +912,7 @@ function renderChannelsScreen() {
   else empty.textContent = tr('No messages in this channel.');
   const canSend=radio.connected && !!selectedChannel;
   el('chat-input').placeholder=canSend?tr('Message ')+selectedChannel.name+'…':!radio.connected?tr('Reconnect this device to send'):tr('Wait for channel names…');
+  fitChatComposer();
   el('chat-input').disabled = false;
   el('chat-send').disabled = !canSend;
   el('chat-position').disabled = !canSend;
@@ -1383,4 +1384,20 @@ function fitChatFontBar(){
   const needed=width('chat-font-smaller')+width('chat-font-size')+width('chat-font-larger')+2*side+4*gap;
   bar.classList.toggle('advert-row',needed>bar.clientWidth+0.5);
 }
-if(window.ResizeObserver){const observer=new ResizeObserver(()=>fitChatFontBar());for(const item of [el('chat-font-bar'),...el('chat-font-bar').children])observer.observe(item);}
+// A narrow centre column (both user lists open on a small phone) leaves the message box too
+// narrow for the first placeholder word, which then breaks mid-word ("Μήν/υμα").
+const TIGHT_SEND_SAVING=16; // Send padding 14px -> 6px on each side
+function fitChatComposer(){
+  const bar=el('chat-input-bar'),input=el('chat-input'),actions=bar?.querySelector('.composer-actions');
+  if(!bar||!input||!actions||!input.getClientRects().length)return;
+  const style=getComputedStyle(input),barStyle=getComputedStyle(bar);
+  const context=fitChatComposer.context||(fitChatComposer.context=document.createElement('canvas').getContext('2d'));
+  context.font=style.fontWeight+' '+style.fontSize+' '+style.fontFamily;
+  const word=(input.placeholder||'').trim().split(/\s+/)[0]||'';
+  const needed=Math.ceil(context.measureText(word).width)+parseFloat(style.paddingLeft)+parseFloat(style.paddingRight)+parseFloat(style.borderLeftWidth)+parseFloat(style.borderRightWidth);
+  // Judge from the untightened layout so toggling the class cannot flip it back and forth.
+  const actionsWidth=actions.getBoundingClientRect().width+(bar.classList.contains('tight-composer')?TIGHT_SEND_SAVING:0);
+  const available=bar.clientWidth-parseFloat(barStyle.paddingLeft)-parseFloat(barStyle.paddingRight)-(parseFloat(barStyle.columnGap)||0)-actionsWidth;
+  bar.classList.toggle('tight-composer',available<needed);
+}
+if(window.ResizeObserver){const observer=new ResizeObserver(()=>{fitChatFontBar();fitChatComposer();});for(const item of [el('chat-font-bar'),...el('chat-font-bar').children,el('chat-input-bar')])observer.observe(item);}

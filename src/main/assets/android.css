@@ -354,7 +354,7 @@ button.reaction-chip { color:var(--text); cursor:pointer; font:inherit; }
 #connect-available-status[hidden], .help[hidden] { display:none; }
 
 /* Keep advert actions next to their radio columns and font controls centered. */
-#chat-font-bar { display:grid; grid-template-columns:minmax(30px,1fr) auto auto auto minmax(30px,1fr); column-gap:3px; }
+#chat-font-bar { display:grid; grid-template-columns:minmax(30px,1fr) auto auto auto minmax(30px,1fr); column-gap:2px; }
 #chat-advert-left { grid-column:1; justify-self:start; }
 #chat-font-smaller { grid-column:2; }
 #chat-font-size { grid-column:3; }
@@ -365,6 +365,8 @@ button.reaction-chip { color:var(--text); cursor:pointer; font:inherit; }
 #chat-font-bar.advert-row #chat-advert-left { grid-column:1 / span 2; }
 #chat-font-bar.advert-row #chat-advert-right { grid-column:4 / span 2; }
 #chat-font-bar.advert-row #chat-font-smaller,#chat-font-bar.advert-row #chat-font-size,#chat-font-bar.advert-row #chat-font-larger { grid-row:2; }
+/* On a narrow centre column the Send button gives up some side padding so the message box can show its first word unbroken. */
+#chat-input-bar.tight-composer #chat-send { padding-inline:6px; }
 
 #signal-history { width:min(720px,100%); }
 #signal-history h2 { font-size:17px; margin:0; }

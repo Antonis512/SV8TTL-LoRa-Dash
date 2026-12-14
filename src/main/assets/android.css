@@ -535,3 +535,19 @@ body.member-mode #settings-my-nodes-page .node-management{display:none}
 
 .node-report-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
 .node-report-actions button { min-width:0; white-space:normal; }
+/* MECP messages: severity colour on the left, codes in the app's language. */
+.android-msg .body.mecp-card { border-left:3px solid var(--blue); padding-left:8px; }
+.android-msg .body.mecp-severity-0 { border-left-color:var(--red); }
+.android-msg .body.mecp-severity-1 { border-left-color:#f0883e; }
+.android-msg .body.mecp-severity-2 { border-left-color:var(--yellow); }
+.mecp-head strong { color:var(--blue); }
+.mecp-severity-0 .mecp-head strong { color:var(--red); }
+.mecp-severity-1 .mecp-head strong { color:#f0883e; }
+.mecp-severity-2 .mecp-head strong { color:var(--yellow); }
+.mecp-codes { font-weight:700; }
+.mecp-facts,.mecp-raw { color:var(--muted); font-size:.85em; }
+.mecp-raw { font-family:monospace; overflow-wrap:anywhere; }
+.mecp-card button { margin-top:4px; }
+.mecp-code-list { max-height:40vh; overflow-y:auto; border:1px solid var(--border); border-radius:6px; padding:4px 8px; margin:6px 0; }
+.mecp-preview { font-family:monospace; overflow-wrap:anywhere; }
+.mecp-preview.map-budget-over { color:var(--red); }

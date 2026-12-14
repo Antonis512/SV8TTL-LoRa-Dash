@@ -1,0 +1,9 @@
+MECP (Mesh Emergency Communication Protocol)
+https://github.com/mecp-org/MECP
+
+Protocol specification: CC0 1.0 Universal (public domain dedication).
+Language packs (code texts in English and Greek, in mecp-codes.js):
+  © MECP contributors, Creative Commons Attribution 4.0 International (CC BY 4.0),
+  https://creativecommons.org/licenses/by/4.0/
+  Only the fields the app uses are kept; the texts are unchanged.
+SV8TTL LoRa Dash is not affiliated with the MECP project.

@@ -41,6 +41,7 @@ interface RadioProtocol {
         default void pathReset(String id) {}
         default void favorite(String id,boolean value) {}
         default void favoriteResult(String id,boolean value,boolean success,String message) {}
+        default void radioRemoved(String id,boolean success,String message) {}
         default void ignored(String id,boolean value) {}
         default void ignoreResult(String id,boolean value,boolean success,String message) {}
         default void usageSample(Float air,Float channel) {}
@@ -83,6 +84,7 @@ interface RadioProtocol {
     byte[] loraSettings(byte[] restore,boolean verify);
     byte[] setFavorite(String id,boolean value);
     default byte[] setIgnored(String id,boolean value){throw new IllegalArgumentException("Ignore on radio requires Meshtastic");}
+    default byte[] removeFromRadio(String id){throw new IllegalArgumentException("Removing nodes is not supported by this radio");}
     default byte[] addChannel(String name,String mode,String secret){return channelAdmin().start(name,mode,secret);}
     default byte[] nextCommand() { return null; }
 }
@@ -124,6 +126,10 @@ final class MeshtasticProtocol implements RadioProtocol {
     @Override public byte[] setIgnored(String id,boolean value){
         if((connectivityAdmin.blocked()||loraAdmin.blocked())||configuring||channelAdmin.blocked())throw new IllegalArgumentException("Wait for radio loading or settings setup");
         return favoriteAdmin.startIgnored(id,value);
+    }
+    @Override public byte[] removeFromRadio(String id){
+        if((connectivityAdmin.blocked()||loraAdmin.blocked())||configuring||channelAdmin.blocked())throw new IllegalArgumentException("Wait for radio loading or settings setup");
+        return favoriteAdmin.startRemove(id,null);
     }
     @Override public byte[] addChannel(String name,String mode,String secret){
         if((connectivityAdmin.blocked()||loraAdmin.blocked())||favoriteAdmin.blocked())throw new IllegalArgumentException("Wait for settings or favorite update");
@@ -886,6 +892,11 @@ final class MeshCoreProtocol implements RadioProtocol {
         if(!channelsLoaded||busyForSend()||syncRequested||pending!=null||traceTag!=0||channelAdmin.blocked())
             throw new IllegalArgumentException("Wait for MeshCore loading and current radio commands to finish");
         return favoriteAdmin.start(id,value,contactKeys.get(id));
+    }
+    @Override public byte[] removeFromRadio(String id){
+        if(!channelsLoaded||busyForSend()||syncRequested||pending!=null||traceTag!=0||channelAdmin.blocked()||connectivityAdmin.blocked()||loraAdmin.blocked())
+            throw new IllegalArgumentException("Wait for MeshCore loading and current radio commands to finish");
+        return favoriteAdmin.startRemove(id,contactKeys.get(id));
     }
     @Override public ChannelAdmin channelAdmin(){return channelAdmin;}
     @Override public byte[] addChannel(String name,String mode,String secret){

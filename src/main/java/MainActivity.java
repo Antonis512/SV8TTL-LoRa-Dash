@@ -685,6 +685,10 @@ public final class MainActivity extends Activity {
         final java.util.Set<String> failedFavorites=new java.util.HashSet<>();
         String favoriteInFlight="",favoriteToken="";
         long favoritePumpAt;
+        // 30-day clean-up of the radio's own node list, one node at a time.
+        final java.util.Set<String> failedRemovals=new java.util.HashSet<>();
+        String removeInFlight="";
+        long removeCheckAt;
         String rfLabel="";
         String ownRadioUsage="",ownBattery="";
         int settingsGeneration=-1;
@@ -954,6 +958,7 @@ public final class MainActivity extends Activity {
             knownNodes.clear(); pendingSends.clear(); connected = false;
             radioFavorites.clear();failedFavorites.clear();favoriteInFlight="";favoriteToken="";favoritePumpAt=0;
             radioIgnored.clear();ignoreInFlight="";
+            failedRemovals.clear();removeInFlight="";removeCheckAt=0;
             nodePositions.clear();latestPositionReports.clear();ignoredPositionReports.clear();
             ownLatitude = Double.NaN; ownLongitude = Double.NaN;
             channelNames.clear();
@@ -1060,7 +1065,7 @@ public final class MainActivity extends Activity {
                     if(radioCopyUi!=null&&radioCopyUi.busy(RadioSession.this)){main.postDelayed(this,250);return;}
                     byte[] next=protocol.poll(RadioSession.this);
                     if(next!=null) sendTracked(next);
-                    else if(!pumpFavorites(RadioSession.this)&&protocol instanceof MeshCoreProtocol){
+                    else if(!pumpFavorites(RadioSession.this)&&!pumpRadioCleanup(RadioSession.this)&&protocol instanceof MeshCoreProtocol){
                         byte[] stats=((MeshCoreProtocol)protocol).pollRadioUsage();
                         if(stats!=null)send(stats);
                     }
@@ -1571,6 +1576,18 @@ public final class MainActivity extends Activity {
                 if(!success)failedFavorites.add(favoriteToken);
                 favoriteInFlight="";favoriteToken="";
                 nodeActionResult(message,key);publish();sendContactNodes();
+            });
+        }
+        @Override public void radioRemoved(String id,boolean success,String message){
+            int attempt=generation;
+            main.post(()->{
+                if(generation!=attempt||!id.equals(removeInFlight))return;
+                removeInFlight="";removeCheckAt=SystemClock.elapsedRealtime()+2000;
+                debug(key+" "+(success?"Removed node not heard for 30 days from radio: ":"Old node not removed from radio: ")+id+(success?"":" ("+message+")"));
+                if(!success){failedRemovals.add(id);return;}
+                knownNodes.remove(id);radioFavorites.remove(id);
+                if(protocol!=null)protocol.forgetNode(id);
+                publish();sendContactNodes();
             });
         }
         @Override public void ignored(String id,boolean value){
@@ -3576,6 +3593,33 @@ public final class MainActivity extends Activity {
             }catch(IllegalArgumentException busy){return false;}
         }
         return false;
+    }
+    /**
+     * Antonis asked (2026-12-14) that nodes not heard for 30 days are also deleted from the radio's own list.
+     * Same exceptions as the phone clean-up: favourites, own radios, nodes linked to a person; also MT ignored
+     * nodes (removing them would drop the ignore) and nodes with no heard time. Checked every 15 minutes.
+     */
+    private boolean pumpRadioCleanup(RadioSession s){
+        if(!s.connected||s.loading||s.ownId.isEmpty()||s.protocol==null||!s.removeInFlight.isEmpty()||!s.favoriteInFlight.isEmpty()||!s.ignoreInFlight.isEmpty()
+            ||s.protocol.favoriteAdmin().blocked()||(radioCopyUi!=null&&radioCopyUi.busy(s)))return false;
+        long now=SystemClock.elapsedRealtime();if(now<s.removeCheckAt)return false;
+        String radio=s.meshcore?"mc":"mt",target=null;
+        long cutoff=(System.currentTimeMillis()-MapLocationHistory.RETENTION)/1000;
+        Map<String,Long> heard=chatStore.heardTimes(radio,s.ownId);
+        MapLocationHistory.NodeKeep keep=nodesKeptPastRetention();
+        if(keep!=null)for(String id:s.knownNodes.keySet()){
+            long last=heard.getOrDefault(id,0L);
+            if(last<=0||last>=cutoff||id.equals(s.ownId)||s.failedRemovals.contains(id))continue;
+            if(Boolean.TRUE.equals(s.radioFavorites.get(id))||Boolean.TRUE.equals(s.radioIgnored.get(id)))continue;
+            if(getPreferences(0).getBoolean("radio_favorite:"+radio+":"+s.ownId+":"+id,false)||keep.keep(radio,s.ownId,id))continue;
+            if(s.meshcore?!(s.protocol instanceof MeshCoreProtocol&&((MeshCoreProtocol)s.protocol).hasContactKey(id)):!id.matches("![0-9a-fA-F]{8}"))continue;
+            target=id;break;
+        }
+        if(target==null){s.removeCheckAt=now+15*60000;return false;}
+        try{
+            byte[] frame=s.protocol.removeFromRadio(target);
+            s.removeInFlight=target;s.send(frame);return true;
+        }catch(IllegalArgumentException busy){s.removeCheckAt=now+5000;return false;}
     }
     private void publishRadioUpdateForFavorite(){publish();sendContactNodes();}
     private void sendContactNodes() {

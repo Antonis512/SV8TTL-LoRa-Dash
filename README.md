@@ -1,6 +1,6 @@
 # SV8TTL LoRa Dash
 
-**Beta 0.10.56** adds countdowns and reply details for Meshtastic Req info and Req position, separate request timeouts, and a remembered choice for Bluetooth activation. [Build notes](BUILD-0.10.56.md).
+**Beta 0.10.56** adds countdowns and reply details for Meshtastic Req info and Req position, separate request timeouts, and a remembered choice for Bluetooth activation. [Build notes](docs/notes/BUILD-0.10.56.md).
 
 **Config → Radio Wi-Fi / Bluetooth** reads and changes the selected connected radio's network settings without the official app. Meshtastic supports switching between Wi-Fi and Bluetooth where the hardware supports them. MeshCore requires local CLI protocol 14 or newer and firmware exposing Wi-Fi settings; Bluetooth availability is determined by its firmware build. Connect first using a working BLE, USB or TCP connection. Changes can disconnect/reboot the radio; reconnect and read the settings to verify. Physical switching tests remain pending.
 
@@ -37,3 +37,7 @@ It needs a JDK 21+ (`java`/`javac` on PATH, or `JAVA_HOME`; Android Studio's bun
 Tests listed in `tests/known-failures.txt` still run but do not fail the run. Tests that need a phone, an emulator or a map pack are skipped and listed in `tests/run-all.cjs`.
 
 GitHub Actions (`.github/workflows/ci.yml`) builds the debug APK and runs `npm test` on every push and pull request. The APK it builds is signed with the runner's own debug key, so it is for checking only; releases still come from the local build.
+
+## Project notes
+
+Build notes, feature notes and the development history are in [docs/notes](docs/notes/). Start with [PROJECT-HISTORY.md](docs/notes/PROJECT-HISTORY.md) and the older [TODO.md](docs/notes/TODO.md). Physical phone checks are listed in [PHONE-TESTS.md](PHONE-TESTS.md).

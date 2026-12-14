@@ -6,7 +6,7 @@ Archived from the README on 28 November 2026. Version-specific statements below 
 
 Standalone Android app for MeshCore and Meshtastic radios over Bluetooth or USB serial. No Windows computer or TCP radio connection is required. An independent adaptation based on [OverMesh Lite](https://github.com/Slofi/overmesh), not an official OverMesh release.
 
-User manuals: [English](USER-MANUAL.md) · [Ελληνικά](USER-MANUAL-el.md). Covers setup, Chat, presets, Map, sending options, backups and troubleshooting. The illustrated guides use fictional devices, users and nodes.
+User manuals: [English](../../USER-MANUAL.md) · [Ελληνικά](../../USER-MANUAL-el.md). Covers setup, Chat, presets, Map, sending options, backups and troubleshooting. The illustrated guides use fictional devices, users and nodes.
 
 Current version **0.10.37 (64)** groups assigned Contact nodes across receiving radios, adds receiver details in Contacts and Nodes, protects saved node names against stale reports, and fixes Connect Selected synchronization. It also includes single-channel copying under each connected radio's Manage menu, verified secondary-channel removal, own-node visibility and short-screen composer font controls. Linking an Android contact imports saved details with duplicate-safe merging and a Contacts permission fallback. Node-list copying is not implemented. Physical phone/radio validation remains pending. See [build and source notes](BUILD-0.10.37.md).
 
@@ -22,7 +22,7 @@ Version **0.10.32 (59)** adds manual phone location sharing in member Chat. Choo
 
 Version **0.10.29 (56)** shows Meshtastic AirUtil TX and ChUtil percentages and MeshCore TX and RX airtime counters in Config → My Nodes. Chat shows Send to multiple between the Users buttons. Tapping it opens the enable setting or the destination picker. Physical-radio validation remains pending.
 
-Version **0.10.28 (55)** includes the cloud MT loading, map precision, themed-button, notification and backup fixes, plus the corrected Bluetooth enable sequence, configurable geofence sounds and first-unread navigation in channel and DM Chat. See [build notes](BUILD-0.10.28.md). The update APK uses the original published local signing certificate. The earlier cloud test APKs use a different certificate.
+Version **0.10.28 (55)** includes the cloud MT loading, map precision, themed-button, notification and backup fixes, plus the corrected Bluetooth enable sequence, configurable geofence sounds and first-unread navigation in channel and DM Chat. Its build notes were not kept. The update APK uses the original published local signing certificate. The earlier cloud test APKs use a different certificate.
 
 Version **0.10.25 (52)**: Bluetooth reads/writes are serialized, repeated setup callbacks are guarded, and stalled operations report their stage. Empty default Chat panes automatically select a connected radio of the matching family. Contacts keeps its scroll position during updates; Map prefers valid positions when combining records from multiple receivers. Short-viewport composer controls fit above navigation. See [fix and validation notes](FIXES-2026-11-05.md).
 
@@ -42,7 +42,7 @@ Version 0.10.12: MT Signal Quality opens persistent per-receiver/per-node histor
 
 Version 0.10.11: Chat advert controls sit beside their respective MC columns and remain hidden for empty device slots. Config places Add Radio Connections directly after My Nodes; adverts are accessed from Chat.
 
-This repository contains source code and one update APK under `updates/`. Signing keys, personal exports and research downloads are excluded. Physical radio testing is still required; see [PHONE-TESTS.md](PHONE-TESTS.md).
+This repository contains source code and one update APK under `updates/`. Signing keys, personal exports and research downloads are excluded. Physical radio testing is still required; see [PHONE-TESTS.md](../../PHONE-TESTS.md).
 
 Version **0.10.10 (37)** adopts the independent name **SV8TTL LoRa Dash**, with Beta displayed separately. About identifies the app as an Android adaptation based on OverMesh Lite and retains the original attribution and licenses. Launcher, notifications, exports and APK filenames use the new name. Install `SV8TTL-LoRa-Dash-debug.apk` as an update: application ID, signing configuration, saved data and backup compatibility are unchanged. Historical release notes below retain their original terminology.
 
@@ -80,13 +80,13 @@ Version 0.9.2 adds automatic MeshCore DM retries, radio-suggested timing, route 
 
 Version 0.9.1 adds live UTF-8 byte counters and enforced limits: MT 200 bytes, MC DM 150 bytes (aligned with the official app in 0.9.4), MC channels 160 minus the radio-name bytes and two separator bytes. Greek letters and emoji consume multiple bytes. Oversized drafts are retained for editing. MC automatic DM retries were added in 0.9.2; see TODO.md for default retry budgets. Both DM types report recipient delivery only after a corresponding acknowledgment.
 
-Version 0.9.0 adds reliable message/contact gestures, reply and message action dialogs, delivery explanations and retry, outward/return trace views, an expanding composer, persistent text sizes, purple bold sender names, MC adverts, and reorganized Config menus. See [PHONE-TESTS.md](PHONE-TESTS.md) for radio validation and [LICENSING.md](LICENSING.md) for the provenance and independent-release checklist.
+Version 0.9.0 adds reliable message/contact gestures, reply and message action dialogs, delivery explanations and retry, outward/return trace views, an expanding composer, persistent text sizes, purple bold sender names, MC adverts, and reorganized Config menus. See [PHONE-TESTS.md](../../PHONE-TESTS.md) for radio validation and [LICENSING.md](../../LICENSING.md) for the provenance and independent-release checklist.
 
 Version 0.8.0 implements the saved resume checklist: incoming-message banners, `HH:MM - DD/MM/YYYY` with an explicit close button, individual and batch radio connection controls, corrected MT device names, short-name fallback for contacts, shared Chat/Nodes contact actions, channel CSV backup, and app navigation history for Android Back. Contact long presses suppress text selection and popups dismiss on outside taps. CSV export in contact menus appears only in DM Chat. Config → Channel backup exports only the selected connected device's reported channel, using messages saved on this phone.
 
 Version 0.7.0 added full JSON app backup and merge, larger message text, A−/A+ controls, wrapping and enlarged MC/MT lists. Multiple concurrent radio sessions, per-device histories, unread indicators, and notification sounds remain available. Names still require radio-supplied information; a node ID remains the fallback when neither a long nor short name has arrived.
 
-SV8TTL LoRa Dash is an independent beta app, not an official OverMesh release. The upstream MIT license and copyright notice are preserved in [LICENSE](LICENSE).
+SV8TTL LoRa Dash is an independent beta app, not an official OverMesh release. The upstream MIT license and copyright notice are preserved in [LICENSE](../../LICENSE).
 
 ## Available now
 

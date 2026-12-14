@@ -8,6 +8,8 @@ from io import BytesIO
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
+from browser_launch import chrome_options
+
 ASSETS = Path(__file__).resolve().parents[1] / "src" / "main" / "assets"
 SAMPLE = Path(os.environ.get("MAP_SMOKE_PACK", "")) if os.environ.get("MAP_SMOKE_PACK") else None
 satellite_image = BytesIO()
@@ -69,7 +71,7 @@ Thread(target=server.serve_forever, daemon=True).start()
 errors = []
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(
-        executable_path=r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        **chrome_options(),
         headless=True,
         args=["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader"],
     )

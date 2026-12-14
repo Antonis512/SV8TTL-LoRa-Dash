@@ -21,3 +21,19 @@ For TCP, open **Add Radio Connections → TCP / Wi-Fi** under the correct radio 
 - **Language:** select English or Greek in Config. Names, message contents and technical identifiers remain unchanged; unmapped interface text falls back to English.
 
 Detailed instructions: [English manual](USER-MANUAL.md) · [Ελληνικό εγχειρίδιο](USER-MANUAL-el.md).
+
+## Tests
+
+One command runs the Java smoke tests, the browser tests and the Python tests:
+
+```
+npm install
+pip install -r tests/requirements.txt
+npm test
+```
+
+It needs a JDK 21+ (`java`/`javac` on PATH, or `JAVA_HOME`; Android Studio's bundled `jbr` works), Node 22+ and Python 3. The browser tests use installed Google Chrome on Windows, `CHROME_PATH` if set, or else Playwright's Chromium (`npx playwright install chromium`). The first run downloads two jars for the Java tests from Maven Central into `build/test-deps`. Run one group with `npm test -- java` (or `browser`, `python`), or only some tests with `npm test -- ui-smoke RetryProtocol`.
+
+Tests listed in `tests/known-failures.txt` still run but do not fail the run. Tests that need a phone, an emulator or a map pack are skipped and listed in `tests/run-all.cjs`.
+
+GitHub Actions (`.github/workflows/ci.yml`) builds the debug APK and runs `npm test` on every push and pull request. The APK it builds is signed with the runner's own debug key, so it is for checking only; releases still come from the local build.

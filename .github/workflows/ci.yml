@@ -1,0 +1,84 @@
+name: Build and test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build
+        run: ./gradlew assembleDebug --stacktrace
+      # Signed with the runner's throwaway debug key: for checking only,
+      # not for publishing (releases must keep the local signing key).
+      - uses: actions/upload-artifact@v5
+        with:
+          name: SV8TTL-LoRa-Dash-debug-apk
+          path: build/outputs/apk/debug/SV8TTL-LoRa-Dash-debug.apk
+          retention-days: 14
+
+  test:
+    name: Java, browser and Python tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: tests/requirements.txt
+      - name: Cache test jars
+        uses: actions/cache@v4
+        with:
+          path: build/test-deps
+          key: test-deps-${{ hashFiles('tests/run-all.cjs') }}
+      - name: Install test tools
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          pip install -r tests/requirements.txt
+      # Render pages with Roboto, the font Android phones use, so layout checks
+      # (e.g. Greek labels wrapping in member-mode.cjs) match the phone, not
+      # whichever fallback font the runner happens to have.
+      - name: Use Android's Roboto font
+        run: |
+          sudo apt-get install -y -q fonts-roboto
+          mkdir -p ~/.config/fontconfig
+          cat > ~/.config/fontconfig/fonts.conf <<'XML'
+          <?xml version="1.0"?>
+          <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+          <fontconfig>
+            <alias binding="strong"><family>sans-serif</family><prefer><family>Roboto</family></prefer></alias>
+            <alias binding="strong"><family>system-ui</family><prefer><family>Roboto</family></prefer></alias>
+          </fontconfig>
+          XML
+          fc-cache -f
+          fc-match system-ui
+      - name: Run tests
+        run: npm test

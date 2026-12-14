@@ -19,7 +19,7 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
  assert.equal(await page.getByRole('button',{name:/Export debug log/}).isVisible(),true);
  await page.getByRole('button',{name:/Export debug log/}).click();assert.equal(await page.evaluate(()=>calls.at(-1)[0]),'exportDebugLog');
  await page.evaluate(()=>{showSettingsPage('sounds');});
- assert.equal(await page.locator('fieldset.sound-frame').count(),6);// silence, MT node, background, message sounds, geofence, disconnect
+ assert.equal(await page.locator('fieldset.sound-frame').count(),7);// silence, MT node, background, message sounds, geofence, disconnect, Bluetooth off
  await page.locator('#disconnect-sound-choice button').first().click();assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['pickSound','disconnect']);
  await page.evaluate(()=>{
   f.mc.nodes=[{id:'bbbbbbbbbbbb',name:'Repeater B',role:'Repeater',hops:3},{id:'cccccccccccc',name:'Repeater C',role:'Repeater',hops:0},{id:'dddddddddddd',name:'Unknown',role:'Repeater',hops:-1}];

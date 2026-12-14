@@ -28,7 +28,9 @@ final class MapData {
     }
     private SQLiteDatabase db(){return store.getWritableDatabase();}
     static boolean valid(double lat,double lon){return NodePosition.valid(lat,lon);}
-    void prune(){MapLocationHistory.prune(db(),System.currentTimeMillis());}
+    /** Set by the app; without it (e.g. a bare backup helper) nodes are never removed, only old positions. */
+    volatile java.util.function.Supplier<MapLocationHistory.NodeKeep> nodeKeep;
+    void prune(){java.util.function.Supplier<MapLocationHistory.NodeKeep> k=nodeKeep;MapLocationHistory.prune(db(),System.currentTimeMillis(),k==null?null:k.get());}
     void sharedLocation(String radio,String device,String stream,String sender,String label,int channel,double lat,double lon,long time){
         MapLocationHistory.record(db(),radio,device,stream,sender,label,channel,lat,lon,time,System.currentTimeMillis());
         sharedNodePosition(radio,device,sender,label,lat,lon,time);

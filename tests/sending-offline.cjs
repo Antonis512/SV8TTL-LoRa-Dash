@@ -12,7 +12,7 @@ const path=require('node:path');
   await page.evaluate(()=>{
    const radio=(type,id)=>({radio:type,key:type+'-offline',name:type+' receiver',ownName:type+' receiver',ownId:id,connected:false,loading:false,channels:[],nodes:[],directs:{},chats:{},scanProgress:0});
    const mt=radio('mt','!11111111'),mc=radio('mc','abcdefabcdef');
-   mt.nodes=[{id:'!22222222',name:'Old hilltop',role:'Router',lastHeard:Math.floor(Date.now()/1000)-60*86400,savedOnly:true,latitude:38,longitude:23},{id:'!33333333',name:'Unknown time',role:'Client',lastHeard:0,savedOnly:true}];
+   mt.nodes=[{id:'!22222222',name:'Old hilltop',role:'Router',lastHeard:Math.floor(Date.now()/1000)-20*86400,savedOnly:true,latitude:38,longitude:23},{id:'!33333333',name:'Unknown time',role:'Client',lastHeard:0,savedOnly:true}];
    window.fixture={mt,mc,left:mc,right:mt,selectedMt:mt.key,selectedMc:mc.key,devices:[],myNodes:[{radio:'mt',id:mt.ownId,name:'Home receiver',connected:false},{radio:'mt',id:'!44444444',name:'Field receiver',connected:false},{radio:'mc',id:mc.ownId,name:'MC receiver',connected:false}],sound:{mode:'shared',shared:{}},multiSendEnabled:true,messageSplitEnabled:true};
    onRadioState(fixture);switchTab('nodes');
   });

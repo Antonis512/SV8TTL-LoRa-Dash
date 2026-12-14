@@ -60,9 +60,13 @@ final class MapLocationHistory {
             db.setTransactionSuccessful();
         }finally{db.endTransaction();}
     }
-    static void prune(SQLiteDatabase db,long now){
+    /** Decides which saved nodes must survive the 30-day clean-up (favourites, own radios, people's linked nodes). */
+    interface NodeKeep{boolean keep(String radio,String device,String id);}
+    static void prune(SQLiteDatabase db,long now){prune(db,now,null);}
+    static void prune(SQLiteDatabase db,long now,NodeKeep keep){
         String cutoff=Long.toString(now-RETENTION);db.beginTransaction();
         try{
+            if(keep!=null)forgetUnheardNodes(db,now-RETENTION,keep);
             db.delete("map_shared_positions","time<?",new String[]{cutoff});
             db.delete("map_route_breaks","time<?",new String[]{cutoff});
             db.delete("map_positions","CASE WHEN gps_time>0 THEN gps_time WHEN position_time>0 THEN position_time ELSE reported_at END<CAST(? AS INTEGER)",new String[]{cutoff});
@@ -75,5 +79,31 @@ final class MapLocationHistory {
             db.execSQL("UPDATE map_nodes SET lat=NULL,lon=NULL,position_at=0,position_time=0,gps_time=0,position_received=0,precision_bits=0 WHERE (lat IS NOT NULL OR lon IS NOT NULL) AND "+stale);
             db.setTransactionSuccessful();
         }finally{db.endTransaction();}
+    }
+    /**
+     * Saved nodes not heard for 30 days leave the map and the Nodes list. Last heard is the newest of
+     * the radio's heard time, map heard events and position times. Nodes with no time at all are kept:
+     * nothing says they are old, and the Nodes list already hides them unless "unknown" is shown.
+     * Messages, names, contacts and the radio's own contact list are never touched here.
+     */
+    static int forgetUnheardNodes(SQLiteDatabase db,long cutoff,NodeKeep keep){
+        java.util.List<String[]> stale=new java.util.ArrayList<>();
+        String last="MAX(COALESCE((SELECT MAX(r.heard)*1000 FROM node_heard r WHERE r.radio=k.radio AND r.node_id=k.device AND r.peer=k.id),0),"
+            +"COALESCE((SELECT MAX(h.heard_at) FROM map_heard h WHERE h.radio=k.radio AND h.device=k.device AND h.node=k.id),0),"
+            +"COALESCE((SELECT MAX(p.reported_at) FROM map_positions p WHERE p.radio=k.radio AND p.device=k.device AND p.node=k.id),0),"
+            +"COALESCE((SELECT MAX(n.position_at,n.position_received,n.position_time,n.gps_time) FROM map_nodes n WHERE n.radio=k.radio AND n.device=k.device AND n.id=k.id),0))";
+        try(Cursor c=db.rawQuery("SELECT radio,device,id FROM (SELECT radio,device,id FROM map_nodes UNION SELECT radio,node_id,peer FROM node_heard) k WHERE "+last+" BETWEEN 1 AND CAST(? AS INTEGER)",new String[]{Long.toString(cutoff-1)})){
+            while(c.moveToNext()){
+                String radio=c.getString(0),device=c.getString(1),id=c.getString(2);
+                if(id.equals(device)||keep.keep(radio,device,id))continue;
+                stale.add(new String[]{radio,device,id});
+            }
+        }
+        for(String[] k:stale){
+            db.delete("map_nodes","radio=? AND device=? AND id=?",k);
+            db.delete("node_heard","radio=? AND node_id=? AND peer=?",k);
+            for(String table:new String[]{"map_positions","map_heard","map_geofence_state"})db.delete(table,"radio=? AND device=? AND node=?",k);
+        }
+        return stale.size();
     }
 }

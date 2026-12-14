@@ -797,7 +797,7 @@ function mapNodePopup(n){
   for(const name of window.contactNamesForNode?.(n.radio,n.id)||[])popup.appendChild(mapText('div',name,'map-contact-name'));
   popup.appendChild(mapText('strong',n.name||n.id));
   popup.appendChild(mapText('div',n.radio.toUpperCase()+' · '+n.id));
-  popup.appendChild(mapText('div','Receiver: '+n.device));
+  popup.appendChild(mapText('div',tr('Receiver: ')+mapReceiverName(n.radio,n.device)));
   popup.appendChild(mapText('div',displayRole(n.radio,n.role)+' · '+heardDescription(n.radio,n.receivingRf)));
   popup.appendChild(mapText('div',tr('Last heard: ')+mapDate(n.lastHeard)));
   popup.appendChild(mapText('div','Coordinates: '+n.lat.toFixed(7)+', '+n.lon.toFixed(7)));
@@ -824,11 +824,14 @@ window.openGeofenceHistory=()=>{
   AndroidBridge.loadMap();
 };
 // Which of the user's radios heard the node: nickname, then the name saved with the alert, then the radio's name, then its ID.
-function geofenceReceiverName(a){
-  const nickname=typeof localNodeName==='function'?localNodeName(a.radio,a.device):'';
-  const saved=(state?.myNodes||[]).find(n=>n.radio===a.radio&&n.id===a.device)?.name;
-  return nickname||a.deviceName||saved||a.device;
+// The receiver is one of your own radios: show its name (your nickname, then the radio's own name),
+// and a short ID only when no name is known.
+function mapReceiverName(radio,device,reportedName=''){
+  const nickname=typeof localNodeName==='function'?localNodeName(radio,device):'';
+  const own=[...(state?.myNodes||[]),...(state?.devices||[])].find(n=>n.radio===radio&&n.id===device&&n.name)?.name;
+  return nickname||reportedName||own||(device&&device.length>12?device.slice(0,12)+'…':device);
 }
+function geofenceReceiverName(a){return mapReceiverName(a.radio,a.device,a.deviceName);}
 function renderGeofenceHistory(){
   const action=el('map-alert-node-action');
   if(action)action.textContent=geofenceNodeActionLabel(action.dataset.radio,action.dataset.node);

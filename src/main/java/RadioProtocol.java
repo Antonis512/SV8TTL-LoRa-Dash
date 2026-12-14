@@ -54,6 +54,7 @@ interface RadioProtocol {
         default void channelPath(int channel,long timestamp,String text,String[] path,int snr,int rssi) {}
         default void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted) {}
         default void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted,long receivedAt,int channel) {waypoint(sender,waypointId,name,description,latitude,longitude,deleted);}
+        default void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted,long receivedAt,int channel,int icon) {waypoint(sender,waypointId,name,description,latitude,longitude,deleted,receivedAt,channel);}
 
     }
     default boolean transferReady(){return true;}
@@ -237,7 +238,20 @@ final class MeshtasticProtocol implements RadioProtocol {
     }
 
     @Override public byte[] sendChannel(int channel, String text) {return sendChannelReply(channel,text,0);}
+    /** Waypoint icons (Unicode emoji code points) for the map mark symbols; Meshtastic apps show the emoji. */
+    private static final int[] WAYPOINT_ICONS={0x1F4CD,0x1F535,0x1F534,0x1F7E2,0x1F7E1};
+    static int waypointIcon(String symbol){
+        int index=java.util.Arrays.asList(MeshCoreMarker.SYMBOL_NAMES).indexOf(symbol);
+        return WAYPOINT_ICONS[Math.max(0,index)];
+    }
+    static String waypointSymbol(int icon){
+        for(int i=1;i<WAYPOINT_ICONS.length;i++)if(WAYPOINT_ICONS[i]==icon)return MeshCoreMarker.SYMBOL_NAMES[i];
+        return "mark";
+    }
     byte[] waypointCommand(String markId,String name,String description,double lat,double lon,int channel,String peer){
+        return waypointCommand(markId,name,description,lat,lon,channel,peer,0);
+    }
+    byte[] waypointCommand(String markId,String name,String description,double lat,double lon,int channel,String peer,int icon){
         if((connectivityAdmin.blocked()||loraAdmin.blocked()))throw new IllegalArgumentException("Wait for the settings operation, or reconnect to check it.");
         if(!MapData.valid(lat,lon)||channel<0||channel>7)throw new IllegalArgumentException("Invalid mark position or channel");
         if(name.length()>30||description.length()>100)throw new IllegalArgumentException("Mark name must be at most 30 characters and description at most 100");
@@ -248,9 +262,11 @@ final class MeshtasticProtocol implements RadioProtocol {
             if(destination==0||destination==0xffffffffL)throw new IllegalArgumentException("Choose an individual node");
         }
         long waypointId=markId.hashCode()&0xffffffffL;if(waypointId==0)waypointId=1;
-        byte[] waypoint=new ProtoWire.Writer().varint(1,waypointId)
+        ProtoWire.Writer waypointWriter=new ProtoWire.Writer().varint(1,waypointId)
                 .fixed32(2,(int)Math.round(lat*1e7)).fixed32(3,(int)Math.round(lon*1e7))
-                .bytes(6,name.getBytes(StandardCharsets.UTF_8)).bytes(7,description.getBytes(StandardCharsets.UTF_8)).build();
+                .bytes(6,name.getBytes(StandardCharsets.UTF_8)).bytes(7,description.getBytes(StandardCharsets.UTF_8));
+        if(icon!=0)waypointWriter.fixed32(8,icon);
+        byte[] waypoint=waypointWriter.build();
         byte[] data=new ProtoWire.Writer().varint(1,8).bytes(2,waypoint).build();
         long packetId=newId();
         rememberMessage(packetId,destination);
@@ -705,7 +721,7 @@ final class MeshtasticProtocol implements RadioProtocol {
                 events.position(sender,position.lat,position.lon);
             }
         } else if (port == 8 && body != null) {
-            ProtoWire.Reader waypoint=new ProtoWire.Reader(body);long id=0,expires=0;int lat=0,lon=0;String name="",description="";
+            ProtoWire.Reader waypoint=new ProtoWire.Reader(body);long id=0,expires=0;int lat=0,lon=0,icon=0;String name="",description="";
             while(waypoint.next()){
                 if(waypoint.field==1)id=waypoint.number();
                 else if(waypoint.field==2)lat=(int)waypoint.number();
@@ -713,14 +729,17 @@ final class MeshtasticProtocol implements RadioProtocol {
                 else if(waypoint.field==4)expires=waypoint.number();
                 else if(waypoint.field==6)name=new String(waypoint.bytes(),StandardCharsets.UTF_8);
                 else if(waypoint.field==7)description=new String(waypoint.bytes(),StandardCharsets.UTF_8);
+                else if(waypoint.field==8)icon=(int)waypoint.number();
                 else waypoint.skip();
             }
             double latitude=lat/1e7,longitude=lon/1e7;
             if(id!=0&&(expires==1||MapData.valid(latitude,longitude))){
-                events.waypoint(sender,id,name,description,latitude,longitude,expires==1,receivedAt,channel);
+                events.waypoint(sender,id,name,description,latitude,longitude,expires==1,receivedAt,channel,icon);
                 if(expires!=1&&from!=myNode&&(to==myNode||to==0xffffffffL)){
                     String title=name.trim().replace('|',' ').replace('\n',' ').replace('\r',' ');
                     String location=String.format(java.util.Locale.ROOT,"m:%.7f,%.7f|%s|poi",latitude,longitude,title.isEmpty()?"Location":title);
+                    String symbolCode=MeshCoreMarker.symbolCode(waypointSymbol(icon)),note=description.replace('|','/').replaceAll("\\p{Cntrl}"," ").trim();
+                    if(!symbolCode.isEmpty()||!note.isEmpty())location+="|"+symbolCode+"|"+note;
                     if(to==myNode)events.directPacket(channel,sender,location,receivedAt,hops,packetId,0);
                     else events.channelMessage(channel,sender,location,receivedAt,hops,packetId,0);
                 }

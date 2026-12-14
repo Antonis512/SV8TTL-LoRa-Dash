@@ -124,9 +124,14 @@ function markSendBudget(item,device,direct,expires=0){
   const limit=Number(device[direct?'directTextLimit':'channelTextLimit'])||0;
   const [lon,lat]=item.geometry.coordinates,used=markBytes(markWireText(lat,lon,item.title,markShownSymbol(item),item.description,item.share||'xxx',expires));
   if(!limit)return {fits:false,text:tr('Wait for the radio’s message limit.')};
-  const fits=used<=limit;
-  return {fits,text:fits?trTemplate('Uses 1 radio message · ${used} of ${limit} bytes',[used,limit])
-    :trTemplate('Too long for one message: ${used} of ${limit} bytes. Shorten the name or description.',[used,limit])};
+  if(used<=limit)return {fits:true,count:1,text:trTemplate('Uses 1 radio message · ${used} of ${limit} bytes',[used,limit])};
+  // Longer marks go in parts (as shapes do); only this app shows them as a mark.
+  const clean=value=>Array.from(String(value||'').replace(/[\u0000-\u001f\u007f]/g,' ').trim()).length;
+  if(clean(item.title)>100||clean(item.description)>200)return {fits:false,text:tr('Too long: the name can have up to 100 characters and the description up to 200.')};
+  const count=mapSplitMessages(markWireText(lat,lon,item.title,markShownSymbol(item),item.description,item.share||'xxx',expires),limit,item.share||'xxx').length;
+  if(!count)return {fits:false,text:trTemplate('Too long for one message: ${used} of ${limit} bytes. Shorten the name or description.',[used,limit])};
+  if(count>MAP_SHAPE_MAX_MESSAGES)return {fits:false,count,text:trTemplate('Needs ${count} messages; the most is ${max}. Shorten the name or description.',[count,MAP_SHAPE_MAX_MESSAGES])};
+  return {fits:true,count,text:trTemplate('Needs ${count} messages · ${used} bytes · other apps show them as text',[count,used])};
 }
 
 // Delete for an item this phone sent: for everyone (the radios it went out on

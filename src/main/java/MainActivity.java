@@ -1666,6 +1666,8 @@ public final class MainActivity extends Activity {
             String radio=meshcore?"mc":"mt";
             String data=shapeParts.accept(radio+"\n"+ownId+"\n"+channel+"\n"+from,part,System.currentTimeMillis());
             if(data==null)return;
+            // A mark too long for one message arrives in parts, with the usual marker text inside.
+            if(data.startsWith("m:")){if(meshcore)saveIncomingMarker(channel,from,data,receivedAt);return;}
             try{
                 MapShapeShare.Shape shape=MapShapeShare.decode(data);
                 long time=receivedAt>0?receivedAt*1000:System.currentTimeMillis();
@@ -4082,11 +4084,23 @@ public final class MainActivity extends Activity {
             if(s.meshcore){
                 String marker=MeshCoreMarker.encode(lat,lon,name.replace('|',' '),symbol,description,share,expires);
                 int limit=s.protocol.textLimit(direct);
-                if(MeshCoreMarker.bytes(marker)>limit)
-                    throw new IllegalArgumentException(ui("Shorten the mark name or description to fit one MeshCore message")+" ("+MeshCoreMarker.bytes(marker)+" / "+limit+" bytes)");
-                if(direct)nodeAction(s,peer,"dm",marker);
-                else sendMessage(s,channel,marker);
+                if(MeshCoreMarker.bytes(marker)<=limit){
+                    if(direct)nodeAction(s,peer,"dm",marker);
+                    else sendMessage(s,channel,marker);
+                    markSent(mark,s,target,direct?peer:"",share,expires);
+                    return;
+                }
+                // A long mark goes in parts, like a shape; only this app joins them back into a mark.
+                if(!MeshCoreMarker.fitsParts(name,description))
+                    throw new IllegalArgumentException(ui("Too long: the name can have up to 100 characters and the description up to 200."));
+                List<String> parts=MapShapeShare.messages(share,marker,limit);
+                if(parts.size()>MapShapeShare.MAX_MESSAGES)
+                    throw new IllegalArgumentException(ui("This mark needs too many messages. Shorten the name or description.")+" ("+parts.size()+" / "+MapShapeShare.MAX_MESSAGES+")");
+                SplitSend job=saveQueuedParts(s,direct?peer:"",target,0,parts);
+                attachQueuedParts(s,job);
+                s.splitSends.add(job);publish();tickSplit(s);
                 markSent(mark,s,target,direct?peer:"",share,expires);
+                nodeActionResult(ui("Mark queued for sending. Messages: ")+parts.size());
                 return;
             }
             byte[] packet=((MeshtasticProtocol)s.protocol).waypointCommand(id,name,MeshCoreMarker.waypointDescription(symbol,description),lat,lon,channel,peer,MeshtasticProtocol.waypointIcon(symbol),expires/1000);

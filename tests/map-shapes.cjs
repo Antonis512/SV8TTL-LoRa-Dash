@@ -57,6 +57,7 @@ const shots=process.env.MAP_SHAPE_SHOTS||'';
       assert.equal(await page.evaluate(()=>mapShapeChatText('ov:abc:1/2:G|Gate|_~xf')),language==='en'?'🗺 Geofence «Gate» · part 1 of 2':'🗺 Γεωπερίφραξη «Gate» · μέρος 1 από 2');
       assert.equal(await page.evaluate(()=>mapShapeChatText('ov:abc:2/2:F_ywoC')),language==='en'?'🗺 Map shape · part 2 of 2':'🗺 Σχήμα χάρτη · μέρος 2 από 2');
       assert.equal(await page.evaluate(()=>mapShapeChatText('hello')),null);
+      assert.equal(await page.evaluate(()=>mapShapeChatText('ov:k3p:1/3:m:37.985000,23.727000|Πηγή|poi|fmd|Νερό')),language==='en'?'📍 Mark «Πηγή» · part 1 of 3':'📍 Σημείο «Πηγή» · μέρος 1 από 3');
       if(shots){
         await page.evaluate(()=>{state.mc.channelTextLimit=125;mapTool('geofence');el('map-send-shape').refreshTargets();});
         await page.locator('#map-send-shape').scrollIntoViewIfNeeded();await page.evaluate(()=>el('map-send-shape').closest('label').previousElementSibling.previousElementSibling.scrollIntoView());

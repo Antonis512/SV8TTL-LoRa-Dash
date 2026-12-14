@@ -51,7 +51,13 @@ const shots=process.env.MAP_MARK_SHOTS||'';
       assert.equal(await page.evaluate(()=>markWireText(37.985,23.727,'Plain','mark','')),'m:37.985000,23.727000|Plain|poi');
       const budget=page.locator('#map-mark-budget');
       await page.locator('#map-send-mark').selectOption('mc-1');
-      assert.match(await budget.innerText(),language==='en'?/Too long for one message: \d+ of 40 bytes/:/Πολύ μεγάλο/);
+      // Longer than one message: sent in parts (up to 5), which only this app shows as a mark.
+      assert.match(await budget.innerText(),language==='en'?/Needs [2-5] messages · \d+ bytes · other apps show them as text/:/Χρειάζεται [2-5] μηνύματα/);
+      assert.match(await page.locator('#map-tool-panel button',{hasText:language==='en'?/^Send [2-5] messages$/:/^Αποστολή [2-5] μηνυμάτων$/}).innerText(),/[2-5]/);
+      await page.evaluate(()=>{state.mc.channelTextLimit=20;el('map-send-mark').refreshTargets();});
+      assert.match(await budget.innerText(),language==='en'?/Needs \d+ messages; the most is 5/:/το μέγιστο είναι 5/);
+      await page.evaluate(()=>{state.mc.channelTextLimit=15;el('map-send-mark').refreshTargets();});
+      assert.match(await budget.innerText(),language==='en'?/Too long for one message: \d+ of 15 bytes/:/Πολύ μεγάλο/);
       assert.equal(await page.locator('#map-tool-panel button',{hasText:language==='en'?'Send MC marker message':'Αποστολή μηνύματος δείκτη MC'}).isDisabled(),true);
       await page.evaluate(()=>{state.mc.channelTextLimit=125;el('map-send-mark').refreshTargets();});
       assert.match(await budget.innerText(),language==='en'?/Uses 1 radio message · \d+ of 125 bytes/:/Χρειάζεται 1 μήνυμα/);

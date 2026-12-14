@@ -709,8 +709,8 @@ function mapTool(name){
       peer.parentElement.hidden=!direct;
       const contacts=direct&&selected?selected.nodes.filter(n=>nodeMessageable(selected.radio,n)):[];
       mapChoices(peer,[['',tr('Choose a recipient')],...contacts.map(n=>[n.id,(n.name||n.id)+(n.name&&n.name!==n.id?' · '+n.id:'')])]);
-      button.textContent=selected?.radio==='mc'?tr('Send MC marker message'):tr('Send waypoint by radio');
       const cost=markSendBudget(mapData.items.find(i=>i.id===mark.value),selected,direct,mapExpiryAt(expiry));
+      button.textContent=selected?.radio==='mc'?(cost.count>1?trTemplate('Send ${count} messages',[cost.count]):tr('Send MC marker message')):tr('Send waypoint by radio');
       budget.textContent=cost.text;budget.classList.toggle('map-budget-over',!!cost.text&&!cost.fits);
       button.disabled=!mark.value||!selected||(direct?!peer.value:channel.value==='')||!cost.fits;
     }

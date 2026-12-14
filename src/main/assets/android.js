@@ -776,6 +776,7 @@ function renderChat() {
     button.disabled=!state[side].connected;
     button.setAttribute('aria-label',tr('Send advert from ')+side+' device');
   }
+  fitChatFontBar();
   const listsVisible=Number(usersListVisible.left)+Number(usersListVisible.right);
   el('chat-font-size').textContent=(listsVisible===2?13:listsVisible===1?16:18)+chatFontStep+' px';
   el('chat-font-smaller').disabled=chatFontStep===0;
@@ -1351,3 +1352,15 @@ function connectAllAvailable() {
 }
 
 function saveRequestTimeout(kind,input){if(!input.checkValidity()||!Number.isInteger(Number(input.value))){input.reportValidity();return;}AndroidBridge.setRequestTimeout(kind,Number(input.value));}
+
+// Long advert labels (Greek "Advert") do not fit beside the font controls in a narrow centre column.
+function fitChatFontBar(){
+  const bar=el('chat-font-bar');if(!bar||!bar.getClientRects().length)return;
+  const width=id=>{const item=el(id);return item&&!item.hidden&&item.getClientRects().length?item.getBoundingClientRect().width:0;};
+  const gap=parseFloat(getComputedStyle(bar).columnGap)||0;
+  // The font controls stay centred, so each side needs room for the wider advert button.
+  const side=Math.max(width('chat-advert-left'),width('chat-advert-right'));
+  const needed=width('chat-font-smaller')+width('chat-font-size')+width('chat-font-larger')+2*side+4*gap;
+  bar.classList.toggle('advert-row',needed>bar.clientWidth+0.5);
+}
+if(window.ResizeObserver){const observer=new ResizeObserver(()=>fitChatFontBar());for(const item of [el('chat-font-bar'),...el('chat-font-bar').children])observer.observe(item);}

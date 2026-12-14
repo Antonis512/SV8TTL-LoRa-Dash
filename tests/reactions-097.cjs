@@ -1,5 +1,5 @@
 const {chromium}=require('playwright');const assert=require('node:assert/strict');const {pathToFileURL}=require('node:url');const path=require('node:path');
-(async()=>{const browser=await chromium.launch({...require('./browser.cjs').chromeOptions(),headless:true});try{
+(async()=>{const browser=await chromium.launch({executablePath:require('./browser-path.cjs').chromePath(),headless:true});try{
  const page=await browser.newPage({viewport:{width:390,height:780}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>{window.calls=[];window.AndroidBridge=new Proxy({},{get:(_,name)=>(...args)=>calls.push([name,...args])});});
  await page.goto(pathToFileURL(path.resolve('src/main/assets/index.html')).href);
@@ -19,7 +19,7 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
  await page.locator('#chat-send').click();assert.equal(await page.locator('#chat-input').inputValue(),'Send and return');
  await page.evaluate(()=>onComposeQueued('mt1','','Send and return'));
  assert.equal(await page.locator('#chat-input').inputValue(),'');assert.equal(await page.locator('body').evaluate(e=>e.classList.contains('composing')),false);
- assert.equal(await page.locator('#channel-mt-side').isVisible(),true);assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['finishComposing']);
+ assert.equal(await page.locator('#channel-mt-side').isVisible(),true);assert.deepEqual(await page.evaluate(()=>calls.filter(c=>c[0]!=='persistentComposer').at(-1)),['finishComposing']);// persistent.js polls persistentComposer every second
  assert.equal(await page.evaluate(()=>network==='right'&&channel.right===2&&!dmMode),true);
  await page.evaluate(()=>{f.mt.directs['!abcdef12']=f.mt.chats[2];onRadioState(f);selectDmPeer('mt','!abcdef12');});
  assert.equal(await page.locator('#dm-chat-history .android-msg').count(),1);assert.equal(await page.locator('#dm-chat-history .reaction-chip').count(),2);

@@ -6,7 +6,7 @@
 //   npm test -- ui-smoke Retry    only tests whose name contains one of the words
 //
 // Needs: a JDK 21+ (javac/java on PATH or JAVA_HOME), Node 22+ with `npm install`,
-// Python 3 with `pip install playwright pillow`. Browsers: see tests/browser.cjs.
+// Python 3 with `pip install playwright pillow`. Browsers: see tests/browser-path.cjs.
 // The Java tests compile against Robolectric's android-all jar (real Android
 // framework code that runs on a plain JVM) and org.json. Both are downloaded
 // once from Maven Central into build/test-deps and checked by SHA-256.
@@ -29,7 +29,7 @@ const JARS=[
   sha256:'8b74a0a137330658d2f33f0dc715d42734f74ba8b2d7014fc2e95aa40d3f682d'},
 ];
 // Files in tests/ that are helpers, not tests.
-const HELPERS=new Set(['run-all.cjs','browser.cjs','browser_launch.py']);
+const HELPERS=new Set(['run-all.cjs','browser-path.cjs','browser_launch.py']);
 // Tests that need a phone/emulator or extra data, so they are run by hand only:
 // ContactRenameRuntime, MapLocationHistorySmoke: Android SQLite (emulator);
 // persistent-android.cjs: the app's WebView over DevTools on a connected phone;

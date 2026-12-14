@@ -2,7 +2,7 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');const path=require('node:path');
 (async()=>{
- const browser=await chromium.launch({...require('./browser.cjs').chromeOptions(),headless:true});
+ const browser=await chromium.launch({executablePath:require('./browser-path.cjs').chromePath(),headless:true});
  try {
   const page=await browser.newPage({viewport:{width:390,height:780}}),errors=[];
   page.setDefaultTimeout(5000);page.on('pageerror',e=>errors.push(e.message));
@@ -111,7 +111,7 @@ const {pathToFileURL}=require('node:url');const path=require('node:path');
   await page.setViewportSize({width:390,height:780});
   await page.screenshot({path:'build/multi-device-098.png'});
   await page.evaluate(()=>{switchTab('settings');showSettingsPage('home');});
-  assert.deepEqual((await page.locator('.settings-shortcuts strong').allTextContents()).slice(-4),['Channel backup','Export debug log','Check for Updates','About']);
+  assert.deepEqual((await page.locator('#settings-home .settings-shortcuts strong').allTextContents()).slice(-5),['Channel backup','Export debug log','Select Language (Επιλογή γλώσσας)','Check for Updates','About']);
   await page.evaluate(()=>showSettingsPage('nodes'));
   const available=page.getByRole('button',{name:'Connect All Available',exact:true});
   assert.equal(await available.evaluate(e=>getComputedStyle(e).backgroundColor),await page.getByRole('button',{name:'View messages',exact:true}).first().evaluate(e=>getComputedStyle(e).backgroundColor));

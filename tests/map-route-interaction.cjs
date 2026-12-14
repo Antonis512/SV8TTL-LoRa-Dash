@@ -1,6 +1,6 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),path=require('node:path');
 const {pathToFileURL}=require('node:url');
-(async()=>{const browser=await chromium.launch({headless:true,...require('./browser.cjs').chromeOptions(),args:['--enable-unsafe-swiftshader']});try{
+(async()=>{const browser=await chromium.launch({headless:true,executablePath:require('./browser-path.cjs').chromePath(),args:['--enable-unsafe-swiftshader']});try{
  const page=await browser.newPage({viewport:{width:390,height:780}});
  await page.addInitScript(()=>{window.calls=[];window.AndroidBridge=new Proxy({},{get:(_,k)=>(...a)=>calls.push([k,...a])});});
  await page.goto(pathToFileURL(path.resolve('src/main/assets/index.html')).href);

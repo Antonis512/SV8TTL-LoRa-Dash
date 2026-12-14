@@ -1,5 +1,5 @@
 const {chromium}=require('playwright');const assert=require('node:assert/strict');const {pathToFileURL}=require('node:url');const path=require('node:path');
-(async()=>{const browser=await chromium.launch({...require('./browser.cjs').chromeOptions(),headless:true});try{
+(async()=>{const browser=await chromium.launch({executablePath:require('./browser-path.cjs').chromePath(),headless:true});try{
  const page=await browser.newPage({viewport:{width:390,height:780}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.addInitScript(()=>{window.calls=[];window.AndroidBridge=new Proxy({},{get:(_,name)=>(...args)=>calls.push([name,...args])});});
  await page.goto(pathToFileURL(path.resolve('src/main/assets/index.html')).href);
@@ -19,7 +19,7 @@ const {chromium}=require('playwright');const assert=require('node:assert/strict'
  assert.equal(await page.getByRole('button',{name:/Export debug log/}).isVisible(),true);
  await page.getByRole('button',{name:/Export debug log/}).click();assert.equal(await page.evaluate(()=>calls.at(-1)[0]),'exportDebugLog');
  await page.evaluate(()=>{showSettingsPage('sounds');});
- assert.equal(await page.locator('fieldset.sound-frame').count(),3);
+ assert.equal(await page.locator('fieldset.sound-frame').count(),6);// silence, MT node, background, message sounds, geofence, disconnect
  await page.locator('#disconnect-sound-choice button').first().click();assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['pickSound','disconnect']);
  await page.evaluate(()=>{
   f.mc.nodes=[{id:'bbbbbbbbbbbb',name:'Repeater B',role:'Repeater',hops:3},{id:'cccccccccccc',name:'Repeater C',role:'Repeater',hops:0},{id:'dddddddddddd',name:'Unknown',role:'Repeater',hops:-1}];

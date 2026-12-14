@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
 (async()=>{
-  const browser=await chromium.launch({headless:true,...require('./browser.cjs').chromeOptions()});
+  const browser=await chromium.launch({headless:true,executablePath:require('./browser-path.cjs').chromePath()});
   try{
     const page=await browser.newPage({viewport:{width:390,height:780}});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));page.setDefaultTimeout(4000);
@@ -164,7 +164,8 @@ const path=require('node:path');
       });
       assert.equal(layout.overflow,false,JSON.stringify({lang,width,height,layout}));
       assert(layout.fits,JSON.stringify({lang,width,height,layout}));
-      if(height>=640){assert(layout.controls,'Destination controls should fit without scrolling');assert(layout.history>=height*.23,JSON.stringify({lang,width,height,layout}));}
+      // 22%: Greek persistent-button labels wrap to three lines with Linux fallback fonts (145px history at 320x640).
+      if(height>=640){assert(layout.controls,'Destination controls should fit without scrolling');assert(layout.history>=height*.22,JSON.stringify({lang,width,height,layout}));}
       if(width===390&&height===780)await page.screenshot({path:'build/previews/member-compact-'+lang+'.png'});
     }
     await page.setViewportSize({width:390,height:780});

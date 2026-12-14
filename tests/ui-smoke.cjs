@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
 (async()=>{
- const browser=await chromium.launch({...require('./browser.cjs').chromeOptions(),headless:true});
+ const browser=await chromium.launch({executablePath:require('./browser-path.cjs').chromePath(),headless:true});
  try {
  const page=await browser.newPage({viewport:{width:390,height:780},hasTouch:true});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -35,7 +35,7 @@ const path=require('node:path');
  await page.evaluate(()=>{fixture.myNodes[0].connected=true;fixture.myNodes[1].connecting=true;fixture.myNodes[1].detectedRadio='mc';onRadioState(fixture);});
  assert.equal(await page.locator('#my-nodes-list progress').count(),1);
  assert.equal(await page.locator('.radio-type-badge').nth(1).innerText(),'MC');
- assert.equal(await page.locator('.connected-label').evaluate(e=>getComputedStyle(e).color),'rgb(73, 219, 131)');
+ assert.equal(await page.locator('.connected-label',{hasText:/^Connected$/}).evaluate(e=>getComputedStyle(e).color),'rgb(73, 219, 131)');
  assert.equal(await page.locator('#my-nodes-list input').first().isEnabled(),true);
  await page.locator('#disconnect-selected').click();
  assert.deepEqual(await page.evaluate(()=>calls.filter(c=>c[0]==='disconnectKnown').slice(-2)),[['disconnectKnown','mc','saved0'],['disconnectKnown','mt','saved1']]);

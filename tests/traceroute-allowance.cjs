@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
 (async()=>{
- const browser=await chromium.launch({...require('./browser.cjs').chromeOptions(),headless:true});
+ const browser=await chromium.launch({executablePath:require('./browser-path.cjs').chromePath(),headless:true});
  try {
   const page=await browser.newPage({viewport:{width:390,height:780}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));
@@ -19,7 +19,7 @@ const path=require('node:path');
   const tr=page.locator('#nodes-list [data-mt-traceroute]');
   assert.equal(await tr.isDisabled(),true);assert.match(await tr.innerText(),/TR \(\d+s\)/);
   await page.evaluate(()=>{openedNode='mc:aaaaaabbbbbb';renderNodes();});
-  assert.equal(await page.locator('#nodes-list').getByRole('button',{name:'TR',exact:true}).isEnabled(),true,'MT cooldown does not affect MeshCore');
+  assert.equal(await page.locator('#nodes-list').getByRole('button',{name:'Path Discovery',exact:true}).isEnabled(),true,'MT cooldown does not affect MeshCore');// MC's TR button is now labelled Path Discovery
   await page.evaluate(()=>{fixture.mt.nodes.push({id:'!33333333',name:'Other MT node',role:'Client'});fixture.mtTracerouteCooldownMs=19000;onRadioState(fixture);openedNode='mt:!33333333';renderNodes();});
   assert.equal(await tr.isDisabled(),true,'Switching node shares remaining cooldown');
   assert.match(await tr.innerText(),/19s/);

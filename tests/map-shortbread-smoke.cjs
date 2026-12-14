@@ -1,3 +1,5 @@
+// Skipped unless MAP_SMOKE_PACK points to a Shortbread PMTiles file.
+if(!process.env.MAP_SMOKE_PACK){console.log('SKIPPED map-shortbread-smoke: set MAP_SMOKE_PACK to a Shortbread PMTiles file');process.exit(0);}
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const fs = require('node:fs');
@@ -27,7 +29,7 @@ const server = http.createServer((request,response) => {
 (async () => {
   assert.ok(process.env.MAP_SMOKE_PACK,'Set MAP_SMOKE_PACK to a Shortbread PMTiles file');
   await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
-  const browser=await chromium.launch({...require('./browser.cjs').chromeOptions(),headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader']});
+  const browser=await chromium.launch({executablePath:require('./browser-path.cjs').chromePath(),headless:true,args:['--enable-webgl','--use-gl=angle','--use-angle=swiftshader']});
   try {
     const page=await browser.newPage({viewport:{width:390,height:844}});
     await page.addInitScript(()=>{window.AndroidBridge=new Proxy({}, {get:()=>()=>{}});});

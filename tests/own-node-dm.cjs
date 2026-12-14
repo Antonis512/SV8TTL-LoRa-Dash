@@ -1,6 +1,6 @@
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),path=require('node:path');
 const {pathToFileURL}=require('node:url');
-(async()=>{const browser=await chromium.launch({headless:true,...require('./browser.cjs').chromeOptions()});try{
+(async()=>{const browser=await chromium.launch({headless:true,executablePath:require('./browser-path.cjs').chromePath()});try{
  const page=await browser.newPage();
  await page.addInitScript(()=>{window.calls=[];window.AndroidBridge=new Proxy({},{get:(_,k)=>(...a)=>calls.push([k,...a])});});
  await page.goto(pathToFileURL(path.resolve('src/main/assets/index.html')).href);

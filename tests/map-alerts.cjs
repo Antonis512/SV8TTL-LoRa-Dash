@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
 (async()=>{
-const browser=await chromium.launch({...require('./browser.cjs').chromeOptions(),headless:true});
+const browser=await chromium.launch({executablePath:require('./browser-path.cjs').chromePath(),headless:true});
 try{
 const page=await browser.newPage({viewport:{width:390,height:780}});
 await page.addInitScript(()=>{window.calls=[];window.AndroidBridge=new Proxy({},{get:(_,n)=>(...args)=>calls.push([n,...args])});});

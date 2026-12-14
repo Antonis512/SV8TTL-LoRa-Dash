@@ -162,6 +162,10 @@ final class MapData {
         return geofenceChanges(radio,device,node,new NodePosition(lat,lon,0,0,0,0,"legacy"));
     }
     JSONArray geofenceChanges(String radio,String device,String node,NodePosition position) throws JSONException {
+        return geofenceChanges(radio,device,"",node,position);
+    }
+    /** deviceName: what the user calls the receiving radio, kept with each alert so history shows it. */
+    JSONArray geofenceChanges(String radio,String device,String deviceName,String node,NodePosition position) throws JSONException {
         double lat=position.latitude,lon=position.longitude,radius=position.uncertaintyRadius(radio);
         JSONArray changes=new JSONArray();if(!position.canTriggerGeofence(radio))return changes;
         long sampleTime=position.time()>0?position.time():position.receivedTime;
@@ -181,7 +185,7 @@ final class MapData {
                 String name=node;
                 try(Cursor c=database.rawQuery("SELECT name FROM map_nodes WHERE radio=? AND device=? AND id=?",new String[]{radio,device,node})){if(c.moveToFirst()&&!c.getString(0).isEmpty())name=c.getString(0);}
                 JSONObject alert=new JSONObject().put("id",java.util.UUID.randomUUID().toString()).put("time",System.currentTimeMillis()).put("fence",id).put("title",item.getString("title")).put("node",node).put("name",name).put("radio",radio).put("device",device).put("lat",lat).put("lon",lon).put("event",event);
-                alert.put("uncertaintyRadius",radius);saveAlert(alert);changes.put(alert);
+                alert.put("uncertaintyRadius",radius);if(deviceName!=null&&!deviceName.trim().isEmpty())alert.put("deviceName",deviceName.trim());saveAlert(alert);changes.put(alert);
             }
         }database.setTransactionSuccessful();return changes;
         }finally{database.endTransaction();}

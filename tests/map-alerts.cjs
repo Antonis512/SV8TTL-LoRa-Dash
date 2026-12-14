@@ -28,6 +28,15 @@ assert.deepEqual(await page.evaluate(()=>lastFlight.center),[23,38]);
 await page.evaluate(()=>{fixture.nodes[0].name='Renamed';onMapData(fixture);openGeofenceHistory();});
 assert.match(await page.locator('#map-alerts-list').innerText(),/First entered Home/);
 assert.match(await page.locator('#map-alerts-list').innerText(),/Receiver: rx/);
+// Each alert names which of the user's radios heard the node: saved name first, then the user's nickname.
+await page.evaluate(()=>{fixture.alerts[0].deviceName='Hilltop';onMapData(fixture);});
+assert.match(await page.locator('#map-alerts-list').innerText(),/Receiver: Hilltop/);
+await page.evaluate(()=>{state={...(window.state||{}),nodeNames:{'mt:rx':'Roof radio'}};onMapData(fixture);});
+assert.match(await page.locator('#map-alerts-list').innerText(),/Receiver: Roof radio/);
+await page.evaluate(()=>{applyAppLanguage('el');onMapData(fixture);});
+assert.match(await page.locator('#map-alerts-list').innerText(),/First μπήκε στη γεωπερίφραξη Home/);
+assert.match(await page.locator('#map-alerts-list').innerText(),/Δέκτης: Roof radio/);
+await page.evaluate(()=>{applyAppLanguage('en');state={...state,nodeNames:{}};delete fixture.alerts[0].deviceName;onMapData(fixture);});
 await page.evaluate(()=>{fixture.alerts[0].event='possible entrance into';fixture.alerts[0].uncertaintyRadius=92;onMapData(fixture);});
 assert.match(await page.locator('#map-alerts-list').innerText(),/First possible entrance into Home/);
 assert.match(await page.locator('#map-alerts-list').innerText(),/Uncertainty radius: 92 m/);

@@ -3996,12 +3996,15 @@ public final class MainActivity extends Activity {
             byte[] packet=((MeshtasticProtocol)s.protocol).waypointCommand(id,name,MeshCoreMarker.waypointDescription(symbol,description),lat,lon,channel,peer,MeshtasticProtocol.waypointIcon(symbol),expires/1000);
             s.sendTracked(packet);markSent(mark,s,target,direct?peer:"",share,expires);
             // Also as a CoT event, so ATAK users with the Meshtastic plugin see it (when it fits one packet).
-            byte[] cot=CotMarker.compress(CotMarker.event(CotMarker.uid(s.ownId,share),symbol,lat,lon,name,description,System.currentTimeMillis(),expires));
+            // Shortened for ATAK when needed: the description is cut there, never in the waypoint.
+            long cotTime=System.currentTimeMillis();String cotUid=CotMarker.uid(s.ownId,share);
+            byte[] cot=CotMarker.fitted(cotUid,symbol,lat,lon,name,description,cotTime,expires);
+            boolean whole=cot!=null&&cot.length==CotMarker.compress(CotMarker.event(cotUid,symbol,lat,lon,name,description,cotTime,expires)).length;
             String atak;
-            if(cot.length<=CotMarker.MAX_BYTES){
+            if(cot!=null){
                 s.send(((MeshtasticProtocol)s.protocol).dataCommand(CotMarker.PORT,cot,channel,direct?peer:""));
-                atak=ui("Also sent for ATAK.");
-            }else atak=ui("Too long for ATAK: ")+cot.length+" / "+CotMarker.MAX_BYTES+" bytes";
+                atak=ui(whole?"Also sent for ATAK.":"Also sent for ATAK, with a shortened description.");
+            }else atak=ui("Not sent for ATAK: the name is too long.");
             nodeActionResult(ui("Mark sent to the Meshtastic radio. Mesh delivery is not guaranteed.")+" "+atak);
         }catch(Exception error){nodeActionResult(ui("Could not send mark: ")+error.getMessage());}
     }

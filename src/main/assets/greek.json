@@ -2260,5 +2260,6 @@
   "Police": "Αστυνομία",
   "Receiver:": "Δέκτης:",
   "Also sent for ATAK.": "Στάλθηκε και για ATAK.",
-  "Too long for ATAK: ": "Πολύ μεγάλο για ATAK: "
+  "Also sent for ATAK, with a shortened description.": "Στάλθηκε και για ATAK, με συντομευμένη περιγραφή.",
+  "Not sent for ATAK: the name is too long.": "Δεν στάλθηκε για ATAK: το όνομα είναι πολύ μεγάλο."
 }

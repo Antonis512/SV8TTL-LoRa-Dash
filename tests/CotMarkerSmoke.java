@@ -29,6 +29,17 @@ public class CotMarkerSmoke {
   check(CotMarker.symbol("u-d-f")==null&&CotMarker.symbol("a-f-G-U-C").equals("friendly"),"non-mark types");
   check(CotMarker.parse(new byte[]{(byte)0xC2,1,2,3})==null&&CotMarker.parse("hello".getBytes())==null,"other payloads ignored");
   check(CotMarker.parse("<!DOCTYPE x [<!ENTITY e SYSTEM 'file:///etc/passwd'>]><event uid='u' type='a-f-G'><point lat='1' lon='2'/><detail><contact callsign='&e;'/></detail></event>".getBytes()).title.equals("&e;"),"entities are not resolved");
+  // Too long: the description is cut with an ellipsis so the mark still fits one packet.
+  String longNote="Two cars parked behind the old school, engines running, about six people waiting near the gate with bags";
+  byte[] cut=CotMarker.fitted(uid,"hostile-vehicle",37.9,23.7,"Checkpoint North",longNote,now,0);
+  check(cut!=null&&cut.length<=CotMarker.MAX_BYTES,"fitted size");
+  CotMarker.Event c=CotMarker.parse(cut);
+  check(c.title.equals("Checkpoint North")&&c.note.endsWith("…")&&longNote.startsWith(c.note.substring(0,c.note.length()-1).trim())&&c.note.length()>10,"description cut: "+c.note);
+  byte[] same=CotMarker.fitted(uid,"friendly",37.9,23.7,"Aid","Water",now,0);
+  check(CotMarker.parse(same).note.equals("Water"),"short description unchanged");
+  StringBuilder names=new StringBuilder();for(int i=0;i<100;i++)names.appendCodePoint(0x391+(i*7)%25);String longName=names.toString();
+  CotMarker.Event n=CotMarker.parse(CotMarker.fitted(uid,"friendly",37.9,23.7,longName,"x",now,0));
+  check(n.title.endsWith("…")&&n.note.isEmpty(),"name cut when needed");
   System.out.println("CoT marks for ATAK: types, one-packet size, round trip, delete and ATAK markers passed");
  }
 }

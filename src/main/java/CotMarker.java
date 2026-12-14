@@ -47,6 +47,33 @@ final class CotMarker {
         return xml.append("</detail></event>").toString();
     }
 
+    /**
+     * The compressed event, shortened to fit one packet: the description is cut
+     * (ending in "…"), and only when that is not enough, the name. Null if even
+     * a one-character name does not fit.
+     */
+    static byte[] fitted(String uid, String symbol, double lat, double lon, String title, String note, long now, long expires) {
+        String text = note == null ? "" : note.trim();
+        byte[] packed = compress(event(uid, symbol, lat, lon, title, text, now, expires));
+        if (packed.length <= MAX_BYTES) return packed;
+        int[] cps = text.codePoints().toArray();
+        int low = 0, high = cps.length - 1;
+        byte[] best = null;
+        while (low <= high) {
+            int mid = (low + high) / 2;
+            String cut = mid == 0 ? "" : new String(cps, 0, mid).trim() + "…";
+            byte[] attempt = compress(event(uid, symbol, lat, lon, title, cut, now, expires));
+            if (attempt.length <= MAX_BYTES) { best = attempt; low = mid + 1; } else high = mid - 1;
+        }
+        if (best != null) return best;
+        int[] name = (title == null ? "" : title.trim()).codePoints().toArray();
+        for (int n = name.length - 1; n >= 1; n--) {
+            byte[] attempt = compress(event(uid, symbol, lat, lon, new String(name, 0, n).trim() + "…", "", now, expires));
+            if (attempt.length <= MAX_BYTES) return attempt;
+        }
+        return null;
+    }
+
     /** Removes the mark with this uid on ATAK. */
     static String delete(String uid, long now) {
         StringBuilder xml = new StringBuilder();

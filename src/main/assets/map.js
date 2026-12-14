@@ -1,7 +1,7 @@
 'use strict';
 let mapData={nodes:[],positions:[],heard:[],items:[],packs:[]};
 let mapView=null,mapMarkers=[],mapToolName='passive',mapDrawing=null,mapDraft=[],mapMode='online',mapLayerKind='street',mapPackId='',mapFocus=null,mapStyleKey='';
-let draftClosed=false,draftHandles=[],draftSaveId=null,mapStyleReady=false;
+let draftClosed=false,draftHandles=[],draftSaveId=null,draftSavePending=false,mapStyleReady=false;
 const hiddenFences=new Set();
 // The app's WebView has no web storage, so the phone keeps this list in app settings (and backups).
 function savedHiddenFences(){
@@ -21,7 +21,7 @@ const mapDate=t=>t?new Date(t).toLocaleString(undefined,{hourCycle:'h23'}):'Unkn
 const mapMoment=value=>value?new Date(value).getTime():0;
 const mapText=(tag,content,cls='')=>{const e=document.createElement(tag);e.textContent=content;if(cls)e.className=cls;return e;};
 function mapButton(parent,label,action){const b=mapText('button',label);b.type='button';b.onclick=action;parent.appendChild(b);return b;}
-function mapLabel(parent,title,control){const l=mapText('label',title);l.appendChild(control);parent.appendChild(l);return control;}
+function mapLabel(parent,title,control){const l=mapText('label',tr(title));l.appendChild(control);parent.appendChild(l);return control;}
 function mapInput(parent,title,value='',type='text'){const e=document.createElement('input');e.className='form-input';e.type=type;e.value=value;return mapLabel(parent,title,e);}
 function mapChoices(menu,entries){
   const previous=menu.value;
@@ -61,9 +61,12 @@ function initMap(){
     if(!mapDrawing||event.originalEvent?.target?.closest?.('.map-draft-handle'))return;
     if(mapDrawing==='geofence'&&insertFenceMidpoint(event.point))return;
     if(draftClosed)return;
+    if((mapDrawing==='rect'||mapDrawing==='circle')&&mapDraft.length>=2)return;
     const point=event.lngLat.wrap();
     mapDraft.push([point.lng,point.lat]);
     refreshDraft();
+    if(mapDrawing==='rect'){mapNotice(tr(mapDraft.length===1?'Tap the opposite corner.':'Rectangle ready. Save it, or Undo last point to change it.'));return;}
+    if(mapDrawing==='circle'){mapNotice(mapDraft.length===1?tr('Tap a point on the edge to set the radius.'):trTemplate('Circle ready: radius ${radius} m. Save it, or Undo last point to change it.',[Math.round(mapDistanceLonLat(mapDraft[0],mapDraft[1]))]));return;}
     mapNotice(mapDrawing==='geofence'?tr('Tap another corner or tap the first circle to close the fence.'):mapDraft.length+' points chosen.');
   });
 }
@@ -150,13 +153,14 @@ window.onMapData=data=>{
     el('map-network').value=mapFocus.radio;
     if(mapFocus.device)el('map-device').value=mapFocus.radio+':'+mapFocus.device;
   }
-  if(draftSaveId&&mapData.items.some(item=>item.id===draftSaveId)){
-    resetDraft();mapNotice(tr('Map item saved.'));
+  if(draftSaveId&&draftSavePending&&mapData.items.some(item=>item.id===draftSaveId)){
+    const saved=mapData.items.find(item=>item.id===draftSaveId);
+    resetDraft();mapNotice(tr(saved.sent?'Saved. Send it again to update it for everyone who received it.':'Map item saved.'));
   }
   if(el('map-search-dialog').open)renderMapSearch();
   renderGeofenceHistory();
   renderPassiveActivity();
-  initMap();setMapMode(mapMode);renderMap();renderMapItems();el('map-send-mark')?.refreshTargets?.();
+  initMap();setMapMode(mapMode);renderMap();renderMapItems();el('map-send-mark')?.refreshTargets?.();el('map-send-shape')?.refreshTargets?.();
 };
 function mapFilterRows(){
   const network=el('map-network').value,device=el('map-device').value,role=el('map-role').value,rf=el('map-rf').value;
@@ -317,8 +321,13 @@ function renderMap(){
   const sharedStreams=new Set((mapData.sharedPositions||[]).map(p=>p.stream));
   for(const item of mapData.items.filter(i=>i.kind==='mark'&&i.enabled&&!sharedStreams.has(i.id))){
     const [lon,lat]=item.geometry.coordinates;if(!Number.isFinite(lon)||!Number.isFinite(lat))continue;
-    const pin=mapText('span','📍');pin.style.fontSize='23px';const popup=document.createElement('div');popup.appendChild(mapText('strong',item.title));popup.appendChild(mapText('div',item.description||tr('Saved mark')));
-    mapMarkers.push(new maplibregl.Marker({element:pin}).setLngLat([lon,lat]).setPopup(new maplibregl.Popup({offset:15}).setDOMContent(popup)).addTo(mapView));
+    if(!markUsesSymbol(item)){
+      const pin=mapText('span','📍');pin.style.fontSize='23px';const popup=document.createElement('div');popup.appendChild(mapText('strong',item.title));popup.appendChild(mapText('div',item.description||tr('Saved mark')));
+      mapMarkers.push(new maplibregl.Marker({element:pin}).setLngLat([lon,lat]).setPopup(new maplibregl.Popup({offset:15}).setDOMContent(popup)).addTo(mapView));
+      continue;
+    }
+    const symbol=markSymbol(item),element=markElement(item,symbol);
+    mapMarkers.push(new maplibregl.Marker({element,anchor:symbol==='mark'?'bottom':'center'}).setLngLat([lon,lat]).addTo(mapView));
   }
   const sharedCount=renderSharedTrackMarkers();if(sharedCount)el('map-counts').textContent+=' · '+sharedCount+tr(' shared location track')+(sharedCount===1?'':'s');
   drawMapItems();drawDirectionalTracks();
@@ -400,11 +409,13 @@ function renderMapPacks(){
   }
 }
 function resetDraft(){
-  mapDrawing=null;mapDraft=[];draftClosed=false;draftSaveId=null;
+  mapDrawing=null;mapDraft=[];draftClosed=false;draftSaveId=null;draftSavePending=false;
   for(const handle of draftHandles)handle.remove();
   draftHandles=[];
 }
 function draftGeometry(){
+  if(mapDrawing==='rect'&&mapDraft.length===2)return mapRectangle(mapDraft[0],mapDraft[1]);
+  if(mapDrawing==='circle'&&mapDraft.length===2)return mapCirclePolygon(mapDraft[0][0],mapDraft[0][1],mapDistanceLonLat(mapDraft[0],mapDraft[1]));
   if(draftClosed||mapDrawing==='area'&&mapDraft.length>=3)
     return {type:'Polygon',coordinates:[mapDraft.concat([mapDraft[0]])]};
   return {type:mapDraft.length===1?'Point':'LineString',coordinates:mapDraft.length===1?mapDraft[0]:mapDraft};
@@ -486,11 +497,19 @@ function viewMapItem(item){
 }
 function drawMapItems(){
   if(!mapView||(!mapStyleReady&&!mapView.isStyleLoaded()))return;
-  for(const id of ['map-shapes-line','map-shapes-fill','map-shapes','map-draft-line','map-draft-fill','map-draft','map-radio-path-line','map-radio-path']){
+  for(const id of ['map-shapes-line','map-shapes-dash','map-shapes-dot','map-shapes-fill','map-shapes','map-draft-line','map-draft-fill','map-draft','map-radio-path-line','map-radio-path']){
     if(mapView.getLayer(id))mapView.removeLayer(id);else if(mapView.getSource(id))mapView.removeSource(id);
   }
-  const shapes=mapData.items.filter(i=>(i.kind==='geofence'?!hiddenFences.has(i.id):i.kind!=='mark'&&i.enabled)).map(i=>({type:'Feature',properties:{title:i.title,kind:i.kind},geometry:i.geometry}));
-  if(shapes.length){mapView.addSource('map-shapes',{type:'geojson',data:{type:'FeatureCollection',features:shapes}});mapView.addLayer({id:'map-shapes-fill',type:'fill',source:'map-shapes',filter:['==',['geometry-type'],'Polygon'],paint:{'fill-color':'#f59e0b','fill-opacity':.15}});mapView.addLayer({id:'map-shapes-line',type:'line',source:'map-shapes',paint:{'line-color':'#f59e0b','line-width':2}});}
+  const shapes=mapData.items.filter(i=>(i.kind==='geofence'?!hiddenFences.has(i.id):i.kind!=='mark'&&i.enabled)).map(i=>({type:'Feature',properties:{title:i.title,kind:i.kind,color:mapShapeColor(i),line:i.style?.s||'s',width:Number(i.style?.w||2)},geometry:i.geometry}));
+  if(shapes.length){
+    mapView.addSource('map-shapes',{type:'geojson',data:{type:'FeatureCollection',features:shapes}});
+    mapView.addLayer({id:'map-shapes-fill',type:'fill',source:'map-shapes',filter:['==',['geometry-type'],'Polygon'],paint:{'fill-color':['get','color'],'fill-opacity':.15}});
+    // Dash patterns cannot vary per feature, so each line style has its own layer.
+    const width=['get','width'];
+    mapView.addLayer({id:'map-shapes-line',type:'line',source:'map-shapes',filter:['==',['get','line'],'s'],paint:{'line-color':['get','color'],'line-width':width}});
+    mapView.addLayer({id:'map-shapes-dash',type:'line',source:'map-shapes',filter:['==',['get','line'],'d'],paint:{'line-color':['get','color'],'line-width':width,'line-dasharray':[3,2]}});
+    mapView.addLayer({id:'map-shapes-dot',type:'line',source:'map-shapes',filter:['==',['get','line'],'t'],layout:{'line-cap':'round'},paint:{'line-color':['get','color'],'line-width':width,'line-dasharray':[0.1,2]}});
+  }
   if(mapDraft.length){
     mapView.addSource('map-draft',{type:'geojson',data:{type:'Feature',properties:{},geometry:draftGeometry()}});
     mapView.addLayer({id:'map-draft-fill',type:'fill',source:'map-draft',filter:['==',['geometry-type'],'Polygon'],paint:{'fill-color':'#36c5f0','fill-opacity':.2}});
@@ -512,14 +531,31 @@ function drawMapItems(){
     if(segments.length){mapView.addSource('map-radio-path',{type:'geojson',data:{type:'FeatureCollection',features:segments}});mapView.addLayer({id:'map-radio-path-line',type:'line',source:'map-radio-path',paint:{'line-color':'#b49eff','line-width':3,'line-dasharray':[2,3]}});}
   }
 }
+// A received item becomes this phone's own: the sender's updates, deletes and expiry no longer reach it.
+function keepMapItemLocally(item){
+  const {radio,device,channel,share,expires,sentTo,sent,...own}=item;
+  const id=crypto.randomUUID();
+  AndroidBridge.saveMapItem(JSON.stringify({...own,id,edited:Date.now()}));
+  if(item.kind==='geofence'&&hiddenFences.has(item.id))setFenceVisible(id,false);
+  AndroidBridge.deleteMapItem(item.id);
+  mapNotice(tr('Kept on this phone. The sender can no longer change or remove it.'));
+}
+function editMapItem(item){
+  mapTool(item.kind);
+  const host=el('map-tool-panel');
+  if(item.kind==='mark')host.editMark(item);else host.editShape(item);
+}
 function renderMapItems(){const host=el('map-items');host.replaceChildren();if(!mapData.items.length)return;host.appendChild(mapText('h3',tr('Saved map items')));
-  for(const item of mapData.items){const row=document.createElement('div');row.className='map-item';row.appendChild(mapText('strong',item.title));row.appendChild(mapText('small',' · '+item.kind));
+  for(const item of mapData.items){const row=document.createElement('div');row.className='map-item';row.appendChild(mapText('strong',item.title));row.appendChild(mapText('small',' · '+item.kind+(item.from?' · '+tr('Shared by')+' '+item.from:'')));
     const actions=mapText('div','','map-item-actions');mapButton(actions,tr('View'),()=>viewMapItem(item));
     if(item.kind==='geofence')mapButton(actions,hiddenFences.has(item.id)?tr('Show on map'):tr('Hide on map'),()=>setFenceVisible(item.id,hiddenFences.has(item.id)));
-    if(item.kind==='mark')mapButton(actions,tr('Send by radio'),()=>{mapTool('mark');el('map-send-mark').value=item.id;});
+    if(item.kind==='mark')mapButton(actions,tr('Send by radio'),()=>{mapTool('mark');el('map-send-mark').value=item.id;el('map-send-mark').refreshTargets();});
+    else mapButton(actions,tr('Send by radio'),()=>{mapTool(item.kind);const menu=el('map-send-shape');menu.value=item.id;menu.refreshTargets();menu.scrollIntoView({block:'center'});});
     if(item.kind!=='mark')mapButton(actions,item.kind==='geofence'?(item.enabled?tr('Disable alerts'):tr('Enable alerts')):(item.enabled?tr('Turn off'):tr('Turn on')),()=>AndroidBridge.toggleMapItem(item.id,!item.enabled));
+    if(!item.radio)mapButton(actions,tr('Edit'),()=>editMapItem(item));
+    else mapButton(actions,tr('Keep on this phone'),()=>keepMapItemLocally(item));
     mapButton(actions,tr('Save file'),()=>AndroidBridge.exportMapItem(item.id));
-    mapButton(actions,tr('Delete'),()=>{if(confirm(tr('Delete ')+item.title+'?'))AndroidBridge.deleteMapItem(item.id);});row.appendChild(actions);host.appendChild(row);
+    mapButton(actions,tr('Delete'),()=>deleteMapItemDialog(item));row.appendChild(actions);host.appendChild(row);
   }
 }
 let markPhoneSequence=0, markPhonePending=0, markMapClick=null;
@@ -554,8 +590,8 @@ function renderPassiveActivity(){
 function mapTool(name){
   cancelMarkPosition();
   mapToolName=name;resetDraft();drawMapItems();for(const b of document.querySelectorAll('.map-tool-nav button'))b.classList.toggle('active',b.textContent===({passive:'Passive activity',active:'Ask positions',route:'Radio path',mark:'Marks',overlay:'Overlays',geofence:'Geofences'}[name]));
-  const host=el('map-tool-panel');host.replaceChildren();const title={passive:'Passive activity',active:'Ask nodes for positions',route:'Radio path',mark:'Marks',overlay:'Overlays',geofence:'Geofences'}[name];host.appendChild(mapText('h3',title));
-  const instruction=text=>host.appendChild(mapText('p',text));
+  const host=el('map-tool-panel');host.replaceChildren();const title={passive:'Passive activity',active:'Ask nodes for positions',route:'Radio path',mark:'Marks',overlay:'Overlays',geofence:'Geofences'}[name];host.appendChild(mapText('h3',tr(title)));
+  const instruction=text=>host.appendChild(mapText('p',tr(text)));
   if(name==='passive'){
     instruction('1. Connect a radio. 2. Leave it listening. 3. Incoming messages and position reports build this phone’s history without transmitting. Use Heard from/to above to review it.');
     const summary=mapText('p','');summary.id='map-passive-summary';host.appendChild(summary);renderPassiveActivity();
@@ -608,7 +644,9 @@ function mapTool(name){
     refresh();drawMapItems();
   }else if(name==='mark'){
     instruction('1. Tap a point on Map or enter coordinates. 2. Give it a name and save. 3. Optionally send an MT waypoint or an MC marker message to a channel or directly to a contact.');
+    instruction('The description is sent with the mark and shown in a label next to its pin. Tap the pin to hide or show the label.');
     const title=markInput(host,'Name','text'),desc=markInput(host,'Description','text');
+    const symbol=mapSelect(host,'Symbol',MARK_SYMBOLS.map(([value,label])=>[value,tr(label)]));symbol.id='map-mark-symbol';
     const lat=markInput(host,'Latitude','number'),lon=markInput(host,'Longitude','number');
     lat.step=lon.step='any';
     const position=mapText('p','');position.id='map-mark-position';position.setAttribute('role','status');
@@ -627,17 +665,30 @@ function mapTool(name){
       AndroidBridge.fetchMarkPosition(markPhonePending);
     });
     host.appendChild(position);
-    mapButton(host,tr('Save mark'),()=>{const latitude=Number(lat.value),longitude=Number(lon.value);if(!title.value.trim()||!lat.value||!lon.value||!Number.isFinite(latitude)||!Number.isFinite(longitude)||latitude<-90||latitude>90||longitude<-180||longitude>180){mapNotice(tr('Enter a name and valid latitude/longitude.'));return;}
-      AndroidBridge.saveMapItem(JSON.stringify({id:crypto.randomUUID(),kind:'mark',title:title.value.trim(),description:desc.value.trim(),geometry:{type:'Point',coordinates:[longitude,latitude]},enabled:true,created:Date.now(),edited:Date.now()}));});
+    let editing=null;
+    const save=mapButton(host,tr('Save mark'),()=>{const latitude=Number(lat.value),longitude=Number(lon.value);if(!title.value.trim()||!lat.value||!lon.value||!Number.isFinite(latitude)||!Number.isFinite(longitude)||latitude<-90||latitude>90||longitude<-180||longitude>180){mapNotice(tr('Enter a name and valid latitude/longitude.'));return;}
+      // Editing keeps the id and share id, so sending again updates the mark for receivers.
+      const base=editing?mapData.items.find(i=>i.id===editing)||{}:{id:crypto.randomUUID(),created:Date.now()};
+      AndroidBridge.saveMapItem(JSON.stringify({...base,kind:'mark',title:title.value.trim(),description:desc.value.trim(),symbol:symbol.value,geometry:{type:'Point',coordinates:[longitude,latitude]},enabled:true,edited:Date.now()}));
+      if(editing){mapNotice(base.sent?tr('Saved. Send it again to update it for everyone who received it.'):tr('Saved.'));editing=null;save.textContent=tr('Save mark');}});
+    save.id='map-mark-save';
+    host.editMark=item=>{
+      editing=item.id;title.value=item.title;desc.value=item.description||'';symbol.value=markSymbol(item);
+      position.fill(item.geometry.coordinates[1],item.geometry.coordinates[0],'');
+      save.textContent=tr('Save changes');title.scrollIntoView({block:'center'});
+    };
     const mark=mapSelect(host,tr('Saved mark'),[]);mark.id='map-send-mark';
     const radio=mapSelect(host,tr('Sending radio'),[]);
     const mode=mapSelect(host,tr('Destination'),[['channel',tr('Channel')],['direct',tr('Direct message')]]);
     const channel=mapSelect(host,tr('Channel'),[]);
     const peer=mapSelect(host,tr('Recipient'),[]);
+    const hint=mapChannelHint(host,channel);
+    const expiry=mapExpirySelect(host);
     const button=mapButton(host,tr('Send mark'),()=>{
       const direct=mode.value==='direct';
-      AndroidBridge.sendMapMark(mark.value,radio.value,direct?-1:Number(channel.value),direct?peer.value:'');
+      AndroidBridge.sendMapMark(mark.value,radio.value,direct?-1:Number(channel.value),direct?peer.value:'',Number(expiry.value));
     });
+    const budget=mapText('p','');budget.id='map-mark-budget';budget.setAttribute('role','status');host.appendChild(budget);
     function updateTargets(){
       const radios=[state?.mt,state?.mc].filter(r=>r?.connected&&!r.loading);
       mapChoices(mark,mapData.items.filter(i=>i.kind==='mark').map(i=>[i.id,i.title]));
@@ -647,29 +698,56 @@ function mapTool(name){
         for(const menu of [channel,peer]){menu.replaceChildren();delete menu.dataset.choices;}
         channel.dataset.radio=radio.value;
       }
-      mapChoices(channel,(selected?.channels||[]).map(c=>[String(c.index),c.name]));
+      mapChoices(channel,mapPrivateChannels(selected).map(c=>[String(c.index),c.name]));
       const direct=mode.value==='direct';
       channel.parentElement.hidden=direct;
-      peer.parentElement.hidden=!direct;
+      peer.parentElement.hidden=!direct;hint(selected);
       const contacts=direct&&selected?selected.nodes.filter(n=>nodeMessageable(selected.radio,n)):[];
       mapChoices(peer,[['',tr('Choose a recipient')],...contacts.map(n=>[n.id,(n.name||n.id)+(n.name&&n.name!==n.id?' · '+n.id:'')])]);
       button.textContent=selected?.radio==='mc'?tr('Send MC marker message'):tr('Send waypoint by radio');
-      button.disabled=!mark.value||!selected||(direct?!peer.value:channel.value==='');
+      const cost=markSendBudget(mapData.items.find(i=>i.id===mark.value),selected,direct,mapExpiryAt(expiry));
+      budget.textContent=cost.text;budget.classList.toggle('map-budget-over',!!cost.text&&!cost.fits);
+      button.disabled=!mark.value||!selected||(direct?!peer.value:channel.value==='')||!cost.fits;
     }
-    radio.onchange=mode.onchange=peer.onchange=updateTargets;
+    radio.onchange=mode.onchange=peer.onchange=mark.onchange=channel.onchange=expiry.onchange=updateTargets;
     mark.refreshTargets=updateTargets;
     updateTargets();
   }else if(name==='overlay'||name==='geofence'){
     instruction(name==='overlay'?'1. Choose a line or area. 2. Tap points on the map. 3. Name and save it. Share it as a file when needed.':'Tap at least three corners, then tap the first circle to close the fence. Tap an edge to add a midpoint. Drag circles to adjust the boundary before saving.');
-    const title=mapInput(host,tr('Name'));const desc=mapInput(host,tr('Description'));const shape=name==='overlay'?mapSelect(host,tr('Shape'),[['LineString',tr('Line')],['Polygon',tr('Area')]]):null;
-    mapButton(host,tr('Start drawing'),()=>{resetDraft();mapDrawing=name==='geofence'?'geofence':shape.value==='Polygon'?'area':'overlay';refreshDraft();el('offline-map').scrollIntoView({block:'center'});mapNotice(tr('Tap the map to place corners.'));});
+    instruction('Rectangle: tap two opposite corners. Circle: tap the centre, then a point on the edge.');
+    const title=mapInput(host,tr('Name'));const desc=mapInput(host,tr('Description'));
+    const shape=mapSelect(host,tr('Shape'),name==='overlay'?[['LineString',tr('Line')],['Polygon',tr('Area')],['rect',tr('Rectangle')],['circle',tr('Circle')]]:[['Polygon',tr('Area')],['rect',tr('Rectangle')],['circle',tr('Circle')]]);
+    shape.id='map-shape-kind';
+    const style=mapShapeStyleControls(host);
+    const drawingMode=()=>shape.value==='rect'||shape.value==='circle'?shape.value:name==='geofence'?'geofence':shape.value==='Polygon'?'area':'overlay';
+    mapButton(host,tr('Start drawing'),()=>{resetDraft();mapDrawing=drawingMode();refreshDraft();el('offline-map').scrollIntoView({block:'center'});
+      mapNotice(tr(mapDrawing==='rect'?'Tap one corner of the rectangle.':mapDrawing==='circle'?'Tap the centre of the circle.':'Tap the map to place corners.'));});
     mapButton(host,tr('Undo last point'),()=>{if(draftClosed)draftClosed=false;else mapDraft.pop();refreshDraft();});
-    mapButton(host,tr('Save'),()=>{const polygon=name==='geofence'||shape.value==='Polygon',needed=polygon?3:2;if(!title.value.trim()||mapDraft.length<needed){mapNotice(tr('Enter a name and tap at least ')+needed+' points.');return;}
-      if(name==='geofence'&&!draftClosed){mapNotice(tr('Tap the first circle to close the fence before saving.'));return;}
-      draftSaveId=draftSaveId||crypto.randomUUID();
-      const geometry=polygon?{type:'Polygon',coordinates:[mapDraft.concat([mapDraft[0]])]}:{type:'LineString',coordinates:mapDraft};
-      AndroidBridge.saveMapItem(JSON.stringify({id:draftSaveId,kind:name,title:title.value.trim(),description:desc.value.trim(),geometry,enabled:true,created:Date.now(),edited:Date.now()}));});
+    mapButton(host,tr('Save'),()=>{
+      const simple=mapDrawing==='rect'||mapDrawing==='circle';
+      const polygon=simple||name==='geofence'||shape.value==='Polygon',needed=simple?2:polygon?3:2;if(!title.value.trim()||mapDraft.length<needed){mapNotice(tr('Enter a name and tap at least ')+needed+' points.');return;}
+      if(name==='geofence'&&!simple&&!draftClosed){mapNotice(tr('Tap the first circle to close the fence before saving.'));return;}
+      draftSaveId=draftSaveId||crypto.randomUUID();draftSavePending=true;
+      const geometry=simple?draftGeometry():polygon?{type:'Polygon',coordinates:[mapDraft.concat([mapDraft[0]])]}:{type:'LineString',coordinates:mapDraft};
+      const circle=mapDrawing==='circle'?{lon:mapDraft[0][0],lat:mapDraft[0][1],r:Math.max(1,Math.round(mapDistanceLonLat(mapDraft[0],mapDraft[1])))}:undefined;
+      // Editing keeps the id, share id and alert setting; sending again updates receivers.
+      const base=mapData.items.find(i=>i.id===draftSaveId)||{created:Date.now(),enabled:true};
+      AndroidBridge.saveMapItem(JSON.stringify({...base,id:draftSaveId,kind:name,title:title.value.trim(),description:desc.value.trim(),geometry,circle,style:style.value(),edited:Date.now()}));});
+    host.editShape=item=>{
+      resetDraft();title.value=item.title;desc.value=item.description||'';style.set(item.style);
+      if(item.circle){
+        shape.value='circle';mapDrawing='circle';
+        const {lon,lat,r}=item.circle;mapDraft=[[lon,lat],[lon+r/(111320*Math.cos(lat*Math.PI/180)),lat]];
+      }else{
+        shape.value=item.geometry.type==='LineString'?'LineString':'Polygon';
+        const points=item.geometry.type==='Polygon'?item.geometry.coordinates[0].slice(0,-1):item.geometry.coordinates.slice();
+        mapDrawing=name==='geofence'?'geofence':item.geometry.type==='Polygon'?'area':'overlay';
+        mapDraft=points.map(p=>p.slice());draftClosed=name==='geofence';
+      }
+      draftSaveId=item.id;refreshDraft();viewMapItem(item);mapNotice(tr('Editing: change the points, then Save.'));
+    };
     mapButton(host,tr('Import shared map item'),()=>AndroidBridge.importMapItem());
+    mapShapeSendControls(host,name);
   }
 }
 mapTool('passive');

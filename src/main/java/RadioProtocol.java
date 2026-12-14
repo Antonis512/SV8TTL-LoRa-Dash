@@ -41,6 +41,7 @@ interface RadioProtocol {
         default void pathReset(String id) {}
         default void favorite(String id,boolean value) {}
         default void favoriteResult(String id,boolean value,boolean success,String message) {}
+        default void radioRemoved(String id,boolean success,String message) {}
         default void ignored(String id,boolean value) {}
         default void ignoreResult(String id,boolean value,boolean success,String message) {}
         default void usageSample(Float air,Float channel) {}
@@ -54,6 +55,10 @@ interface RadioProtocol {
         default void channelPath(int channel,long timestamp,String text,String[] path,int snr,int rssi) {}
         default void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted) {}
         default void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted,long receivedAt,int channel) {waypoint(sender,waypointId,name,description,latitude,longitude,deleted);}
+        /** expire: Meshtastic waypoint expiry in Unix seconds, 0 for none (1 means deleted). */
+        default void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted,long receivedAt,int channel,int icon,long expire) {waypoint(sender,waypointId,name,description,latitude,longitude,deleted,receivedAt,channel);}
+        /** direct: the waypoint was addressed to this radio (a direct message), not broadcast on the channel. */
+        default void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted,long receivedAt,int channel,int icon,long expire,boolean direct) {waypoint(sender,waypointId,name,description,latitude,longitude,deleted,receivedAt,channel,icon,expire);}
 
     }
     default boolean transferReady(){return true;}
@@ -82,6 +87,7 @@ interface RadioProtocol {
     byte[] loraSettings(byte[] restore,boolean verify);
     byte[] setFavorite(String id,boolean value);
     default byte[] setIgnored(String id,boolean value){throw new IllegalArgumentException("Ignore on radio requires Meshtastic");}
+    default byte[] removeFromRadio(String id){throw new IllegalArgumentException("Removing nodes is not supported by this radio");}
     default byte[] addChannel(String name,String mode,String secret){return channelAdmin().start(name,mode,secret);}
     default byte[] nextCommand() { return null; }
 }
@@ -123,6 +129,10 @@ final class MeshtasticProtocol implements RadioProtocol {
     @Override public byte[] setIgnored(String id,boolean value){
         if((connectivityAdmin.blocked()||loraAdmin.blocked())||configuring||channelAdmin.blocked())throw new IllegalArgumentException("Wait for radio loading or settings setup");
         return favoriteAdmin.startIgnored(id,value);
+    }
+    @Override public byte[] removeFromRadio(String id){
+        if((connectivityAdmin.blocked()||loraAdmin.blocked())||configuring||channelAdmin.blocked())throw new IllegalArgumentException("Wait for radio loading or settings setup");
+        return favoriteAdmin.startRemove(id,null);
     }
     @Override public byte[] addChannel(String name,String mode,String secret){
         if((connectivityAdmin.blocked()||loraAdmin.blocked())||favoriteAdmin.blocked())throw new IllegalArgumentException("Wait for settings or favorite update");
@@ -237,7 +247,21 @@ final class MeshtasticProtocol implements RadioProtocol {
     }
 
     @Override public byte[] sendChannel(int channel, String text) {return sendChannelReply(channel,text,0);}
+    /** Waypoint icons (Unicode emoji code points) for the map mark symbols; Meshtastic apps show the emoji. */
+    private static final int[] WAYPOINT_ICONS={0x1F4CD,0x1F535,0x1F534,0x1F7E2,0x1F7E1};
+    static int waypointIcon(String symbol){
+        int index=java.util.Arrays.asList(MeshCoreMarker.SYMBOL_NAMES).indexOf(symbol);
+        return WAYPOINT_ICONS[Math.max(0,index)];
+    }
+    static String waypointSymbol(int icon){
+        for(int i=1;i<WAYPOINT_ICONS.length;i++)if(WAYPOINT_ICONS[i]==icon)return MeshCoreMarker.SYMBOL_NAMES[i];
+        return "mark";
+    }
     byte[] waypointCommand(String markId,String name,String description,double lat,double lon,int channel,String peer){
+        return waypointCommand(markId,name,description,lat,lon,channel,peer,0,0);
+    }
+    /** expire: Unix seconds after which apps drop the waypoint; 1 deletes it now; 0 never. */
+    byte[] waypointCommand(String markId,String name,String description,double lat,double lon,int channel,String peer,int icon,long expire){
         if((connectivityAdmin.blocked()||loraAdmin.blocked()))throw new IllegalArgumentException("Wait for the settings operation, or reconnect to check it.");
         if(!MapData.valid(lat,lon)||channel<0||channel>7)throw new IllegalArgumentException("Invalid mark position or channel");
         if(name.length()>30||description.length()>100)throw new IllegalArgumentException("Mark name must be at most 30 characters and description at most 100");
@@ -248,9 +272,12 @@ final class MeshtasticProtocol implements RadioProtocol {
             if(destination==0||destination==0xffffffffL)throw new IllegalArgumentException("Choose an individual node");
         }
         long waypointId=markId.hashCode()&0xffffffffL;if(waypointId==0)waypointId=1;
-        byte[] waypoint=new ProtoWire.Writer().varint(1,waypointId)
+        ProtoWire.Writer waypointWriter=new ProtoWire.Writer().varint(1,waypointId)
                 .fixed32(2,(int)Math.round(lat*1e7)).fixed32(3,(int)Math.round(lon*1e7))
-                .bytes(6,name.getBytes(StandardCharsets.UTF_8)).bytes(7,description.getBytes(StandardCharsets.UTF_8)).build();
+                .bytes(6,name.getBytes(StandardCharsets.UTF_8)).bytes(7,description.getBytes(StandardCharsets.UTF_8));
+        if(expire!=0)waypointWriter.varint(4,expire);
+        if(icon!=0)waypointWriter.fixed32(8,icon);
+        byte[] waypoint=waypointWriter.build();
         byte[] data=new ProtoWire.Writer().varint(1,8).bytes(2,waypoint).build();
         long packetId=newId();
         rememberMessage(packetId,destination);
@@ -705,7 +732,7 @@ final class MeshtasticProtocol implements RadioProtocol {
                 events.position(sender,position.lat,position.lon);
             }
         } else if (port == 8 && body != null) {
-            ProtoWire.Reader waypoint=new ProtoWire.Reader(body);long id=0,expires=0;int lat=0,lon=0;String name="",description="";
+            ProtoWire.Reader waypoint=new ProtoWire.Reader(body);long id=0,expires=0;int lat=0,lon=0,icon=0;String name="",description="";
             while(waypoint.next()){
                 if(waypoint.field==1)id=waypoint.number();
                 else if(waypoint.field==2)lat=(int)waypoint.number();
@@ -713,14 +740,17 @@ final class MeshtasticProtocol implements RadioProtocol {
                 else if(waypoint.field==4)expires=waypoint.number();
                 else if(waypoint.field==6)name=new String(waypoint.bytes(),StandardCharsets.UTF_8);
                 else if(waypoint.field==7)description=new String(waypoint.bytes(),StandardCharsets.UTF_8);
+                else if(waypoint.field==8)icon=(int)waypoint.number();
                 else waypoint.skip();
             }
             double latitude=lat/1e7,longitude=lon/1e7;
             if(id!=0&&(expires==1||MapData.valid(latitude,longitude))){
-                events.waypoint(sender,id,name,description,latitude,longitude,expires==1,receivedAt,channel);
+                events.waypoint(sender,id,name,description,latitude,longitude,expires==1,receivedAt,channel,icon,expires,to==myNode&&from!=myNode);
                 if(expires!=1&&from!=myNode&&(to==myNode||to==0xffffffffL)){
                     String title=name.trim().replace('|',' ').replace('\n',' ').replace('\r',' ');
                     String location=String.format(java.util.Locale.ROOT,"m:%.7f,%.7f|%s|poi",latitude,longitude,title.isEmpty()?"Location":title);
+                    String symbolCode=MeshCoreMarker.symbolCode(waypointSymbol(icon)),note=description.replace('|','/').replaceAll("\\p{Cntrl}"," ").trim();
+                    if(!symbolCode.isEmpty()||!note.isEmpty())location+="|"+symbolCode+"|"+note;
                     if(to==myNode)events.directPacket(channel,sender,location,receivedAt,hops,packetId,0);
                     else events.channelMessage(channel,sender,location,receivedAt,hops,packetId,0);
                 }
@@ -867,6 +897,11 @@ final class MeshCoreProtocol implements RadioProtocol {
         if(!channelsLoaded||busyForSend()||syncRequested||pending!=null||traceTag!=0||channelAdmin.blocked())
             throw new IllegalArgumentException("Wait for MeshCore loading and current radio commands to finish");
         return favoriteAdmin.start(id,value,contactKeys.get(id));
+    }
+    @Override public byte[] removeFromRadio(String id){
+        if(!channelsLoaded||busyForSend()||syncRequested||pending!=null||traceTag!=0||channelAdmin.blocked()||connectivityAdmin.blocked()||loraAdmin.blocked())
+            throw new IllegalArgumentException("Wait for MeshCore loading and current radio commands to finish");
+        return favoriteAdmin.startRemove(id,contactKeys.get(id));
     }
     @Override public ChannelAdmin channelAdmin(){return channelAdmin;}
     @Override public byte[] addChannel(String name,String mode,String secret){

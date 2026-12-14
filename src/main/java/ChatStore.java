@@ -37,7 +37,7 @@ final class ChatStore extends SQLiteOpenHelper {
         final String name;
         SavedChannel(int index, String name) { this.index=index; this.name=name; }
     }
-    ChatStore(Context context) { super(context, "chat-history.db", null, 25); setWriteAheadLoggingEnabled(true); }
+    ChatStore(Context context) { super(context, "chat-history.db", null, 26); setWriteAheadLoggingEnabled(true); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, radio TEXT NOT NULL, " +
                 "node_id TEXT NOT NULL DEFAULT '', channel INTEGER NOT NULL, sender TEXT NOT NULL, " +
@@ -172,6 +172,12 @@ final class ChatStore extends SQLiteOpenHelper {
         if(oldVersion<16)addHeardSettings(db);
         if(oldVersion<19)addMapPositionMetadata(db);
         if(oldVersion<25)addRadioNameFreshness(db);
+        if(oldVersion<26)addMapItemMeta(db);
+    }
+    private void addMapItemMeta(SQLiteDatabase db) {
+        // createMapTables already adds the column when a very old database gets its map tables now.
+        try(Cursor c=db.rawQuery("PRAGMA table_info(map_items)",null)){while(c.moveToNext())if("meta".equals(c.getString(1)))return;}
+        db.execSQL("ALTER TABLE map_items ADD COLUMN meta TEXT NOT NULL DEFAULT '{}'");
     }
     private void addRadioNameFreshness(SQLiteDatabase db) {
         db.execSQL("ALTER TABLE known_radios ADD COLUMN name_observed_at INTEGER NOT NULL DEFAULT 0");
@@ -213,7 +219,7 @@ final class ChatStore extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE IF NOT EXISTS map_heard(id INTEGER PRIMARY KEY AUTOINCREMENT,radio TEXT NOT NULL,device TEXT NOT NULL,node TEXT NOT NULL,heard_at INTEGER NOT NULL)");
         db.execSQL("CREATE INDEX IF NOT EXISTS map_heard_node ON map_heard(radio,device,node,heard_at)");
         db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS map_heard_unique ON map_heard(radio,device,node,heard_at)");
-        db.execSQL("CREATE TABLE IF NOT EXISTS map_items(id TEXT PRIMARY KEY,kind TEXT NOT NULL,title TEXT NOT NULL,description TEXT NOT NULL,geometry TEXT NOT NULL,enabled INTEGER NOT NULL,radio TEXT NOT NULL DEFAULT '',device TEXT NOT NULL DEFAULT '',channel INTEGER NOT NULL DEFAULT -1,created INTEGER NOT NULL,edited INTEGER NOT NULL)");
+        db.execSQL("CREATE TABLE IF NOT EXISTS map_items(id TEXT PRIMARY KEY,kind TEXT NOT NULL,title TEXT NOT NULL,description TEXT NOT NULL,geometry TEXT NOT NULL,enabled INTEGER NOT NULL,radio TEXT NOT NULL DEFAULT '',device TEXT NOT NULL DEFAULT '',channel INTEGER NOT NULL DEFAULT -1,created INTEGER NOT NULL,edited INTEGER NOT NULL,meta TEXT NOT NULL DEFAULT '{}')");
         db.execSQL("CREATE TABLE IF NOT EXISTS map_geofence_state(item TEXT NOT NULL,radio TEXT NOT NULL,device TEXT NOT NULL,node TEXT NOT NULL,inside INTEGER NOT NULL,PRIMARY KEY(item,radio,device,node))");
     }
     private void createLogTable(SQLiteDatabase db) {

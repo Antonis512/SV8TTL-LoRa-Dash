@@ -4,14 +4,14 @@ import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.function.LongSupplier;
 
-/** Serialized node flags: favorites on MT/MC and ignore on MT. MC timeouts lock the session. */
+/** Serialized node flags: favorites on MT/MC, ignore on MT, and removing an old node from the radio. MC timeouts lock the session. */
 final class FavoriteAdmin {
     private final boolean mc;
     private final LongSupplier clock;
     private int stage;
     private long ownNode, requestId, deadline;
     private String target;
-    private boolean desired, stalled, ignore;
+    private boolean desired, stalled, ignore, remove;
     private byte[] key, queued;
     FavoriteAdmin(boolean mc, LongSupplier clock) { this.mc=mc;this.clock=clock; }
     boolean active(){return stage!=0;}
@@ -22,13 +22,20 @@ final class FavoriteAdmin {
         if(blocked())throw new IllegalArgumentException("Wait for the current node update, or reconnect after its timeout");
         if(mc&&(publicKey==null||publicKey.length!=32))throw new IllegalArgumentException("Reload this contact from the radio first");
         if(!mc&&(ownNode==0||!id.matches("![0-9a-fA-F]{8}")))throw new IllegalArgumentException("Wait for the radio identity and node data");
-        ignore=false;target=id;desired=value;key=publicKey==null?null:publicKey.clone();stage=1;deadline=clock.getAsLong()+15000;
+        ignore=false;remove=false;target=id;desired=value;key=publicKey==null?null:publicKey.clone();stage=1;deadline=clock.getAsLong()+15000;
         return mc?readContact():admin(new ProtoWire.Writer().varint(3,1).build(),true);
     }
     byte[] startIgnored(String id,boolean value){
         if(mc)throw new IllegalArgumentException("Ignore on radio requires Meshtastic");
         if(id.equals(String.format("!%08x",ownNode)))throw new IllegalArgumentException("Cannot ignore your own radio");
         byte[] frame=start(id,value,null);ignore=true;return frame;
+    }
+    /** Deletes a node from the radio's own list: MC CMD_REMOVE_CONTACT (15), MT AdminMessage remove_by_nodenum (38). */
+    byte[] startRemove(String id,byte[] publicKey){
+        if(!mc&&id.equals(String.format("!%08x",ownNode)))throw new IllegalArgumentException("Cannot remove your own radio");
+        byte[] frame=start(id,false,publicKey);remove=true;
+        if(!mc)return frame; // MT: same admin session-key round trip as favorites, then remove_by_nodenum.
+        stage=4;byte[] command=new byte[33];command[0]=15;System.arraycopy(key,0,command,1,32);return command;
     }
     private byte[] readContact(){byte[] frame=new byte[33];frame[0]=30;System.arraycopy(key,0,frame,1,32);return frame;}
     private byte[] admin(byte[] payload,boolean response){
@@ -43,6 +50,7 @@ final class FavoriteAdmin {
     }
     private void finish(RadioProtocol.Events events,boolean success,String message){
         stage=0;queued=null;
+        if(remove){events.radioRemoved(target,success,success?"Old node removed from radio.":message.replace("Favorite update","Node removal").replace("favorite update","node removal"));return;}
         if(ignore){
             if(success)events.ignored(target,desired);
             events.ignoreResult(target,desired,success,success?(desired?"Node ignored on radio.":"Node unignored on radio."):message.replace("Favorite","Ignore").replace("favorite","ignore"));
@@ -56,6 +64,11 @@ final class FavoriteAdmin {
         int type=frame[0]&255;
         if(stalled)return type==0||type==1||type==3;
         if(!active())return false;
+        if(remove&&stage==4){
+            if(type==0){finish(events,true,"");return true;}
+            if(type==1){finish(events,false,"Radio rejected node removal (code "+(frame.length>1?(frame[1]&255):"unknown")+").");return true;}
+            return false;
+        }
         if(type==1){finish(events,false,"Radio rejected favorite update (code "+(frame.length>1?(frame[1]&255):"unknown")+").");return true;}
         if(type==0&&stage==2){stage=3;deadline=clock.getAsLong()+15000;queued=readContact();return true;}
         if(type!=3||frame.length<144||!Arrays.equals(key,Arrays.copyOfRange(frame,1,33)))return false;
@@ -83,7 +96,7 @@ final class FavoriteAdmin {
             if(!owner)return;
             if(passkey==null||passkey.length==0){finish(events,false,"Radio did not provide an admin session key. Favorite was not changed.");return;}
             stage=2;deadline=clock.getAsLong()+15000;
-            queued=admin(new ProtoWire.Writer().varint(ignore?(desired?47:48):(desired?39:40),Long.parseUnsignedLong(target.substring(1),16)).bytes(101,passkey).build(),false);
+            queued=admin(new ProtoWire.Writer().varint(remove?38:ignore?(desired?47:48):(desired?39:40),Long.parseUnsignedLong(target.substring(1),16)).bytes(101,passkey).build(),false);
         }
     }
 }

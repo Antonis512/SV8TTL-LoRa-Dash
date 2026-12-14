@@ -1,0 +1,120 @@
+'use strict';
+// Map marks shared over LoRa: own symbol pins (drawn here, no third-party art)
+// in the style of tactical map frames, and a name label that each pin can
+// fold away. The wire format matches MeshCoreMarker.java.
+
+const MARK_SYMBOLS=[['mark','Mark (pin)'],['friendly','Friendly'],['hostile','Hostile'],['neutral','Neutral'],['unknown','Unknown']];
+const MARK_SYMBOL_CODES={mark:'',friendly:'f',hostile:'h',neutral:'n',unknown:'u'};
+// Frame fills follow the common tactical colour convention: blue friendly,
+// red hostile, green neutral, yellow unknown. Shapes are simple geometry.
+const MARK_SVG={
+  mark:'<svg viewBox="0 0 28 36" width="28" height="36" aria-hidden="true"><path d="M14 34C14 34 3 21 3 13a11 11 0 0 1 22 0c0 8-11 21-11 21z" fill="#e040fb" stroke="#101820" stroke-width="2"/><circle cx="14" cy="13" r="5" fill="#fff" stroke="#101820" stroke-width="1.5"/><circle cx="14" cy="13" r="1.8" fill="#101820"/></svg>',
+  friendly:'<svg viewBox="0 0 32 24" width="32" height="24" aria-hidden="true"><rect x="2" y="3" width="28" height="18" fill="#80e0ff" stroke="#101820" stroke-width="2"/><circle cx="16" cy="12" r="2" fill="#101820"/></svg>',
+  hostile:'<svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><path d="M15 2L28 15L15 28L2 15z" fill="#ff8080" stroke="#101820" stroke-width="2"/><circle cx="15" cy="15" r="2" fill="#101820"/></svg>',
+  neutral:'<svg viewBox="0 0 26 26" width="26" height="26" aria-hidden="true"><rect x="3" y="3" width="20" height="20" fill="#aaffaa" stroke="#101820" stroke-width="2"/><circle cx="13" cy="13" r="2" fill="#101820"/></svg>',
+  unknown:'<svg viewBox="0 0 30 30" width="30" height="30" aria-hidden="true"><path d="M9 9A6 6 0 0 1 21 9A6 6 0 0 1 21 21A6 6 0 0 1 9 21A6 6 0 0 1 9 9z" fill="#ffff80" stroke="#101820" stroke-width="2"/><circle cx="15" cy="15" r="2" fill="#101820"/></svg>'
+};
+function markSymbol(item){return Object.hasOwn(MARK_SYMBOL_CODES,item?.symbol)?item.symbol:'mark';}
+// Marks that went over LoRa (received, or sent from here) and marks with a
+// chosen symbol get the shared pin and label; plain local marks keep 📍.
+function markUsesSymbol(item){return !!(item.radio||item.sent||markSymbol(item)!=='mark');}
+
+function markClosedLabels(){try{return new Set(JSON.parse(localStorage.getItem('mapMarkLabelsClosed')||'[]'));}catch{return new Set();}}
+function setMarkLabelOpen(id,open){
+  const closed=markClosedLabels();if(open)closed.delete(id);else closed.add(id);
+  try{localStorage.setItem('mapMarkLabelsClosed',JSON.stringify([...closed].slice(-500)));}catch{}
+}
+function markDetails(item){
+  const box=document.createElement('div');box.className='map-mark-details';
+  box.appendChild(mapText('strong',item.title));
+  if(item.description)box.appendChild(mapText('div',item.description));
+  const [lon,lat]=item.geometry.coordinates;
+  const source=item.from?tr('Shared by')+' '+item.from:item.sent?tr('Sent by radio'):tr('Saved mark');
+  box.appendChild(mapText('small',[tr(MARK_SYMBOLS.find(s=>s[0]===markSymbol(item))[1]),source,lat.toFixed(5)+', '+lon.toFixed(5)].join(' · ')));
+  if(item.expires)box.appendChild(mapText('small',tr('Removed on')+' '+mapDate(item.expires)));
+  return box;
+}
+function markElement(item,symbol=markSymbol(item)){
+  const host=mapText('div','',`map-mark map-mark-${symbol}`);
+  const open=!markClosedLabels().has(item.id);
+  host.classList.toggle('closed',!open);
+  const pin=document.createElement('button');pin.type='button';pin.className='map-mark-pin';
+  pin.innerHTML=MARK_SVG[symbol];
+  pin.setAttribute('aria-label',item.title);pin.setAttribute('aria-expanded',String(open));
+  pin.title=tr('Tap to show or hide the label');
+  const label=document.createElement('button');label.type='button';label.className='map-mark-label';
+  label.appendChild(mapText('strong',item.title));
+  if(item.description)label.appendChild(mapText('span',item.description));
+  pin.onclick=event=>{
+    event.stopPropagation();if(mapDrawing)return;
+    const nowOpen=host.classList.toggle('closed');
+    pin.setAttribute('aria-expanded',String(!nowOpen));setMarkLabelOpen(item.id,!nowOpen);
+  };
+  label.onclick=event=>{
+    event.stopPropagation();if(mapDrawing)return;
+    const [lon,lat]=item.geometry.coordinates;
+    new maplibregl.Popup({offset:symbol==='mark'?[0,-30]:[0,-14]}).setLngLat([lon,lat]).setDOMContent(markDetails(item)).addTo(mapView);
+  };
+  host.append(pin,label);
+  return host;
+}
+
+// share: the item's 3-character share id; expires: milliseconds since 1970, or 0.
+function markWireText(lat,lon,title,symbol,note,share='',expires=0){
+  const clean=value=>String(value||'').replace(/\|/g,'/').replace(/[\u0000-\u001f\u007f]/g,' ').trim();
+  const code=MARK_SYMBOL_CODES[symbol]||'',text=clean(note);
+  let marker=`m:${lat.toFixed(6)},${lon.toFixed(6)}|${clean(title.replace(/\|/g,' '))}|poi`;
+  if(!code&&!text&&!share)return marker;
+  marker+='|'+code+'|'+text;
+  if(!share)return marker;
+  marker+='|'+share;
+  return expires>0?marker+'|'+mapExpiryCode(expires):marker;
+}
+const mapExpiryCode=expires=>Math.ceil(expires/60000).toString(36);
+// "Remove after" choices, in minutes; 0 keeps the item until its sender deletes it.
+const MAP_EXPIRY_CHOICES=[[0,'Never'],[60,'1 hour'],[360,'6 hours'],[1440,'1 day'],[4320,'3 days'],[10080,'7 days']];
+function mapExpirySelect(host){
+  const menu=mapSelect(host,'Remove after',MAP_EXPIRY_CHOICES.map(([value,label])=>[String(value),tr(label)]));
+  menu.classList.add('map-expiry');return menu;
+}
+// Marks, overlays and geofences go only to private channels (or contacts), so only the team can change or delete them.
+const mapPrivateChannels=radio=>(radio?.channels||[]).filter(c=>c.private===true);
+function mapChannelHint(host,channel){
+  const hint=mapText('p','');hint.className='map-channel-hint';channel.parentElement.after(hint);
+  return radio=>{
+    const all=radio?.channels||[],usable=mapPrivateChannels(radio);
+    hint.textContent=!radio||usable.length===all.length?'':usable.length?tr('Public channels are not listed: anyone there could change or delete what you share.'):tr('This radio has no private channel. Send to a contact, or add a private channel.');
+    hint.hidden=!hint.textContent||channel.parentElement.hidden;
+    return usable;
+  };
+}
+const mapExpiryAt=menu=>Number(menu?.value)>0?Date.now()+Number(menu.value)*60000:0;
+const markBytes=text=>new TextEncoder().encode(text).length;
+// What one send of this mark costs on the chosen radio, before pressing Send.
+function markSendBudget(item,device,direct,expires=0){
+  if(!item||!device)return {text:'',fits:false};
+  if(device.radio==='mt'){
+    const name=Array.from(item.title).length,text=Array.from(item.description||'').length,fits=name<=30&&text<=100;
+    return {fits,text:fits?trTemplate('Uses 1 radio message · name ${name}/30 · description ${text}/100 characters',[name,text])
+      :trTemplate('Too long for Meshtastic: name ${name}/30 · description ${text}/100 characters. Shorten it.',[name,text])};
+  }
+  const limit=Number(device[direct?'directTextLimit':'channelTextLimit'])||0;
+  const [lon,lat]=item.geometry.coordinates,used=markBytes(markWireText(lat,lon,item.title,markSymbol(item),item.description,item.share||'xxx',expires));
+  if(!limit)return {fits:false,text:tr('Wait for the radio’s message limit.')};
+  const fits=used<=limit;
+  return {fits,text:fits?trTemplate('Uses 1 radio message · ${used} of ${limit} bytes',[used,limit])
+    :trTemplate('Too long for one message: ${used} of ${limit} bytes. Shorten the name or description.',[used,limit])};
+}
+
+// Delete for an item this phone sent: for everyone (the radios it went out on
+// must be connected), or only here. Received items are only removed here.
+function deleteMapItemDialog(item){
+  if(item.radio||!item.sentTo?.length){if(confirm(tr('Delete ')+item.title+'?'))AndroidBridge.deleteMapItem(item.id);return;}
+  let dialog=el('map-delete-dialog');if(dialog)dialog.remove();
+  dialog=mapText('dialog','','map-route-dialog map-dialog');dialog.id='map-delete-dialog';
+  dialog.append(mapText('h3',item.title),mapText('p',tr('This was sent by radio. Remove it for everyone who received it, or only on this phone?')));
+  mapButton(dialog,tr('Delete for everyone'),()=>{AndroidBridge.deleteMapItemEverywhere(item.id);dialog.close();});
+  mapButton(dialog,tr('Delete only here'),()=>{AndroidBridge.deleteMapItem(item.id);dialog.close();});
+  mapButton(dialog,tr('Cancel'),()=>dialog.close());
+  document.body.append(dialog);dialog.showModal();
+}

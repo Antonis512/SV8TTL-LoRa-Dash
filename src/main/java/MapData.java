@@ -28,7 +28,9 @@ final class MapData {
     }
     private SQLiteDatabase db(){return store.getWritableDatabase();}
     static boolean valid(double lat,double lon){return NodePosition.valid(lat,lon);}
-    void prune(){MapLocationHistory.prune(db(),System.currentTimeMillis());}
+    /** Set by the app; without it (e.g. a bare backup helper) nodes are never removed, only old positions. */
+    volatile java.util.function.Supplier<MapLocationHistory.NodeKeep> nodeKeep;
+    void prune(){java.util.function.Supplier<MapLocationHistory.NodeKeep> k=nodeKeep;MapLocationHistory.prune(db(),System.currentTimeMillis(),k==null?null:k.get());}
     void sharedLocation(String radio,String device,String stream,String sender,String label,int channel,double lat,double lon,long time){
         MapLocationHistory.record(db(),radio,device,stream,sender,label,channel,lat,lon,time,System.currentTimeMillis());
         sharedNodePosition(radio,device,sender,label,lat,lon,time);
@@ -115,9 +117,59 @@ final class MapData {
         }return out;
     }
     JSONArray items() throws JSONException {
-        JSONArray out=new JSONArray();try(Cursor c=db().rawQuery("SELECT id,kind,title,description,geometry,enabled,radio,device,channel,created,edited FROM map_items ORDER BY edited DESC",null)){
-            while(c.moveToNext())out.put(new JSONObject().put("id",c.getString(0)).put("kind",c.getString(1)).put("title",c.getString(2)).put("description",c.getString(3)).put("geometry",new JSONObject(c.getString(4))).put("enabled",c.getInt(5)!=0).put("radio",c.getString(6)).put("device",c.getString(7)).put("channel",c.getInt(8)).put("created",c.getLong(9)).put("edited",c.getLong(10)));
+        JSONArray out=new JSONArray();try(Cursor c=db().rawQuery("SELECT id,kind,title,description,geometry,enabled,radio,device,channel,created,edited,meta FROM map_items ORDER BY edited DESC",null)){
+            while(c.moveToNext()){
+                JSONObject item=new JSONObject().put("id",c.getString(0)).put("kind",c.getString(1)).put("title",c.getString(2)).put("description",c.getString(3)).put("geometry",new JSONObject(c.getString(4))).put("enabled",c.getInt(5)!=0).put("radio",c.getString(6)).put("device",c.getString(7)).put("channel",c.getInt(8)).put("created",c.getLong(9)).put("edited",c.getLong(10));
+                JSONObject meta;try{meta=new JSONObject(c.getString(11));}catch(JSONException bad){meta=new JSONObject();}
+                for(String key:META_KEYS)if(meta.has(key))item.put(key,meta.get(key));
+                out.put(item);
+            }
         }return out;
+    }
+    /**
+     * Extra item fields kept in the meta column: mark symbol, who shared it over radio,
+     * whether it was sent, its share id (same id on every phone, so a resend updates it),
+     * when it expires, and where it was sent (so a delete can follow).
+     */
+    static final String[] META_KEYS={"symbol","from","sent","share","expires","sentTo","style","circle"};
+    static JSONObject meta(JSONObject item) throws JSONException {
+        JSONObject meta=new JSONObject();
+        String symbol=item.optString("symbol","");
+        if(!symbol.isEmpty()&&!"mark".equals(symbol)){if(!symbol.matches("[a-zA-Z0-9-]{1,30}"))throw new JSONException("Invalid mark symbol");meta.put("symbol",symbol);}
+        String from=item.optString("from","").trim();
+        if(!from.isEmpty())meta.put("from",from.substring(0,Math.min(200,from.length())));
+        if(item.optBoolean("sent",false))meta.put("sent",true);
+        String share=item.optString("share","");
+        if(!share.isEmpty()){if(!share.matches("[0-9a-z]{3}"))throw new JSONException("Invalid share id");meta.put("share",share);}
+        long expires=item.optLong("expires",0);
+        if(expires>0)meta.put("expires",expires);
+        JSONArray targets=item.optJSONArray("sentTo"),kept=new JSONArray();
+        if(targets!=null)for(int i=0;i<targets.length()&&kept.length()<20;i++){
+            JSONObject t=targets.optJSONObject(i);if(t==null)continue;
+            kept.put(new JSONObject().put("radio",t.optString("radio")).put("device",t.optString("device")).put("channel",t.optInt("channel",-1)).put("peer",t.optString("peer")));
+        }
+        if(kept.length()>0)meta.put("sentTo",kept);
+        JSONObject style=item.optJSONObject("style");
+        if(style!=null){
+            JSONObject clean=new JSONObject();String c=style.optString("c",""),line=style.optString("s","");int w=style.optInt("w",0);
+            if(c.matches("[roygcbpwk]"))clean.put("c",c);
+            if(line.matches("[dt]"))clean.put("s",line);
+            if(w==1||w==3)clean.put("w",w);
+            if(clean.length()>0)meta.put("style",clean);
+        }
+        JSONObject circle=item.optJSONObject("circle");
+        if(circle!=null){
+            double lon=circle.optDouble("lon",Double.NaN),lat=circle.optDouble("lat",Double.NaN),r=circle.optDouble("r",0);
+            if(!valid(lat,lon)||!(r>=1&&r<=100000))throw new JSONException("Invalid circle");
+            meta.put("circle",new JSONObject().put("lon",lon).put("lat",lat).put("r",Math.round(r)));
+        }
+        return meta;
+    }
+    /** Received marks and shapes whose sender set an expiry time are removed once it passes. */
+    void pruneExpired(long now) throws JSONException {
+        JSONArray all=items();
+        for(int i=0;i<all.length();i++){JSONObject item=all.getJSONObject(i);long expires=item.optLong("expires",0);
+            if(expires>0&&expires<now&&!item.optString("radio").isEmpty())delete(item.getString("id"));}
     }
     void put(JSONObject item,boolean imported) throws JSONException {
         String id=item.getString("id"),kind=item.getString("kind"),title=item.getString("title").trim();
@@ -128,7 +180,7 @@ final class MapData {
         if(geometry.toString().length()>100000)throw new JSONException("Map item is too large");
         long now=System.currentTimeMillis(),created=item.optLong("created",now),edited=item.optLong("edited",now);
         if(imported)try(Cursor c=db().rawQuery("SELECT edited FROM map_items WHERE id=?",new String[]{id})){if(c.moveToFirst()&&c.getLong(0)>=edited)return;}
-        ContentValues v=new ContentValues();v.put("id",id);v.put("kind",kind);v.put("title",title);v.put("description",item.optString("description","").substring(0,Math.min(2000,item.optString("description","").length())));v.put("geometry",geometry.toString());v.put("enabled",item.optBoolean("enabled",true)?1:0);v.put("radio",item.optString("radio",""));v.put("device",item.optString("device",""));v.put("channel",item.optInt("channel",-1));v.put("created",created);v.put("edited",edited);db().insertWithOnConflict("map_items",null,v,SQLiteDatabase.CONFLICT_REPLACE);
+        ContentValues v=new ContentValues();v.put("id",id);v.put("kind",kind);v.put("title",title);v.put("description",item.optString("description","").substring(0,Math.min(2000,item.optString("description","").length())));v.put("geometry",geometry.toString());v.put("enabled",item.optBoolean("enabled",true)?1:0);v.put("radio",item.optString("radio",""));v.put("device",item.optString("device",""));v.put("channel",item.optInt("channel",-1));v.put("created",created);v.put("edited",edited);v.put("meta",meta(item).toString());db().insertWithOnConflict("map_items",null,v,SQLiteDatabase.CONFLICT_REPLACE);
     }
     void delete(String id){db().delete("map_items","id=?",new String[]{id});db().delete("map_geofence_state","item=?",new String[]{id});db().delete("map_shared_positions","stream=?",new String[]{id});}
     void deleteSharedRoute(JSONObject route)throws JSONException{
@@ -211,7 +263,7 @@ final class MapData {
     private static void validatePoint(JSONArray point) throws JSONException {
         if(point.length()!=2||!valid(point.getDouble(1),point.getDouble(0)))throw new JSONException("Invalid map coordinates");
     }
-    JSONObject snapshot() throws JSONException {prune();return new JSONObject().put("nodes",nodes()).put("positions",positions("","","",0,0)).put("sharedPositions",MapLocationHistory.read(db())).put("routeBreaks",MapLocationHistory.breaks(db())).put("heard",heardEvents()).put("items",items()).put("alerts",alerts()).put("geofenceNodes",geofenceNodeSettings());}
+    JSONObject snapshot() throws JSONException {prune();pruneExpired(System.currentTimeMillis());return new JSONObject().put("nodes",nodes()).put("positions",positions("","","",0,0)).put("sharedPositions",MapLocationHistory.read(db())).put("routeBreaks",MapLocationHistory.breaks(db())).put("heard",heardEvents()).put("items",items()).put("alerts",alerts()).put("geofenceNodes",geofenceNodeSettings());}
     JSONObject backup() throws JSONException {
         prune();
         JSONArray fences=new JSONArray();try(Cursor c=db().rawQuery("SELECT item,radio,device,node,inside FROM map_geofence_state",null)){

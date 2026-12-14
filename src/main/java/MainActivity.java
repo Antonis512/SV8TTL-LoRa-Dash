@@ -91,6 +91,28 @@ public final class MainActivity extends Activity {
     private RadioCopyUi radioCopyUi;
     private NodeContactUi nodeContactUi;
     private NodeContactUi nodeContacts(){if(nodeContactUi==null)nodeContactUi=new NodeContactUi(this,c->{ensureRadioCopy();radioCopyUi.importContact(c);});return nodeContactUi;}
+    private static String keptNodeKey(String radio,String id){
+        String key=id==null?"":id.toLowerCase(java.util.Locale.ROOT);
+        return radio+":"+("mc".equals(radio)&&key.length()>12?key.substring(0,12):key);
+    }
+    /** Nodes the 30-day clean-up never removes: favourites, the user's own radios and nodes linked to a person. */
+    private MapLocationHistory.NodeKeep nodesKeptPastRetention(){
+        java.util.Set<String> anyDevice=new java.util.HashSet<>();
+        for(ChatStore.KnownRadio known:chatStore.radios())anyDevice.add(keptNodeKey(known.radio,known.id));
+        try{
+            JSONArray people=ContactsStore.all(chatStore);
+            for(int i=0;i<people.length();i++){
+                JSONArray nodes=people.getJSONObject(i).optJSONArray("nodes");if(nodes==null)continue;
+                for(int j=0;j<nodes.length();j++){JSONObject n=nodes.optJSONObject(j);if(n!=null)anyDevice.add(keptNodeKey(n.optString("radio"),n.optString("id")));}
+            }
+        }catch(Exception error){return null;} // Unsure who is linked: skip node clean-up this time.
+        for(Map.Entry<String,?> entry:getPreferences(0).getAll().entrySet())
+            if(entry.getKey().startsWith("radio_favorite:")&&Boolean.TRUE.equals(entry.getValue())){
+                String[] parts=entry.getKey().split(":",4); // radio_favorite:radio:device:node
+                if(parts.length==4)anyDevice.add(keptNodeKey(parts[1],parts[3]));
+            }
+        return (radio,device,id)->anyDevice.contains(keptNodeKey(radio,id));
+    }
     private boolean importedShortId(String radio,String id){
         if(id.length()!=12)return false;
         String prefix="imported_contact:"+radio+":"+id;
@@ -663,6 +685,10 @@ public final class MainActivity extends Activity {
         final java.util.Set<String> failedFavorites=new java.util.HashSet<>();
         String favoriteInFlight="",favoriteToken="";
         long favoritePumpAt;
+        // 30-day clean-up of the radio's own node list, one node at a time.
+        final java.util.Set<String> failedRemovals=new java.util.HashSet<>();
+        String removeInFlight="";
+        long removeCheckAt;
         String rfLabel="";
         String ownRadioUsage="",ownBattery="";
         int settingsGeneration=-1;
@@ -673,6 +699,7 @@ public final class MainActivity extends Activity {
         final ArrayDeque<ChatEntry> pendingSends = new ArrayDeque<>();
         final Map<Long,ChatEntry> trackedMessages=new java.util.LinkedHashMap<>();
         final ArrayDeque<SplitSend> splitSends=new ArrayDeque<>();
+        final MapShapeShare.Assembler shapeParts=new MapShapeShare.Assembler();
         long nextSplitSend;
         final Map<byte[],Long> outgoingWrites=new java.util.IdentityHashMap<>();
         void sendTracked(byte[] payload) {
@@ -931,6 +958,7 @@ public final class MainActivity extends Activity {
             knownNodes.clear(); pendingSends.clear(); connected = false;
             radioFavorites.clear();failedFavorites.clear();favoriteInFlight="";favoriteToken="";favoritePumpAt=0;
             radioIgnored.clear();ignoreInFlight="";
+            failedRemovals.clear();removeInFlight="";removeCheckAt=0;
             nodePositions.clear();latestPositionReports.clear();ignoredPositionReports.clear();
             ownLatitude = Double.NaN; ownLongitude = Double.NaN;
             channelNames.clear();
@@ -1037,7 +1065,7 @@ public final class MainActivity extends Activity {
                     if(radioCopyUi!=null&&radioCopyUi.busy(RadioSession.this)){main.postDelayed(this,250);return;}
                     byte[] next=protocol.poll(RadioSession.this);
                     if(next!=null) sendTracked(next);
-                    else if(!pumpFavorites(RadioSession.this)&&protocol instanceof MeshCoreProtocol){
+                    else if(!pumpFavorites(RadioSession.this)&&!pumpRadioCleanup(RadioSession.this)&&protocol instanceof MeshCoreProtocol){
                         byte[] stats=((MeshCoreProtocol)protocol).pollRadioUsage();
                         if(stats!=null)send(stats);
                     }
@@ -1326,6 +1354,7 @@ public final class MainActivity extends Activity {
                         if(peer.isEmpty())chats.computeIfAbsent(channel,ignored->new ArrayList<>()).add(entry);
                         else directs.computeIfAbsent(peer,ignored->new ArrayList<>()).add(entry);
                         persistentIncoming(this,channel,peer,entry,startup);
+                        if(!reaction){saveIncomingShape(peer.isEmpty()?channel:-1,sender,text,receivedAt);saveIncomingDelete(peer.isEmpty()?channel:-1,sender,text);}
                         if(!reaction){
                             unread=true;showMessageNotification(this,sender,text);
                             if(!notificationsSilenced("mt",sender))messageSound(peer.isEmpty()?"mt":"dm",startup);
@@ -1407,6 +1436,8 @@ public final class MainActivity extends Activity {
                     entry.text,entry.time,entry.receivedAt,"",hops,packetId,replyId,entry.paths);
                 persistentIncoming(this,channel,"",entry,loading);
                 saveIncomingMarker(channel,sender,text,receivedAt);
+                saveIncomingShape(channel,sender,text,receivedAt);
+                saveIncomingDelete(channel,sender,text);
                 chats.computeIfAbsent(channel, ignored -> new ArrayList<>()).add(entry);
                 unread = true;
                 showMessageNotification(this, sender, text);
@@ -1432,6 +1463,8 @@ public final class MainActivity extends Activity {
                     entry.receivedAt,id,hops,packetId,replyId,entry.paths);
                 persistentIncoming(this,-1,id,entry,loading);
                 saveIncomingMarker(-1,id,text,receivedAt);
+                saveIncomingShape(-1,id,text,receivedAt);
+                saveIncomingDelete(-1,id,text);
                 chatStore.heard(meshcore?"mc":"mt",ownId,id,receivedAt,meshcore?observedSettings(receivedAt):"");
                 directs.computeIfAbsent(id, ignored -> new ArrayList<>()).add(entry);
                 unread = true;
@@ -1547,6 +1580,18 @@ public final class MainActivity extends Activity {
                 nodeActionResult(message,key);publish();sendContactNodes();
             });
         }
+        @Override public void radioRemoved(String id,boolean success,String message){
+            int attempt=generation;
+            main.post(()->{
+                if(generation!=attempt||!id.equals(removeInFlight))return;
+                removeInFlight="";removeCheckAt=SystemClock.elapsedRealtime()+2000;
+                debug(key+" "+(success?"Removed node not heard for 30 days from radio: ":"Old node not removed from radio: ")+id+(success?"":" ("+message+")"));
+                if(!success){failedRemovals.add(id);return;}
+                knownNodes.remove(id);radioFavorites.remove(id);
+                if(protocol!=null)protocol.forgetNode(id);
+                publish();sendContactNodes();
+            });
+        }
         @Override public void ignored(String id,boolean value){
             int attempt=generation;
             main.post(()->{
@@ -1589,6 +1634,55 @@ public final class MainActivity extends Activity {
                 if(meshcore||!loading||installingNodes)requestRadioMapUpdate();
             });
         }
+        /** Overlay and geofence parts sent as text (MapShapeShare); a completed shape is saved on the map. */
+        /** Direct messages count as private; a channel is private when its key is not a well-known one (ChannelPrivacy). */
+        Boolean channelPrivate(int channel){
+            if(channel<0)return true;
+            if(protocol==null)return null;
+            return ChannelPrivacy.isPrivate(meshcore,channelNames.get(channel),protocol.channelAdmin().secrets.get(channel));
+        }
+        /** Updates and deletes of shared map items are honoured only on private channels and in direct messages. */
+        boolean trustedForUpdates(int channel){return Boolean.TRUE.equals(channelPrivate(channel));}
+        private void saveIncomingShape(int channel,String sender,String text,long receivedAt) {
+            String body=text,from=sender;
+            MapShapeShare.Part part=MapShapeShare.parse(body);
+            if(part==null&&meshcore&&channel>=0){
+                int prefix=text.indexOf(": ");
+                if(prefix>0){from=text.substring(0,prefix);body=text.substring(prefix+2);part=MapShapeShare.parse(body);}
+            }
+            if(part==null)return;
+            String radio=meshcore?"mc":"mt";
+            String data=shapeParts.accept(radio+"\n"+ownId+"\n"+channel+"\n"+from,part,System.currentTimeMillis());
+            if(data==null)return;
+            try{
+                MapShapeShare.Shape shape=MapShapeShare.decode(data);
+                long time=receivedAt>0?receivedAt*1000:System.currentTimeMillis();
+                // On a public channel anyone could reuse the share id, so each version is kept as its own item.
+                String id=sharedItemId(radio,ownId,from,trustedForUpdates(channel)?part.id:part.id+"\n"+data);
+                String name=from;NodeEntry contact=channel<0||!meshcore?knownNodes.get(from):null;
+                if(contact!=null&&!contact.name.isEmpty())name=contact.name;
+                // A received geofence arrives with alerts off, like an imported file: the user reviews it first.
+                JSONObject item=new JSONObject().put("id",id).put("kind",shape.kind).put("title",shape.name).put("description","")
+                        .put("geometry",shape.geometry).put("enabled",!"geofence".equals(shape.kind)).put("share",part.id).put("expires",shape.expires)
+                        .put("style",shape.style==null?JSONObject.NULL:shape.style).put("circle",shape.circle==null?JSONObject.NULL:shape.circle)
+                        .put("from",name+(meshcore?" · MeshCore":" · Meshtastic"))
+                        .put("radio",radio).put("device",ownId).put("channel",channel).put("created",time).put("edited",time);
+                mapData.put(item,true);sendMapData();
+            }catch(Exception error){debug("Invalid shared map shape ignored: "+error.getMessage());}
+        }
+        /** mx:<share id> removes a mark or shape that the same sender shared earlier; others' items are untouched. */
+        private void saveIncomingDelete(int channel,String sender,String text) {
+            String share=MeshCoreMarker.deleted(text,meshcore&&channel>=0);
+            if(share==null||!trustedForUpdates(channel))return;
+            String from=sender;
+            if(meshcore&&channel>=0&&!text.startsWith("mx:")){int prefix=text.indexOf(": ");if(prefix>0)from=text.substring(0,prefix);}
+            String radio=meshcore?"mc":"mt",id=sharedItemId(radio,ownId,from,share);
+            try{
+                JSONArray items=mapData.items();
+                for(int i=0;i<items.length();i++){JSONObject item=items.getJSONObject(i);
+                    if(id.equals(item.getString("id"))&&radio.equals(item.optString("radio"))){mapData.delete(id);sendMapData();return;}}
+            }catch(JSONException error){debug("Shared map delete ignored");}
+        }
         private void saveIncomingMarker(int channel,String sender,String text,long receivedAt) {
             if(!meshcore)return;
             MeshCoreMarker marker=MeshCoreMarker.parse(sender,text,channel>=0);
@@ -1602,13 +1696,16 @@ public final class MainActivity extends Activity {
                         .put(marker.latitude).put(marker.longitude).put(marker.title).toString();
                 if(tracking)identity=new JSONArray().put(ownId).put(channel).put(trackSender).toString();
                 String id="mc-"+java.util.UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8));
+                // With a share id, a later message from the same sender updates this mark.
+                if(!tracking&&!marker.share.isEmpty()&&trustedForUpdates(channel))id=sharedItemId("mc",ownId,marker.sender,marker.share);
                 String name=marker.sender;
                 NodeEntry contact=channel<0?knownNodes.get(name):null;
                 if(contact!=null&&!contact.name.isEmpty())name=contact.name;
                 JSONObject point=new JSONObject().put("type","Point")
                         .put("coordinates",new JSONArray().put(marker.longitude).put(marker.latitude));
                 JSONObject item=new JSONObject().put("id",id).put("kind","mark").put("title",tracking?"Location":marker.title)
-                        .put("description","Shared by "+name+" · MeshCore").put("geometry",point)
+                        .put("description",marker.note).put("from",name+" · MeshCore").put("symbol",marker.symbol).put("geometry",point)
+                        .put("share",marker.share).put("expires",marker.expires)
                         .put("radio","mc").put("device",ownId).put("channel",channel).put("created",time).put("edited",time);
                 if(tracking)mapData.sharedLocation("mc",ownId,id,trackSender,name,channel,marker.latitude,marker.longitude,time);
                 mapData.put(item,true);
@@ -1619,10 +1716,22 @@ public final class MainActivity extends Activity {
             waypoint(sender,waypointId,name,description,latitude,longitude,deleted,System.currentTimeMillis()/1000,-1);
         }
         @Override public void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted,long receivedAt,int channel) {
+            waypoint(sender,waypointId,name,description,latitude,longitude,deleted,receivedAt,channel,0,0);
+        }
+        @Override public void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted,long receivedAt,int channel,int icon,long expire) {
+            waypoint(sender,waypointId,name,description,latitude,longitude,deleted,receivedAt,channel,icon,expire,channel<0);
+        }
+        @Override public void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted,long receivedAt,int channel,int icon,long expire,boolean direct) {
             int currentGeneration=generation;
             main.post(()->{
                 if(generation!=currentGeneration||meshcore||ownId.isEmpty())return;
                 String itemId="mt-"+sender.replace("!","")+"-"+Long.toHexString(waypointId);
+                // On a public channel a waypoint id can be reused by anyone: keep each version, ignore deletes.
+                if(!direct&&!trustedForUpdates(channel)){
+                    if(deleted)return;
+                    String identity=name+"\n"+description+"\n"+latitude+"\n"+longitude+"\n"+icon+"\n"+expire;
+                    itemId+="-"+java.util.UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8)).toString().substring(0,8);
+                }
                 if(deleted){mapData.delete(itemId);sendMapData();return;}
                 try{
                     long time=receivedAt>0?receivedAt*1000:System.currentTimeMillis();
@@ -1631,9 +1740,12 @@ public final class MainActivity extends Activity {
                         NodeEntry contact=knownNodes.get(sender);String label=contact==null||contact.name.isEmpty()?sender:contact.name;
                         mapData.sharedLocation("mt",ownId,itemId,sender,label,channel,latitude,longitude,time);
                     }
+                    NodeEntry from=knownNodes.get(sender);
                     JSONObject item=new JSONObject().put("id",itemId).put("kind","mark")
                             .put("title",name.trim().isEmpty()?"Waypoint from "+sender:name.trim())
-                            .put("description",description.trim().isEmpty()?"Shared by "+sender:description.trim()+" · Shared by "+sender)
+                            .put("description",description.trim()).put("symbol",MeshtasticProtocol.waypointSymbol(icon))
+                            .put("from",(from==null||from.name.isEmpty()?sender:from.name)+" · Meshtastic")
+                            .put("expires",expire>1?expire*1000:0)
                             .put("geometry",new JSONObject().put("type","Point").put("coordinates",new JSONArray().put(longitude).put(latitude)))
                             .put("radio","mt").put("device",ownId).put("enabled",true)
                             .put("created",time).put("edited",time);
@@ -1781,6 +1893,7 @@ public final class MainActivity extends Activity {
         chatStore = new ChatStore(this);
         contactActions=new ContactActions(this,(event,value)->contactEvent(event,value));
         mapData = new MapData(chatStore,true);
+        mapData.nodeKeep=this::nodesKeptPastRetention;
         mapSnapshotWorker.execute(()->{try{mapData.prune();}catch(Exception e){debug("Map retention deferred");}});
         main.postDelayed(mapRetentionRunner,60000);
         satelliteCredentials = new SatelliteCredentials(this);
@@ -1943,7 +2056,16 @@ public final class MainActivity extends Activity {
         if (visible || closing || notificationsSilenced(s.meshcore?"mc":"mt",notificationSender(s,sender,text)) || !backgroundMessagesAllowed()) return;
         NodeEntry contact = s.knownNodes.get(sender);
         String name = contact != null && !contact.name.isEmpty() ? contact.name : sender;
-        MessageNotifications.show(this,(s.meshcore ? "MC" : "MT") + " · " + s.ownName + " · " + name,text);
+        MessageNotifications.show(this,(s.meshcore ? "MC" : "MT") + " · " + s.ownName + " · " + name,notificationText(text));
+    }
+    /** Map shape parts read as a short line instead of encoded points. */
+    private String notificationText(String text){
+        String body=text;int prefix=text.indexOf(": ");
+        if(MeshCoreMarker.deleted(text,true)!=null)return ui("Removed a shared map item");
+        MapShapeShare.Part part=MapShapeShare.parse(body);
+        if(part==null&&prefix>0){body=text.substring(prefix+2);part=MapShapeShare.parse(body);}
+        if(part==null)return text;
+        return (body==text?"":text.substring(0,prefix+2))+ui("Map shape")+" · "+part.index+"/"+part.count;
     }
 
     private final class Bridge {
@@ -2247,7 +2369,9 @@ public final class MainActivity extends Activity {
         });}
         @JavascriptInterface public void mapNodeAction(String key,String id,String action){main.post(()->MainActivity.this.nodeAction(session(key),id,action,""));}
         @JavascriptInterface public void senseMesh(String key,int channel){main.post(()->requestMapSense(key,channel));}
-        @JavascriptInterface public void sendMapMark(String id,String key,int channel,String peer){main.post(()->MainActivity.this.sendMapMark(id,key,channel,peer));}
+        @JavascriptInterface public void sendMapMark(String id,String key,int channel,String peer,int expiryMinutes){main.post(()->MainActivity.this.sendMapMark(id,key,channel,peer,expiryMinutes));}
+        @JavascriptInterface public void sendMapShape(String id,String key,int channel,String peer,int expiryMinutes){main.post(()->MainActivity.this.sendMapShape(id,key,channel,peer,expiryMinutes));}
+        @JavascriptInterface public void deleteMapItemEverywhere(String id){main.post(()->MainActivity.this.deleteMapItemEverywhere(id));}
         @JavascriptInterface public void exportMapItem(String id){main.post(()->{
             pendingMapExportId=id;
             Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/geo+json")
@@ -3509,6 +3633,33 @@ public final class MainActivity extends Activity {
         }
         return false;
     }
+    /**
+     * Antonis asked (2026-12-14) that nodes not heard for 30 days are also deleted from the radio's own list.
+     * Same exceptions as the phone clean-up: favourites, own radios, nodes linked to a person; also MT ignored
+     * nodes (removing them would drop the ignore) and nodes with no heard time. Checked every 15 minutes.
+     */
+    private boolean pumpRadioCleanup(RadioSession s){
+        if(!s.connected||s.loading||s.ownId.isEmpty()||s.protocol==null||!s.removeInFlight.isEmpty()||!s.favoriteInFlight.isEmpty()||!s.ignoreInFlight.isEmpty()
+            ||s.protocol.favoriteAdmin().blocked()||(radioCopyUi!=null&&radioCopyUi.busy(s)))return false;
+        long now=SystemClock.elapsedRealtime();if(now<s.removeCheckAt)return false;
+        String radio=s.meshcore?"mc":"mt",target=null;
+        long cutoff=(System.currentTimeMillis()-MapLocationHistory.RETENTION)/1000;
+        Map<String,Long> heard=chatStore.heardTimes(radio,s.ownId);
+        MapLocationHistory.NodeKeep keep=nodesKeptPastRetention();
+        if(keep!=null)for(String id:s.knownNodes.keySet()){
+            long last=heard.getOrDefault(id,0L);
+            if(last<=0||last>=cutoff||id.equals(s.ownId)||s.failedRemovals.contains(id))continue;
+            if(Boolean.TRUE.equals(s.radioFavorites.get(id))||Boolean.TRUE.equals(s.radioIgnored.get(id)))continue;
+            if(getPreferences(0).getBoolean("radio_favorite:"+radio+":"+s.ownId+":"+id,false)||keep.keep(radio,s.ownId,id))continue;
+            if(s.meshcore?!(s.protocol instanceof MeshCoreProtocol&&((MeshCoreProtocol)s.protocol).hasContactKey(id)):!id.matches("![0-9a-fA-F]{8}"))continue;
+            target=id;break;
+        }
+        if(target==null){s.removeCheckAt=now+15*60000;return false;}
+        try{
+            byte[] frame=s.protocol.removeFromRadio(target);
+            s.removeInFlight=target;s.send(frame);return true;
+        }catch(IllegalArgumentException busy){s.removeCheckAt=now+5000;return false;}
+    }
     private void publishRadioUpdateForFavorite(){publish();sendContactNodes();}
     private void sendContactNodes() {
         if(!contactsLoaded||!pageReady||closing)return;
@@ -3753,7 +3904,8 @@ public final class MainActivity extends Activity {
         if(token!=0&&pageReady&&web!=null)
             web.evaluateJavascript("window.onMarkPhonePosition("+token+","+(fix==null?"null,null":fix.getLatitude()+","+fix.getLongitude())+","+JSONObject.quote(message)+")",null);
     }
-    private void sendMapMark(String id,String key,int channel,String peer){
+    private static long expiryAt(int minutes){return minutes>0?System.currentTimeMillis()+minutes*60000L:0;}
+    private void sendMapMark(String id,String key,int channel,String peer,int expiryMinutes){
         RadioSession s=session(key);
         if(s==null||!s.connected||s.loading||s.protocol==null){
             nodeActionResult(ui("Choose a connected radio"));return;
@@ -3768,23 +3920,112 @@ public final class MainActivity extends Activity {
                 channel=recipient.channel;
             }else if(channel<0||!s.channelNames.containsKey(channel))
                 throw new IllegalArgumentException("Choose a reported channel or a recipient");
+            else if(!s.trustedForUpdates(channel))
+                throw new IllegalArgumentException(ui("Map items can be sent only to a private channel or a contact"));
             JSONObject mark=null;JSONArray items=mapData.items();for(int i=0;i<items.length();i++)if(id.equals(items.getJSONObject(i).getString("id"))){mark=items.getJSONObject(i);break;}
             if(mark==null||!"mark".equals(mark.optString("kind")))throw new IllegalArgumentException("Select a saved mark");
             JSONArray coords=mark.getJSONObject("geometry").getJSONArray("coordinates");double lon=coords.getDouble(0),lat=coords.getDouble(1);
-            String name=mark.getString("title"),description=mark.optString("description","");
+            String name=mark.getString("title"),description=mark.optString("description",""),symbol=mark.optString("symbol","mark");
             if(!MapData.valid(lat,lon))throw new IllegalArgumentException("Mark needs valid coordinates");
+            String share=mark.optString("share","");if(share.isEmpty())share=MapShapeShare.newId();
+            long expires=expiryAt(expiryMinutes);int target=direct?-1:channel;
             if(s.meshcore){
-                String label=name.replace('|',' ').replace('\n',' ').replace('\r',' ').trim();
-                String marker=String.format(java.util.Locale.ROOT,"m:%.6f,%.6f|%s|poi",lat,lon,label);
-                if(marker.getBytes(StandardCharsets.UTF_8).length>s.protocol.textLimit(direct))
-                    throw new IllegalArgumentException("Shorten the mark name to fit one MeshCore message");
+                String marker=MeshCoreMarker.encode(lat,lon,name.replace('|',' '),symbol,description,share,expires);
+                int limit=s.protocol.textLimit(direct);
+                if(MeshCoreMarker.bytes(marker)>limit)
+                    throw new IllegalArgumentException(ui("Shorten the mark name or description to fit one MeshCore message")+" ("+MeshCoreMarker.bytes(marker)+" / "+limit+" bytes)");
                 if(direct)nodeAction(s,peer,"dm",marker);
                 else sendMessage(s,channel,marker);
+                markSent(mark,s,target,direct?peer:"",share,expires);
                 return;
             }
-            byte[] packet=((MeshtasticProtocol)s.protocol).waypointCommand(id,name,description,lat,lon,channel,peer);
-            s.sendTracked(packet);nodeActionResult(ui("Mark sent to the Meshtastic radio. Mesh delivery is not guaranteed."));
+            byte[] packet=((MeshtasticProtocol)s.protocol).waypointCommand(id,name,description,lat,lon,channel,peer,MeshtasticProtocol.waypointIcon(symbol),expires/1000);
+            s.sendTracked(packet);markSent(mark,s,target,direct?peer:"",share,expires);nodeActionResult(ui("Mark sent to the Meshtastic radio. Mesh delivery is not guaranteed."));
         }catch(Exception error){nodeActionResult(ui("Could not send mark: ")+error.getMessage());}
+    }
+    /** Sends an overlay or geofence as up to MapShapeShare.MAX_MESSAGES paced text messages. */
+    private void sendMapShape(String id,String key,int channel,String peer,int expiryMinutes){
+        RadioSession s=session(key);
+        if(s==null||!s.connected||s.loading||s.protocol==null){nodeActionResult(ui("Choose a connected radio"));return;}
+        try{
+            boolean direct=peer!=null&&!peer.isEmpty();
+            NodeEntry recipient=direct?s.knownNodes.get(peer):null;
+            if(direct){
+                if(channel!=-1||recipient==null||peer.equals(s.ownId)
+                        ||(s.meshcore && !("User".equals(recipient.role)||"Room server".equals(recipient.role))))
+                    throw new IllegalArgumentException(ui("Choose a messageable contact on this radio"));
+            }else if(channel<0||!s.channelNames.containsKey(channel))
+                throw new IllegalArgumentException(ui("Choose a reported channel or a recipient"));
+            else if(!s.trustedForUpdates(channel))
+                throw new IllegalArgumentException(ui("Map items can be sent only to a private channel or a contact"));
+            JSONObject item=null;JSONArray items=mapData.items();for(int i=0;i<items.length();i++)if(id.equals(items.getJSONObject(i).getString("id"))){item=items.getJSONObject(i);break;}
+            if(item==null||!("overlay".equals(item.optString("kind"))||"geofence".equals(item.optString("kind"))))throw new IllegalArgumentException(ui("Choose a saved overlay or geofence"));
+            JSONObject geometry=item.getJSONObject("geometry");
+            String share=item.optString("share","");if(share.isEmpty())share=MapShapeShare.newId();
+            long expires=expiryAt(expiryMinutes);
+            String data=MapShapeShare.data(item.getString("kind"),geometry.getString("type"),item.getString("title"),MapShapeShare.points(geometry),expires,item.optJSONObject("style"),item.optJSONObject("circle"));
+            List<String> parts=MapShapeShare.messages(share,data,s.protocol.textLimit(direct));
+            if(parts.size()>MapShapeShare.MAX_MESSAGES)
+                throw new IllegalArgumentException(ui("This shape needs too many messages. Remove some points and try again.")+" ("+parts.size()+" / "+MapShapeShare.MAX_MESSAGES+")");
+            SplitSend job=saveQueuedParts(s,direct?peer:"",direct?-1:channel,0,parts);
+            attachQueuedParts(s,job);
+            s.splitSends.add(job);publish();tickSplit(s);
+            markSent(item,s,direct?-1:channel,direct?peer:"",share,expires);
+            nodeActionResult(ui("Map shape queued for sending. Messages: ")+parts.size());
+        }catch(Exception error){nodeActionResult(ui("Could not send map shape: ")+error.getMessage());}
+    }
+    /** The map item id for something a sender shared with a share id: the same on every update, and per sender. */
+    static String sharedItemId(String radio,String device,String sender,String share){
+        String identity=new JSONArray().put(radio).put(device).put(sender).put(share).toString();
+        return "sh-"+java.util.UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8));
+    }
+    /**
+     * Remember that an item went out by radio: the shared pin, its share id (so sending
+     * again updates it for receivers), the expiry, and where it went (for a later delete).
+     */
+    private void markSent(JSONObject item,RadioSession s,int channel,String peer,String share,long expires){
+        try{
+            JSONArray targets=item.optJSONArray("sentTo");if(targets==null)targets=new JSONArray();
+            String radio=s.meshcore?"mc":"mt";boolean known=false;
+            for(int i=0;i<targets.length();i++){JSONObject t=targets.getJSONObject(i);
+                if(radio.equals(t.optString("radio"))&&s.ownId.equals(t.optString("device"))&&t.optInt("channel",-1)==channel&&peer.equals(t.optString("peer")))known=true;}
+            if(!known)targets.put(new JSONObject().put("radio",radio).put("device",s.ownId).put("channel",channel).put("peer",peer));
+            item.put("sent",true).put("share",share).put("expires",expires).put("sentTo",targets);
+            mapData.put(item,false);sendMapData();
+        }catch(JSONException error){debug("Could not flag sent map item");}
+    }
+    private RadioSession connectedSession(String radio,String device){
+        for(RadioSession s:sessions.values())
+            if(s.connected&&!s.loading&&s.protocol!=null&&device.equals(s.ownId)&&radio.equals(s.meshcore?"mc":"mt"))return s;
+        return null;
+    }
+    /** Deletes an item here and tells every channel or contact it was sent to; only the sender can do this. */
+    private void deleteMapItemEverywhere(String id){
+        try{
+            JSONObject item=null;JSONArray items=mapData.items();for(int i=0;i<items.length();i++)if(id.equals(items.getJSONObject(i).getString("id"))){item=items.getJSONObject(i);break;}
+            if(item==null)return;
+            if(!item.optString("radio").isEmpty())throw new IllegalArgumentException(ui("Only the sender can remove this for everyone"));
+            String share=item.optString("share","");JSONArray targets=item.optJSONArray("sentTo");
+            if(share.isEmpty()||targets==null||targets.length()==0){mapData.delete(id);sendMapData();return;}
+            List<RadioSession> radios=new ArrayList<>();
+            for(int i=0;i<targets.length();i++){JSONObject t=targets.getJSONObject(i);
+                RadioSession s=connectedSession(t.optString("radio"),t.optString("device"));
+                if(s==null)throw new IllegalArgumentException(ui("Connect the radio it was sent from first: ")+t.optString("radio").toUpperCase(java.util.Locale.ROOT)+" "+t.optString("device"));
+                radios.add(s);}
+            boolean mark="mark".equals(item.optString("kind"));int sent=0;
+            for(int i=0;i<targets.length();i++){JSONObject t=targets.getJSONObject(i);RadioSession s=radios.get(i);
+                String peer=t.optString("peer");int channel=t.optInt("channel",-1);boolean direct=!peer.isEmpty();
+                if(mark&&!s.meshcore){
+                    NodeEntry recipient=direct?s.knownNodes.get(peer):null;
+                    if(direct&&recipient==null)throw new IllegalArgumentException(ui("Choose a messageable contact on this radio"));
+                    JSONArray c=item.getJSONObject("geometry").getJSONArray("coordinates");
+                    s.sendTracked(((MeshtasticProtocol)s.protocol).waypointCommand(id,item.getString("title"),"",c.getDouble(1),c.getDouble(0),direct?recipient.channel:channel,peer,0,1));
+                }else if(direct)nodeAction(s,peer,"dm",MeshCoreMarker.deleteText(share));
+                else sendMessage(s,channel,MeshCoreMarker.deleteText(share));
+                sent++;}
+            mapData.delete(id);sendMapData();
+            nodeActionResult(ui("Deleted here and removal sent. Messages: ")+sent);
+        }catch(Exception error){nodeActionResult(ui("Could not remove for everyone: ")+error.getMessage());}
     }
     private int mergeSettings(JSONObject settings) throws JSONException {
         SharedPreferences preferences=getPreferences(0);
@@ -3988,7 +4229,8 @@ public final class MainActivity extends Activity {
     private JSONArray reportedChannels(RadioSession session) throws JSONException {
         JSONArray channelsJson = new JSONArray();
         for (Map.Entry<Integer, String> entry : session.channelNames.entrySet())
-            channelsJson.put(new JSONObject().put("index", entry.getKey()).put("name", entry.getValue()));
+            channelsJson.put(new JSONObject().put("index", entry.getKey()).put("name", entry.getValue())
+                    .put("private", session.channelPrivate(entry.getKey())==null?JSONObject.NULL:session.channelPrivate(entry.getKey())));
         return channelsJson;
     }
     private JSONObject sessionJson(RadioSession session) throws JSONException {

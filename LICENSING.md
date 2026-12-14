@@ -349,3 +349,7 @@ Inspected the official published MeshCore app's raw-receive handler to verify th
 ## 20 October 2026 — MeshCore loading comparison
 
 Inspected the public official web app at https://app.meshcore.nz/ and its main.dart.js on 20 October 2026; retained bundle SHA-256: 250b3e2baec6a69623a0a91692cd42a272ce33f832805d0ef11a53140b94a09d. Reference copies remain under ignored build/reference/. Also checked https://docs.meshcore.io/companion_protocol/ and the previously retained MyMesh.cpp response-code definitions. Observed contacts → channels → queued-message loading and continuation past unsupported channel data response 27. Independently implemented queue continuation, reduced database writes and coalesced UI refreshes; no official application code was copied into the product. Existing provenance-audit obligations remain.
+
+## 14 December 2026 — Shared map mark symbols
+
+The map mark pin and the friendly/hostile/neutral/unknown frames in `src/main/assets/map-marks.js` are locally drawn SVG (simple rectangles, a diamond, a square, a four-lobed outline and a teardrop pin). They follow the common tactical-map colour and shape convention only; no third-party icon set, font or image was copied. The MeshCore marker text format `m:<lat>,<lon>|<label>|<flags>` was checked against MeshCore Open's public parser (https://github.com/zjs81/meshcore-open, lib/helpers/marker_message.dart); no code was copied. Meshtastic waypoint field 8 (icon, an emoji code point) follows the public Meshtastic protobuf definition.

@@ -40,6 +40,22 @@ public class MapLocationHistorySmoke {
   JSONArray old=new JSONArray().put(new JSONObject().put("radio","mt").put("device","r").put("stream","s").put("sender","n").put("label","Walker").put("channel",0).put("lat",38).put("lon",23).put("time",cut-1));
   MapLocationHistory.merge(db,old);check(count(db,"map_shared_positions")==2);
   MapLocationHistory.prune(db,now+1);check(count(db,"map_shared_positions")==2);
+  // 30-day node clean-up: stale saved nodes go; kept, own, fresh and undated nodes stay.
+  db.execSQL("CREATE TABLE node_heard(radio TEXT,node_id TEXT,peer TEXT,heard INTEGER)");
+  db.execSQL("ALTER TABLE map_positions ADD COLUMN radio TEXT");db.execSQL("ALTER TABLE map_positions ADD COLUMN device TEXT");db.execSQL("ALTER TABLE map_positions ADD COLUMN node TEXT");
+  db.execSQL("ALTER TABLE map_heard ADD COLUMN radio TEXT");db.execSQL("ALTER TABLE map_heard ADD COLUMN device TEXT");db.execSQL("ALTER TABLE map_heard ADD COLUMN node TEXT");
+  db.execSQL("DELETE FROM map_nodes");db.execSQL("DELETE FROM map_heard");db.execSQL("DELETE FROM map_positions");
+  long oldSec=(cut-86400000L)/1000,newSec=now/1000;
+  for(String id:new String[]{"old","fav","fresh","undated","r"})db.execSQL("INSERT INTO map_nodes VALUES('mt','r','"+id+"',NULL,NULL,0,0,0,0,0)");
+  db.execSQL("INSERT INTO node_heard VALUES('mt','r','old',"+oldSec+"),('mt','r','fav',"+oldSec+"),('mt','r','fresh',"+oldSec+"),('mt','r','r',"+oldSec+"),('mt','r','gone',"+oldSec+")");
+  db.execSQL("INSERT INTO map_heard VALUES("+now+",'mt','r','fresh')"); // newer evidence wins over the old radio time
+  db.execSQL("INSERT INTO map_geofence_state VALUES('mt','r','old')");
+  MapLocationHistory.prune(db,now);check(count(db,"map_nodes")==5); // no keep rule: nodes are never removed
+  MapLocationHistory.prune(db,now,(radio,device,id)->id.equals("fav"));
+  check(count(db,"map_nodes")==4);
+  try(Cursor c=db.rawQuery("SELECT group_concat(id) FROM (SELECT id FROM map_nodes ORDER BY id)",null)){c.moveToFirst();check(c.getString(0).equals("fav,fresh,r,undated"));}
+  try(Cursor c=db.rawQuery("SELECT group_concat(peer) FROM (SELECT peer FROM node_heard ORDER BY peer)",null)){c.moveToFirst();check(c.getString(0).equals("fav,fresh,r"));}
+  check(count(db,"map_geofence_state")==0);
   db.close();System.out.println("MapLocationHistorySmoke: "+checks+" assertions passed");
  }
 }

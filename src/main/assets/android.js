@@ -244,7 +244,7 @@ function renderActiveRadioViews(){
   if(activeTab==='contacts')window.renderContacts?.();
   if(activeTab==='map'){
     window.renderMap?.();
-    el('map-send-mark')?.refreshTargets?.();
+    el('map-send-mark')?.refreshTargets?.();el('map-send-shape')?.refreshTargets?.();
     el('map-route-device')?.refreshTargets?.();
     el('map-sense-device')?.refreshTargets?.();
   }
@@ -1041,6 +1041,14 @@ function isOwnNode(radio,id) {
   return [...(state.myNodes||[]),...(state.devices||[])].some(item=>item.radio===type&&same(item.id)) ||
     ['mc','mt','left','right'].some(slot=>radioType(slot)===type&&same(state[slot]?.ownId));
 }
+// Nodes not heard for 30 days leave the list (the phone also deletes their saved records).
+// Favourites, own radios and nodes linked to a person stay; unknown last heard has its own checkbox.
+const NODE_RETENTION_SECONDS=30*86400;
+function nodeUnheardTooLong(radio,entry){
+  const heard=Number(entry.lastHeard)||0;
+  if(!heard||heard>=Date.now()/1000-NODE_RETENTION_SECONDS||entry.favorite||isOwnNode(radio,entry.id))return false;
+  return !(window.contactNamesForNode?.(radioType(radio),entry.id)||[]).length;
+}
 function renderNodes() {
   if (!state) return;
   const list = el('nodes-list'); clear(list);
@@ -1069,6 +1077,7 @@ function renderNodes() {
 
       const heard=Number(entry.lastHeard)||0;
       if(!heard&&!el('nodes-show-unknown').checked&&!isOwnNode(id,entry.id)) continue;
+      if(nodeUnheardTooLong(id,entry)) continue;
       if (favoritesOnly && !entry.favorite) continue;
       if(nodeKind==='infrastructure'&&!nodeInfrastructure(entry)) continue;
       if(nodeKind==='users'&&nodeInfrastructure(entry)) continue;

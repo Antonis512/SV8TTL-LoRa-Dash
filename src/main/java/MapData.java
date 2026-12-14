@@ -131,7 +131,7 @@ final class MapData {
      * whether it was sent, its share id (same id on every phone, so a resend updates it),
      * when it expires, and where it was sent (so a delete can follow).
      */
-    static final String[] META_KEYS={"symbol","from","sent","share","expires","sentTo"};
+    static final String[] META_KEYS={"symbol","from","sent","share","expires","sentTo","style","circle"};
     static JSONObject meta(JSONObject item) throws JSONException {
         JSONObject meta=new JSONObject();
         String symbol=item.optString("symbol","");
@@ -149,6 +149,20 @@ final class MapData {
             kept.put(new JSONObject().put("radio",t.optString("radio")).put("device",t.optString("device")).put("channel",t.optInt("channel",-1)).put("peer",t.optString("peer")));
         }
         if(kept.length()>0)meta.put("sentTo",kept);
+        JSONObject style=item.optJSONObject("style");
+        if(style!=null){
+            JSONObject clean=new JSONObject();String c=style.optString("c",""),line=style.optString("s","");int w=style.optInt("w",0);
+            if(c.matches("[roygcbpwk]"))clean.put("c",c);
+            if(line.matches("[dt]"))clean.put("s",line);
+            if(w==1||w==3)clean.put("w",w);
+            if(clean.length()>0)meta.put("style",clean);
+        }
+        JSONObject circle=item.optJSONObject("circle");
+        if(circle!=null){
+            double lon=circle.optDouble("lon",Double.NaN),lat=circle.optDouble("lat",Double.NaN),r=circle.optDouble("r",0);
+            if(!valid(lat,lon)||!(r>=1&&r<=100000))throw new JSONException("Invalid circle");
+            meta.put("circle",new JSONObject().put("lon",lon).put("lat",lat).put("r",Math.round(r)));
+        }
         return meta;
     }
     /** Received marks and shapes whose sender set an expiry time are removed once it passes. */

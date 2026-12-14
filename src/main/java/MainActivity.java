@@ -1664,6 +1664,7 @@ public final class MainActivity extends Activity {
                 // A received geofence arrives with alerts off, like an imported file: the user reviews it first.
                 JSONObject item=new JSONObject().put("id",id).put("kind",shape.kind).put("title",shape.name).put("description","")
                         .put("geometry",shape.geometry).put("enabled",!"geofence".equals(shape.kind)).put("share",part.id).put("expires",shape.expires)
+                        .put("style",shape.style==null?JSONObject.NULL:shape.style).put("circle",shape.circle==null?JSONObject.NULL:shape.circle)
                         .put("from",name+(meshcore?" · MeshCore":" · Meshtastic"))
                         .put("radio",radio).put("device",ownId).put("channel",channel).put("created",time).put("edited",time);
                 mapData.put(item,true);sendMapData();
@@ -3962,7 +3963,7 @@ public final class MainActivity extends Activity {
             JSONObject geometry=item.getJSONObject("geometry");
             String share=item.optString("share","");if(share.isEmpty())share=MapShapeShare.newId();
             long expires=expiryAt(expiryMinutes);
-            String data=MapShapeShare.data(item.getString("kind"),geometry.getString("type"),item.getString("title"),MapShapeShare.points(geometry),expires);
+            String data=MapShapeShare.data(item.getString("kind"),geometry.getString("type"),item.getString("title"),MapShapeShare.points(geometry),expires,item.optJSONObject("style"),item.optJSONObject("circle"));
             List<String> parts=MapShapeShare.messages(share,data,s.protocol.textLimit(direct));
             if(parts.size()>MapShapeShare.MAX_MESSAGES)
                 throw new IllegalArgumentException(ui("This shape needs too many messages. Remove some points and try again.")+" ("+parts.size()+" / "+MapShapeShare.MAX_MESSAGES+")");

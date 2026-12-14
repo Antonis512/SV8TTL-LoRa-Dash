@@ -19,7 +19,10 @@ import java.util.regex.Pattern;
  * {@code ov:<id>:<part>/<count>:<chunk>}. The chunks joined give
  * {@code <L|A|G>[,<option>...]|<name>|<points>}, points in the polyline
  * encoding at 1e-5 degrees (about 1 m). Areas and geofences leave out the
- * closing point. Option {@code x<base-36 Unix minutes>} is the expiry. The id
+ * closing point. Options: {@code x<base-36 Unix minutes>} expiry,
+ * {@code r<metres>} circle (the only point is the centre), {@code c<letter>}
+ * colour, {@code s<d|t>} dashed or dotted line, {@code w<1|3>} thin or thick
+ * line; unknown options are ignored. The id
  * is the item's share id: sending again updates the shape for receivers, and
  * {@code mx:<id>} deletes it.
  * map-shapes.js computes the same text to show the message count before sending.
@@ -66,8 +69,37 @@ final class MapShapeShare {
     }
 
     static String data(String kind, String geometryType, String name, List<double[]> points, long expires) {
-        String head = kindCode(kind, geometryType) + (expires > 0 ? ",x" + MeshCoreMarker.expiryCode(expires) : "");
+        return data(kind, geometryType, name, points, expires, null, null);
+    }
+
+    /** style: {c,s,w} as kept in map item meta; circle: {lon,lat,r}, sent as its centre and radius. */
+    static String data(String kind, String geometryType, String name, List<double[]> points, long expires, JSONObject style, JSONObject circle) {
+        StringBuilder head = new StringBuilder(kindCode(kind, geometryType));
+        if (circle != null) {
+            head.append(",r").append(Math.round(circle.optDouble("r")));
+            points = new ArrayList<>();
+            points.add(new double[]{circle.optDouble("lon"), circle.optDouble("lat")});
+        }
+        if (style != null) {
+            String c = style.optString("c", ""), line = style.optString("s", "");
+            int w = style.optInt("w", 2);
+            if (!c.isEmpty()) head.append(",c").append(c);
+            if (line.equals("d") || line.equals("t")) head.append(",s").append(line);
+            if (w == 1 || w == 3) head.append(",w").append(w);
+        }
+        if (expires > 0) head.append(",x").append(MeshCoreMarker.expiryCode(expires));
         return head + "|" + cleanName(name) + "|" + encodePoints(points);
+    }
+
+    /** A 48-sided polygon for a circle; map-shapes.js draws the same one. */
+    static JSONArray circleRing(double lon, double lat, double radius) throws JSONException {
+        JSONArray ring = new JSONArray();
+        for (int i = 0; i < 48; i++) {
+            double a = 2 * Math.PI * i / 48;
+            ring.put(new JSONArray().put(lon + radius * Math.cos(a) / (111320 * Math.cos(Math.toRadians(lat)))).put(lat + radius * Math.sin(a) / 111320));
+        }
+        ring.put(new JSONArray(ring.getJSONArray(0).toString()));
+        return ring;
     }
 
     /** Google polyline algorithm: latitude then longitude, rounded to 1e-5 degrees. */
@@ -180,8 +212,11 @@ final class MapShapeShare {
         final String kind, geometryType, name, data;
         final JSONObject geometry;
         final long expires;
-        Shape(String kind, String geometryType, String name, JSONObject geometry, String data, long expires) {
+        /** null when not set */
+        final JSONObject style, circle;
+        Shape(String kind, String geometryType, String name, JSONObject geometry, String data, long expires, JSONObject style, JSONObject circle) {
             this.kind = kind; this.geometryType = geometryType; this.name = name; this.geometry = geometry; this.data = data; this.expires = expires;
+            this.style = style; this.circle = circle;
         }
     }
 
@@ -191,9 +226,16 @@ final class MapShapeShare {
         String[] head = data.substring(0, first).split(",");
         if (head[0].length() != 1) throw new IllegalArgumentException("Invalid shape");
         char code = head[0].charAt(0);
-        long expires = 0;
-        for (int i = 1; i < head.length; i++)
-            if (head[i].matches("x[0-9a-z]{1,7}")) expires = Long.parseLong(head[i].substring(1), 36) * 60000L;
+        long expires = 0, radius = 0;
+        JSONObject style = new JSONObject();
+        for (int i = 1; i < head.length; i++) {
+            String o = head[i];
+            if (o.matches("x[0-9a-z]{1,7}")) expires = Long.parseLong(o.substring(1), 36) * 60000L;
+            else if (o.matches("r[0-9]{1,6}")) radius = Long.parseLong(o.substring(1));
+            else if (o.matches("c[roygcbpwk]")) style.put("c", o.substring(1));
+            else if (o.matches("s[dt]")) style.put("s", o.substring(1));
+            else if (o.matches("w[13]")) style.put("w", Integer.parseInt(o.substring(1)));
+        }
         String name = data.substring(first + 1, second).trim();
         if (name.isEmpty()) throw new IllegalArgumentException("Shape needs a name");
         List<double[]> points = decodePoints(data.substring(second + 1));
@@ -201,13 +243,20 @@ final class MapShapeShare {
         String kind = code == 'G' ? "geofence" : code == 'A' || code == 'L' ? "overlay" : null;
         if (kind == null) throw new IllegalArgumentException("Unknown shape kind");
         boolean polygon = code != 'L';
+        if (radius > 0) {
+            if (!polygon || points.size() != 1 || radius > 100000) throw new IllegalArgumentException("Invalid circle");
+            double[] c = points.get(0);
+            JSONObject circle = new JSONObject().put("lon", c[0]).put("lat", c[1]).put("r", radius);
+            JSONObject geometry = new JSONObject().put("type", "Polygon").put("coordinates", new JSONArray().put(circleRing(c[0], c[1], radius)));
+            return new Shape(kind, "Polygon", name, geometry, data, expires, style.length() > 0 ? style : null, circle);
+        }
         if (points.size() < (polygon ? 3 : 2) || points.size() > 1000) throw new IllegalArgumentException("Invalid number of points");
         JSONArray line = new JSONArray();
         for (double[] p : points) line.put(new JSONArray().put(p[0]).put(p[1]));
         if (polygon) line.put(new JSONArray().put(points.get(0)[0]).put(points.get(0)[1]));
         JSONObject geometry = new JSONObject().put("type", polygon ? "Polygon" : "LineString")
                 .put("coordinates", polygon ? new JSONArray().put(line) : line);
-        return new Shape(kind, polygon ? "Polygon" : "LineString", name, geometry, data, expires);
+        return new Shape(kind, polygon ? "Polygon" : "LineString", name, geometry, data, expires, style.length() > 0 ? style : null, null);
     }
 
     /** Collects parts per sender until a shape is complete; parts older than 30 minutes are dropped. */

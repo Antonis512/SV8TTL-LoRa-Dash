@@ -61,9 +61,12 @@ function initMap(){
     if(!mapDrawing||event.originalEvent?.target?.closest?.('.map-draft-handle'))return;
     if(mapDrawing==='geofence'&&insertFenceMidpoint(event.point))return;
     if(draftClosed)return;
+    if((mapDrawing==='rect'||mapDrawing==='circle')&&mapDraft.length>=2)return;
     const point=event.lngLat.wrap();
     mapDraft.push([point.lng,point.lat]);
     refreshDraft();
+    if(mapDrawing==='rect'){mapNotice(tr(mapDraft.length===1?'Tap the opposite corner.':'Rectangle ready. Save it, or Undo last point to change it.'));return;}
+    if(mapDrawing==='circle'){mapNotice(mapDraft.length===1?tr('Tap a point on the edge to set the radius.'):trTemplate('Circle ready: radius ${radius} m. Save it, or Undo last point to change it.',[Math.round(mapDistanceLonLat(mapDraft[0],mapDraft[1]))]));return;}
     mapNotice(mapDrawing==='geofence'?tr('Tap another corner or tap the first circle to close the fence.'):mapDraft.length+' points chosen.');
   });
 }
@@ -411,6 +414,8 @@ function resetDraft(){
   draftHandles=[];
 }
 function draftGeometry(){
+  if(mapDrawing==='rect'&&mapDraft.length===2)return mapRectangle(mapDraft[0],mapDraft[1]);
+  if(mapDrawing==='circle'&&mapDraft.length===2)return mapCirclePolygon(mapDraft[0][0],mapDraft[0][1],mapDistanceLonLat(mapDraft[0],mapDraft[1]));
   if(draftClosed||mapDrawing==='area'&&mapDraft.length>=3)
     return {type:'Polygon',coordinates:[mapDraft.concat([mapDraft[0]])]};
   return {type:mapDraft.length===1?'Point':'LineString',coordinates:mapDraft.length===1?mapDraft[0]:mapDraft};
@@ -492,11 +497,19 @@ function viewMapItem(item){
 }
 function drawMapItems(){
   if(!mapView||(!mapStyleReady&&!mapView.isStyleLoaded()))return;
-  for(const id of ['map-shapes-line','map-shapes-fill','map-shapes','map-draft-line','map-draft-fill','map-draft','map-radio-path-line','map-radio-path']){
+  for(const id of ['map-shapes-line','map-shapes-dash','map-shapes-dot','map-shapes-fill','map-shapes','map-draft-line','map-draft-fill','map-draft','map-radio-path-line','map-radio-path']){
     if(mapView.getLayer(id))mapView.removeLayer(id);else if(mapView.getSource(id))mapView.removeSource(id);
   }
-  const shapes=mapData.items.filter(i=>(i.kind==='geofence'?!hiddenFences.has(i.id):i.kind!=='mark'&&i.enabled)).map(i=>({type:'Feature',properties:{title:i.title,kind:i.kind},geometry:i.geometry}));
-  if(shapes.length){mapView.addSource('map-shapes',{type:'geojson',data:{type:'FeatureCollection',features:shapes}});mapView.addLayer({id:'map-shapes-fill',type:'fill',source:'map-shapes',filter:['==',['geometry-type'],'Polygon'],paint:{'fill-color':'#f59e0b','fill-opacity':.15}});mapView.addLayer({id:'map-shapes-line',type:'line',source:'map-shapes',paint:{'line-color':'#f59e0b','line-width':2}});}
+  const shapes=mapData.items.filter(i=>(i.kind==='geofence'?!hiddenFences.has(i.id):i.kind!=='mark'&&i.enabled)).map(i=>({type:'Feature',properties:{title:i.title,kind:i.kind,color:mapShapeColor(i),line:i.style?.s||'s',width:Number(i.style?.w||2)},geometry:i.geometry}));
+  if(shapes.length){
+    mapView.addSource('map-shapes',{type:'geojson',data:{type:'FeatureCollection',features:shapes}});
+    mapView.addLayer({id:'map-shapes-fill',type:'fill',source:'map-shapes',filter:['==',['geometry-type'],'Polygon'],paint:{'fill-color':['get','color'],'fill-opacity':.15}});
+    // Dash patterns cannot vary per feature, so each line style has its own layer.
+    const width=['get','width'];
+    mapView.addLayer({id:'map-shapes-line',type:'line',source:'map-shapes',filter:['==',['get','line'],'s'],paint:{'line-color':['get','color'],'line-width':width}});
+    mapView.addLayer({id:'map-shapes-dash',type:'line',source:'map-shapes',filter:['==',['get','line'],'d'],paint:{'line-color':['get','color'],'line-width':width,'line-dasharray':[3,2]}});
+    mapView.addLayer({id:'map-shapes-dot',type:'line',source:'map-shapes',filter:['==',['get','line'],'t'],layout:{'line-cap':'round'},paint:{'line-color':['get','color'],'line-width':width,'line-dasharray':[0.1,2]}});
+  }
   if(mapDraft.length){
     mapView.addSource('map-draft',{type:'geojson',data:{type:'Feature',properties:{},geometry:draftGeometry()}});
     mapView.addLayer({id:'map-draft-fill',type:'fill',source:'map-draft',filter:['==',['geometry-type'],'Polygon'],paint:{'fill-color':'#36c5f0','fill-opacity':.2}});
@@ -701,23 +714,37 @@ function mapTool(name){
     updateTargets();
   }else if(name==='overlay'||name==='geofence'){
     instruction(name==='overlay'?'1. Choose a line or area. 2. Tap points on the map. 3. Name and save it. Share it as a file when needed.':'Tap at least three corners, then tap the first circle to close the fence. Tap an edge to add a midpoint. Drag circles to adjust the boundary before saving.');
-    const title=mapInput(host,tr('Name'));const desc=mapInput(host,tr('Description'));const shape=name==='overlay'?mapSelect(host,tr('Shape'),[['LineString',tr('Line')],['Polygon',tr('Area')]]):null;
-    mapButton(host,tr('Start drawing'),()=>{resetDraft();mapDrawing=name==='geofence'?'geofence':shape.value==='Polygon'?'area':'overlay';refreshDraft();el('offline-map').scrollIntoView({block:'center'});mapNotice(tr('Tap the map to place corners.'));});
+    instruction('Rectangle: tap two opposite corners. Circle: tap the centre, then a point on the edge.');
+    const title=mapInput(host,tr('Name'));const desc=mapInput(host,tr('Description'));
+    const shape=mapSelect(host,tr('Shape'),name==='overlay'?[['LineString',tr('Line')],['Polygon',tr('Area')],['rect',tr('Rectangle')],['circle',tr('Circle')]]:[['Polygon',tr('Area')],['rect',tr('Rectangle')],['circle',tr('Circle')]]);
+    shape.id='map-shape-kind';
+    const style=mapShapeStyleControls(host);
+    const drawingMode=()=>shape.value==='rect'||shape.value==='circle'?shape.value:name==='geofence'?'geofence':shape.value==='Polygon'?'area':'overlay';
+    mapButton(host,tr('Start drawing'),()=>{resetDraft();mapDrawing=drawingMode();refreshDraft();el('offline-map').scrollIntoView({block:'center'});
+      mapNotice(tr(mapDrawing==='rect'?'Tap one corner of the rectangle.':mapDrawing==='circle'?'Tap the centre of the circle.':'Tap the map to place corners.'));});
     mapButton(host,tr('Undo last point'),()=>{if(draftClosed)draftClosed=false;else mapDraft.pop();refreshDraft();});
-    mapButton(host,tr('Save'),()=>{const polygon=name==='geofence'||shape.value==='Polygon',needed=polygon?3:2;if(!title.value.trim()||mapDraft.length<needed){mapNotice(tr('Enter a name and tap at least ')+needed+' points.');return;}
-      if(name==='geofence'&&!draftClosed){mapNotice(tr('Tap the first circle to close the fence before saving.'));return;}
+    mapButton(host,tr('Save'),()=>{
+      const simple=mapDrawing==='rect'||mapDrawing==='circle';
+      const polygon=simple||name==='geofence'||shape.value==='Polygon',needed=simple?2:polygon?3:2;if(!title.value.trim()||mapDraft.length<needed){mapNotice(tr('Enter a name and tap at least ')+needed+' points.');return;}
+      if(name==='geofence'&&!simple&&!draftClosed){mapNotice(tr('Tap the first circle to close the fence before saving.'));return;}
       draftSaveId=draftSaveId||crypto.randomUUID();draftSavePending=true;
-      const geometry=polygon?{type:'Polygon',coordinates:[mapDraft.concat([mapDraft[0]])]}:{type:'LineString',coordinates:mapDraft};
+      const geometry=simple?draftGeometry():polygon?{type:'Polygon',coordinates:[mapDraft.concat([mapDraft[0]])]}:{type:'LineString',coordinates:mapDraft};
+      const circle=mapDrawing==='circle'?{lon:mapDraft[0][0],lat:mapDraft[0][1],r:Math.max(1,Math.round(mapDistanceLonLat(mapDraft[0],mapDraft[1])))}:undefined;
       // Editing keeps the id, share id and alert setting; sending again updates receivers.
       const base=mapData.items.find(i=>i.id===draftSaveId)||{created:Date.now(),enabled:true};
-      AndroidBridge.saveMapItem(JSON.stringify({...base,id:draftSaveId,kind:name,title:title.value.trim(),description:desc.value.trim(),geometry,edited:Date.now()}));});
+      AndroidBridge.saveMapItem(JSON.stringify({...base,id:draftSaveId,kind:name,title:title.value.trim(),description:desc.value.trim(),geometry,circle,style:style.value(),edited:Date.now()}));});
     host.editShape=item=>{
-      resetDraft();title.value=item.title;desc.value=item.description||'';
-      if(shape)shape.value=item.geometry.type;
-      const points=item.geometry.type==='Polygon'?item.geometry.coordinates[0].slice(0,-1):item.geometry.coordinates.slice();
-      mapDrawing=name==='geofence'?'geofence':item.geometry.type==='Polygon'?'area':'overlay';
-      mapDraft=points.map(p=>p.slice());draftClosed=name==='geofence';draftSaveId=item.id;
-      refreshDraft();viewMapItem(item);mapNotice(tr('Editing: change the points, then Save.'));
+      resetDraft();title.value=item.title;desc.value=item.description||'';style.set(item.style);
+      if(item.circle){
+        shape.value='circle';mapDrawing='circle';
+        const {lon,lat,r}=item.circle;mapDraft=[[lon,lat],[lon+r/(111320*Math.cos(lat*Math.PI/180)),lat]];
+      }else{
+        shape.value=item.geometry.type==='LineString'?'LineString':'Polygon';
+        const points=item.geometry.type==='Polygon'?item.geometry.coordinates[0].slice(0,-1):item.geometry.coordinates.slice();
+        mapDrawing=name==='geofence'?'geofence':item.geometry.type==='Polygon'?'area':'overlay';
+        mapDraft=points.map(p=>p.slice());draftClosed=name==='geofence';
+      }
+      draftSaveId=item.id;refreshDraft();viewMapItem(item);mapNotice(tr('Editing: change the points, then Save.'));
     };
     mapButton(host,tr('Import shared map item'),()=>AndroidBridge.importMapItem());
     mapShapeSendControls(host,name);

@@ -123,4 +123,6 @@
 .map-mark-details{display:flex;flex-direction:column;gap:4px;font-size:13px;line-height:1.4}
 .map-mark-details small{color:#b8c4ce}
 #map-tool-panel #map-mark-budget.map-budget-over{color:var(--red)}
+#map-tool-panel .map-channel-hint[hidden]{display:none}
 #map-tool-panel label[hidden]{display:none}
+#map-delete-dialog{margin:auto;width:min(90vw,24rem);box-sizing:border-box}#map-delete-dialog p{line-height:1.45;color:var(--muted)}

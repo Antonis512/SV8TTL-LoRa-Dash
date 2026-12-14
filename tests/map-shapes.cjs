@@ -22,7 +22,7 @@ const shots=process.env.MAP_SHAPE_SHOTS||'';
           {id:'g2',kind:'geofence',title:'Big area',description:'',geometry:{type:'Polygon',coordinates:[big]},enabled:true,created:1,edited:1},
           {id:'o1',kind:'overlay',title:'Road',description:'',from:'Alpha · MeshCore',radio:'mc',geometry:{type:'LineString',coordinates:[[23.72,37.98],[23.73,37.985]]},enabled:true,created:1,edited:1}
         ];
-        state={mc:{key:'mc-key',radio:'mc',connected:true,loading:false,ownName:'Base',channelTextLimit:125,directTextLimit:138,channels:[{index:0,name:'Public'}],nodes:[]}};
+        state={mc:{key:'mc-key',radio:'mc',connected:true,loading:false,ownName:'Base',channelTextLimit:125,directTextLimit:138,channels:[{index:0,name:'Public',private:false},{index:1,name:'Team',private:true}],nodes:[]}};
         mapMode='offline';switchTab('map');onMapData({items});mapTool('geofence');
       },language);
       // Same text as MapShapeShareSmoke.java builds for this fixture.
@@ -35,7 +35,15 @@ const shots=process.env.MAP_SHAPE_SHOTS||'';
       const send=page.locator('#map-tool-panel button').last();
       assert.equal(await send.isDisabled(),false);
       await send.click();
-      assert.deepEqual(await page.evaluate(()=>sent.at(-1)),['g1','mc-key',0,'']);
+      assert.deepEqual(await page.evaluate(()=>sent.at(-1)),['g1','mc-key',1,'',0]);
+      // Only private channels are offered; a line says why the public one is missing.
+      const hint=page.locator('#map-tool-panel .map-channel-hint').last();
+      assert.deepEqual(await page.locator('#map-tool-panel label:has(#map-send-shape) ~ label select').nth(2).evaluate(s=>[...s.options].map(o=>o.textContent)),['Team']);
+      assert.match(await hint.innerText(),language==='en'?/Public channels are not listed/:/Τα δημόσια κανάλια δεν εμφανίζονται/);
+      await page.evaluate(()=>{state.mc.channels=[{index:0,name:'Public',private:false}];el('map-send-shape').refreshTargets();});
+      assert.match(await hint.innerText(),language==='en'?/no private channel/:/δεν έχει ιδιωτικό κανάλι/);
+      assert.equal(await send.isDisabled(),true);
+      await page.evaluate(()=>{state.mc.channels=[{index:0,name:'Public',private:false},{index:1,name:'Team',private:true}];el('map-send-shape').refreshTargets();});
       await page.locator('#map-send-shape').selectOption('g2');
       assert.match(await budget.innerText(),language==='en'?/Needs \d+ messages for 200 points; the most is 5/:/το μέγιστο είναι 5/);
       assert.equal(await send.isDisabled(),true);

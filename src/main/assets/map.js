@@ -1,7 +1,7 @@
 'use strict';
 let mapData={nodes:[],positions:[],heard:[],items:[],packs:[]};
 let mapView=null,mapMarkers=[],mapToolName='passive',mapDrawing=null,mapDraft=[],mapMode='online',mapLayerKind='street',mapPackId='',mapFocus=null,mapStyleKey='';
-let draftClosed=false,draftHandles=[],draftSaveId=null,mapStyleReady=false;
+let draftClosed=false,draftHandles=[],draftSaveId=null,draftSavePending=false,mapStyleReady=false;
 const hiddenFences=new Set();
 // The app's WebView has no web storage, so the phone keeps this list in app settings (and backups).
 function savedHiddenFences(){
@@ -150,8 +150,9 @@ window.onMapData=data=>{
     el('map-network').value=mapFocus.radio;
     if(mapFocus.device)el('map-device').value=mapFocus.radio+':'+mapFocus.device;
   }
-  if(draftSaveId&&mapData.items.some(item=>item.id===draftSaveId)){
-    resetDraft();mapNotice(tr('Map item saved.'));
+  if(draftSaveId&&draftSavePending&&mapData.items.some(item=>item.id===draftSaveId)){
+    const saved=mapData.items.find(item=>item.id===draftSaveId);
+    resetDraft();mapNotice(tr(saved.sent?'Saved. Send it again to update it for everyone who received it.':'Map item saved.'));
   }
   if(el('map-search-dialog').open)renderMapSearch();
   renderGeofenceHistory();
@@ -405,7 +406,7 @@ function renderMapPacks(){
   }
 }
 function resetDraft(){
-  mapDrawing=null;mapDraft=[];draftClosed=false;draftSaveId=null;
+  mapDrawing=null;mapDraft=[];draftClosed=false;draftSaveId=null;draftSavePending=false;
   for(const handle of draftHandles)handle.remove();
   draftHandles=[];
 }
@@ -517,6 +518,20 @@ function drawMapItems(){
     if(segments.length){mapView.addSource('map-radio-path',{type:'geojson',data:{type:'FeatureCollection',features:segments}});mapView.addLayer({id:'map-radio-path-line',type:'line',source:'map-radio-path',paint:{'line-color':'#b49eff','line-width':3,'line-dasharray':[2,3]}});}
   }
 }
+// A received item becomes this phone's own: the sender's updates, deletes and expiry no longer reach it.
+function keepMapItemLocally(item){
+  const {radio,device,channel,share,expires,sentTo,sent,...own}=item;
+  const id=crypto.randomUUID();
+  AndroidBridge.saveMapItem(JSON.stringify({...own,id,edited:Date.now()}));
+  if(item.kind==='geofence'&&hiddenFences.has(item.id))setFenceVisible(id,false);
+  AndroidBridge.deleteMapItem(item.id);
+  mapNotice(tr('Kept on this phone. The sender can no longer change or remove it.'));
+}
+function editMapItem(item){
+  mapTool(item.kind);
+  const host=el('map-tool-panel');
+  if(item.kind==='mark')host.editMark(item);else host.editShape(item);
+}
 function renderMapItems(){const host=el('map-items');host.replaceChildren();if(!mapData.items.length)return;host.appendChild(mapText('h3',tr('Saved map items')));
   for(const item of mapData.items){const row=document.createElement('div');row.className='map-item';row.appendChild(mapText('strong',item.title));row.appendChild(mapText('small',' · '+item.kind+(item.from?' · '+tr('Shared by')+' '+item.from:'')));
     const actions=mapText('div','','map-item-actions');mapButton(actions,tr('View'),()=>viewMapItem(item));
@@ -524,8 +539,10 @@ function renderMapItems(){const host=el('map-items');host.replaceChildren();if(!
     if(item.kind==='mark')mapButton(actions,tr('Send by radio'),()=>{mapTool('mark');el('map-send-mark').value=item.id;el('map-send-mark').refreshTargets();});
     else mapButton(actions,tr('Send by radio'),()=>{mapTool(item.kind);const menu=el('map-send-shape');menu.value=item.id;menu.refreshTargets();menu.scrollIntoView({block:'center'});});
     if(item.kind!=='mark')mapButton(actions,item.kind==='geofence'?(item.enabled?tr('Disable alerts'):tr('Enable alerts')):(item.enabled?tr('Turn off'):tr('Turn on')),()=>AndroidBridge.toggleMapItem(item.id,!item.enabled));
+    if(!item.radio)mapButton(actions,tr('Edit'),()=>editMapItem(item));
+    else mapButton(actions,tr('Keep on this phone'),()=>keepMapItemLocally(item));
     mapButton(actions,tr('Save file'),()=>AndroidBridge.exportMapItem(item.id));
-    mapButton(actions,tr('Delete'),()=>{if(confirm(tr('Delete ')+item.title+'?'))AndroidBridge.deleteMapItem(item.id);});row.appendChild(actions);host.appendChild(row);
+    mapButton(actions,tr('Delete'),()=>deleteMapItemDialog(item));row.appendChild(actions);host.appendChild(row);
   }
 }
 let markPhoneSequence=0, markPhonePending=0, markMapClick=null;
@@ -635,16 +652,28 @@ function mapTool(name){
       AndroidBridge.fetchMarkPosition(markPhonePending);
     });
     host.appendChild(position);
-    mapButton(host,tr('Save mark'),()=>{const latitude=Number(lat.value),longitude=Number(lon.value);if(!title.value.trim()||!lat.value||!lon.value||!Number.isFinite(latitude)||!Number.isFinite(longitude)||latitude<-90||latitude>90||longitude<-180||longitude>180){mapNotice(tr('Enter a name and valid latitude/longitude.'));return;}
-      AndroidBridge.saveMapItem(JSON.stringify({id:crypto.randomUUID(),kind:'mark',title:title.value.trim(),description:desc.value.trim(),symbol:symbol.value,geometry:{type:'Point',coordinates:[longitude,latitude]},enabled:true,created:Date.now(),edited:Date.now()}));});
+    let editing=null;
+    const save=mapButton(host,tr('Save mark'),()=>{const latitude=Number(lat.value),longitude=Number(lon.value);if(!title.value.trim()||!lat.value||!lon.value||!Number.isFinite(latitude)||!Number.isFinite(longitude)||latitude<-90||latitude>90||longitude<-180||longitude>180){mapNotice(tr('Enter a name and valid latitude/longitude.'));return;}
+      // Editing keeps the id and share id, so sending again updates the mark for receivers.
+      const base=editing?mapData.items.find(i=>i.id===editing)||{}:{id:crypto.randomUUID(),created:Date.now()};
+      AndroidBridge.saveMapItem(JSON.stringify({...base,kind:'mark',title:title.value.trim(),description:desc.value.trim(),symbol:symbol.value,geometry:{type:'Point',coordinates:[longitude,latitude]},enabled:true,edited:Date.now()}));
+      if(editing){mapNotice(base.sent?tr('Saved. Send it again to update it for everyone who received it.'):tr('Saved.'));editing=null;save.textContent=tr('Save mark');}});
+    save.id='map-mark-save';
+    host.editMark=item=>{
+      editing=item.id;title.value=item.title;desc.value=item.description||'';symbol.value=markSymbol(item);
+      position.fill(item.geometry.coordinates[1],item.geometry.coordinates[0],'');
+      save.textContent=tr('Save changes');title.scrollIntoView({block:'center'});
+    };
     const mark=mapSelect(host,tr('Saved mark'),[]);mark.id='map-send-mark';
     const radio=mapSelect(host,tr('Sending radio'),[]);
     const mode=mapSelect(host,tr('Destination'),[['channel',tr('Channel')],['direct',tr('Direct message')]]);
     const channel=mapSelect(host,tr('Channel'),[]);
     const peer=mapSelect(host,tr('Recipient'),[]);
+    const hint=mapChannelHint(host,channel);
+    const expiry=mapExpirySelect(host);
     const button=mapButton(host,tr('Send mark'),()=>{
       const direct=mode.value==='direct';
-      AndroidBridge.sendMapMark(mark.value,radio.value,direct?-1:Number(channel.value),direct?peer.value:'');
+      AndroidBridge.sendMapMark(mark.value,radio.value,direct?-1:Number(channel.value),direct?peer.value:'',Number(expiry.value));
     });
     const budget=mapText('p','');budget.id='map-mark-budget';budget.setAttribute('role','status');host.appendChild(budget);
     function updateTargets(){
@@ -656,18 +685,18 @@ function mapTool(name){
         for(const menu of [channel,peer]){menu.replaceChildren();delete menu.dataset.choices;}
         channel.dataset.radio=radio.value;
       }
-      mapChoices(channel,(selected?.channels||[]).map(c=>[String(c.index),c.name]));
+      mapChoices(channel,mapPrivateChannels(selected).map(c=>[String(c.index),c.name]));
       const direct=mode.value==='direct';
       channel.parentElement.hidden=direct;
-      peer.parentElement.hidden=!direct;
+      peer.parentElement.hidden=!direct;hint(selected);
       const contacts=direct&&selected?selected.nodes.filter(n=>nodeMessageable(selected.radio,n)):[];
       mapChoices(peer,[['',tr('Choose a recipient')],...contacts.map(n=>[n.id,(n.name||n.id)+(n.name&&n.name!==n.id?' · '+n.id:'')])]);
       button.textContent=selected?.radio==='mc'?tr('Send MC marker message'):tr('Send waypoint by radio');
-      const cost=markSendBudget(mapData.items.find(i=>i.id===mark.value),selected,direct);
+      const cost=markSendBudget(mapData.items.find(i=>i.id===mark.value),selected,direct,mapExpiryAt(expiry));
       budget.textContent=cost.text;budget.classList.toggle('map-budget-over',!!cost.text&&!cost.fits);
       button.disabled=!mark.value||!selected||(direct?!peer.value:channel.value==='')||!cost.fits;
     }
-    radio.onchange=mode.onchange=peer.onchange=mark.onchange=channel.onchange=updateTargets;
+    radio.onchange=mode.onchange=peer.onchange=mark.onchange=channel.onchange=expiry.onchange=updateTargets;
     mark.refreshTargets=updateTargets;
     updateTargets();
   }else if(name==='overlay'||name==='geofence'){
@@ -677,9 +706,19 @@ function mapTool(name){
     mapButton(host,tr('Undo last point'),()=>{if(draftClosed)draftClosed=false;else mapDraft.pop();refreshDraft();});
     mapButton(host,tr('Save'),()=>{const polygon=name==='geofence'||shape.value==='Polygon',needed=polygon?3:2;if(!title.value.trim()||mapDraft.length<needed){mapNotice(tr('Enter a name and tap at least ')+needed+' points.');return;}
       if(name==='geofence'&&!draftClosed){mapNotice(tr('Tap the first circle to close the fence before saving.'));return;}
-      draftSaveId=draftSaveId||crypto.randomUUID();
+      draftSaveId=draftSaveId||crypto.randomUUID();draftSavePending=true;
       const geometry=polygon?{type:'Polygon',coordinates:[mapDraft.concat([mapDraft[0]])]}:{type:'LineString',coordinates:mapDraft};
-      AndroidBridge.saveMapItem(JSON.stringify({id:draftSaveId,kind:name,title:title.value.trim(),description:desc.value.trim(),geometry,enabled:true,created:Date.now(),edited:Date.now()}));});
+      // Editing keeps the id, share id and alert setting; sending again updates receivers.
+      const base=mapData.items.find(i=>i.id===draftSaveId)||{created:Date.now(),enabled:true};
+      AndroidBridge.saveMapItem(JSON.stringify({...base,id:draftSaveId,kind:name,title:title.value.trim(),description:desc.value.trim(),geometry,edited:Date.now()}));});
+    host.editShape=item=>{
+      resetDraft();title.value=item.title;desc.value=item.description||'';
+      if(shape)shape.value=item.geometry.type;
+      const points=item.geometry.type==='Polygon'?item.geometry.coordinates[0].slice(0,-1):item.geometry.coordinates.slice();
+      mapDrawing=name==='geofence'?'geofence':item.geometry.type==='Polygon'?'area':'overlay';
+      mapDraft=points.map(p=>p.slice());draftClosed=name==='geofence';draftSaveId=item.id;
+      refreshDraft();viewMapItem(item);mapNotice(tr('Editing: change the points, then Save.'));
+    };
     mapButton(host,tr('Import shared map item'),()=>AndroidBridge.importMapItem());
     mapShapeSendControls(host,name);
   }

@@ -17,20 +17,33 @@ public class MarkerWireSmoke {
   check(MeshCoreMarker.encode(1,2,"N","mark","note").endsWith("|poi||note"),"text without symbol");
   MeshCoreMarker channel=MeshCoreMarker.parse("MeshCore","Alpha: m:37.9,23.7|Post|poi|f|",true);
   check(channel!=null&&channel.sender.equals("Alpha")&&channel.symbol.equals("friendly")&&channel.note.isEmpty(),"channel prefix with symbol");
-  check(MeshCoreMarker.parse("a","m:37.9,23.7|Post|poi|x|bad",false)==null,"unknown symbol code rejected");
+  MeshCoreMarker future=MeshCoreMarker.parse("a","m:37.9,23.7|Post|poi|zz9|note",false);
+  check(future!=null&&future.symbol.equals("mark")&&future.note.equals("note"),"unknown symbol code reads as a plain mark");
+  // Share id and expiry: the same id updates the mark; mx:<id> deletes it.
+  long expires=1_800_000_000_000L;
+  String shared=MeshCoreMarker.encode(37.9,23.7,"Gate","hostile","","k3z",expires);
+  check(shared.equals("m:37.900000,23.700000|Gate|poi|h||k3z|"+Long.toString(30_000_000L,36)),"shared marker "+shared);
+  MeshCoreMarker withShare=MeshCoreMarker.parse("a",shared,false);
+  check(withShare.share.equals("k3z")&&withShare.expires==expires,"share and expiry parsed");
+  check(MeshCoreMarker.encode(37.9,23.7,"Gate","mark","","k3z",0).endsWith("|poi|||k3z"),"share without expiry");
+  check("k3z".equals(MeshCoreMarker.deleted("mx:k3z",false))&&"k3z".equals(MeshCoreMarker.deleted("Alpha: mx:k3z",true)),"delete message");
+  check(MeshCoreMarker.deleted("Alpha: mx:k3z",false)==null&&MeshCoreMarker.deleted("mx:k3zz",false)==null,"delete message strict");
   check(MeshCoreMarker.parse("a","m:37.9,23.7|Post|poix",false)==null,"no loose suffix");
   // Meshtastic: the symbol travels as the waypoint emoji icon and comes back.
   for(String s:MeshCoreMarker.SYMBOL_NAMES)check(MeshtasticProtocol.waypointSymbol(MeshtasticProtocol.waypointIcon(s)).equals(s),"icon round trip "+s);
   check(MeshtasticProtocol.waypointSymbol(0x1F600).equals("mark"),"other emoji is a plain mark");
   byte[] body=new ProtoWire.Writer().varint(1,77).fixed32(2,(int)Math.round(37.9e7)).fixed32(3,(int)Math.round(23.7e7))
-    .bytes(6,"Gate".getBytes()).bytes(7,"Two cars".getBytes()).fixed32(8,MeshtasticProtocol.waypointIcon("hostile")).build();
+    .varint(4,1_800_000_000L).bytes(6,"Gate".getBytes()).bytes(7,"Two cars".getBytes()).fixed32(8,MeshtasticProtocol.waypointIcon("hostile")).build();
   List<Object[]> seen=new ArrayList<>();
   RadioProtocol.Events events=(RadioProtocol.Events)Proxy.newProxyInstance(RadioProtocol.Events.class.getClassLoader(),new Class[]{RadioProtocol.Events.class},(o,m,v)->{
-   if(m.getName().equals("waypoint")&&v.length==10)seen.add(v);
+   if(m.getName().equals("waypoint")&&v.length==11)seen.add(v);
    if(m.isDefault())return java.lang.reflect.InvocationHandler.invokeDefault(o,m,v);
    return m.getReturnType()==boolean.class?false:null;});
   new MeshtasticProtocol().receive(RadioActionsSmoke.packet(0x0badcafeL,0,8,body),events);
   check(seen.size()==1&&((Integer)seen.get(0)[9])==0x1F534,"waypoint icon reaches the app");
-  System.out.println("Marker wire: plain and extended MeshCore markers, Meshtastic waypoint icons passed");
+  check(((Long)seen.get(0)[10])==1_800_000_000L&&!((Boolean)seen.get(0)[6]),"waypoint expiry reaches the app, not as a delete");
+  byte[] delete=new MeshtasticProtocol().waypointCommand("x","Gate","",37.9,23.7,0,"",0,1);
+  check(java.util.Arrays.toString(delete).contains("32, 1,"),"delete waypoint carries expire=1");
+  System.out.println("Marker wire: plain, extended and shared MeshCore markers, delete messages, Meshtastic waypoint icons and expiry passed");
  }
 }

@@ -54,10 +54,10 @@ const {pathToFileURL}=require('node:url');const path=require('node:path');
  await page.evaluate(()=>{
   const now=Date.now()/1000;fixture.mc.nodes=[{id:'01',name:'Recent',role:'User',lastHeard:now},{id:'02',name:'Old',role:'User',lastHeard:now-31*86400},{id:'03',name:'Unknown',role:'User',lastHeard:0}];fixture.mt.nodes=[];onRadioState(fixture);switchTab('nodes');
  });
- assert.equal(await page.locator('.node-heading').count(),3);
- await page.locator('#nodes-show-unknown').uncheck();assert.equal(await page.locator('.node-heading').count(),2);
- await page.locator('#nodes-show-unknown').check();assert.equal(await page.locator('.node-heading').count(),3);
- await page.evaluate(()=>{fixture.mc.nodes[1].lastHeard=Date.now()/1000;onRadioState(fixture);});assert.equal(await page.locator('.node-heading').count(),3);
+ assert.equal(await page.locator('.node-heading').count(),2,'nodes not heard for 30 days leave the list');
+ await page.locator('#nodes-show-unknown').uncheck();assert.equal(await page.locator('.node-heading').count(),1);
+ await page.locator('#nodes-show-unknown').check();assert.equal(await page.locator('.node-heading').count(),2);
+ await page.evaluate(()=>{fixture.mc.nodes[1].lastHeard=Date.now()/1000;onRadioState(fixture);});assert.equal(await page.locator('.node-heading').count(),3,'heard again, it comes back');
  await page.evaluate(()=>{switchTab('settings');showSettingsPage('about');onAbout('0.9.6','MIT License\nCopyright (c) 2026 Filip');});
  assert.match(await page.locator('#settings-about-page').innerText(),/Beta edition · 0.9.6/);
  await page.screenshot({path:'build/about-096.png'});

@@ -91,6 +91,28 @@ public final class MainActivity extends Activity {
     private RadioCopyUi radioCopyUi;
     private NodeContactUi nodeContactUi;
     private NodeContactUi nodeContacts(){if(nodeContactUi==null)nodeContactUi=new NodeContactUi(this,c->{ensureRadioCopy();radioCopyUi.importContact(c);});return nodeContactUi;}
+    private static String keptNodeKey(String radio,String id){
+        String key=id==null?"":id.toLowerCase(java.util.Locale.ROOT);
+        return radio+":"+("mc".equals(radio)&&key.length()>12?key.substring(0,12):key);
+    }
+    /** Nodes the 30-day clean-up never removes: favourites, the user's own radios and nodes linked to a person. */
+    private MapLocationHistory.NodeKeep nodesKeptPastRetention(){
+        java.util.Set<String> anyDevice=new java.util.HashSet<>();
+        for(ChatStore.KnownRadio known:chatStore.radios())anyDevice.add(keptNodeKey(known.radio,known.id));
+        try{
+            JSONArray people=ContactsStore.all(chatStore);
+            for(int i=0;i<people.length();i++){
+                JSONArray nodes=people.getJSONObject(i).optJSONArray("nodes");if(nodes==null)continue;
+                for(int j=0;j<nodes.length();j++){JSONObject n=nodes.optJSONObject(j);if(n!=null)anyDevice.add(keptNodeKey(n.optString("radio"),n.optString("id")));}
+            }
+        }catch(Exception error){return null;} // Unsure who is linked: skip node clean-up this time.
+        for(Map.Entry<String,?> entry:getPreferences(0).getAll().entrySet())
+            if(entry.getKey().startsWith("radio_favorite:")&&Boolean.TRUE.equals(entry.getValue())){
+                String[] parts=entry.getKey().split(":",4); // radio_favorite:radio:device:node
+                if(parts.length==4)anyDevice.add(keptNodeKey(parts[1],parts[3]));
+            }
+        return (radio,device,id)->anyDevice.contains(keptNodeKey(radio,id));
+    }
     private boolean importedShortId(String radio,String id){
         if(id.length()!=12)return false;
         String prefix="imported_contact:"+radio+":"+id;
@@ -1781,6 +1803,7 @@ public final class MainActivity extends Activity {
         chatStore = new ChatStore(this);
         contactActions=new ContactActions(this,(event,value)->contactEvent(event,value));
         mapData = new MapData(chatStore,true);
+        mapData.nodeKeep=this::nodesKeptPastRetention;
         mapSnapshotWorker.execute(()->{try{mapData.prune();}catch(Exception e){debug("Map retention deferred");}});
         main.postDelayed(mapRetentionRunner,60000);
         satelliteCredentials = new SatelliteCredentials(this);

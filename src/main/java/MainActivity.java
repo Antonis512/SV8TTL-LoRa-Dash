@@ -3642,9 +3642,20 @@ public final class MainActivity extends Activity {
             publish();sendMapData();
         }catch(Exception error){nodeActionResult(ui("Could not change geofence alerts for this node"));}
     }
+    /** The name the user sees for one of their own radios: their own nickname, else the radio's name, else its ID. */
+    private String receiverName(String radio,String device){
+        String nickname=getPreferences(0).getString("node_name_"+radio+":"+device,"").trim();
+        if(!nickname.isEmpty())return nickname;
+        ChatStore.KnownRadio known=chatStore.getRadio(radio,device);
+        if(known!=null&&known.name!=null&&!known.name.trim().isEmpty())return known.name.trim();
+        return device;
+    }
     private void showMapGeofenceAlerts(String radio,String device,String id,String name,NodePosition position){
-        try{JSONArray alerts=mapData.geofenceChanges(radio,device,id,position);
-            for(int i=0;i<alerts.length();i++){JSONObject alert=alerts.getJSONObject(i);String message=(name.isEmpty()?id:name)+" "+alert.getString("event")+" "+alert.getString("title");
+        try{String receiver=receiverName(radio,device);
+            JSONArray alerts=mapData.geofenceChanges(radio,device,receiver.equals(device)?"":receiver,id,position);
+            for(int i=0;i<alerts.length();i++){JSONObject alert=alerts.getJSONObject(i);
+                // One alert per receiving radio: say which of the user's radios heard the node.
+                String message=(name.isEmpty()?id:name)+" "+ui(alert.getString("event"))+" "+alert.getString("title")+ui(" · Heard by: ")+receiver;
                 Runnable notify=()->{if(closing||notificationsSilenced(radio,id)||mapData.geofenceNodeExcluded(radio,id))return;
                     if(pageReady&&visible)web.evaluateJavascript("window.onMapAlert("+JSONObject.quote(message)+","+JSONObject.quote(radio)+","+JSONObject.quote(id)+")",null);
                     if(visible||MessageNotifications.allowed(this))enqueueSound("geofence");

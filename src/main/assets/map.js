@@ -742,6 +742,12 @@ window.openGeofenceHistory=()=>{
   if(!el('map-alerts-dialog').open)el('map-alerts-dialog').showModal();
   AndroidBridge.loadMap();
 };
+// Which of the user's radios heard the node: nickname, then the name saved with the alert, then the radio's name, then its ID.
+function geofenceReceiverName(a){
+  const nickname=typeof localNodeName==='function'?localNodeName(a.radio,a.device):'';
+  const saved=(state?.myNodes||[]).find(n=>n.radio===a.radio&&n.id===a.device)?.name;
+  return nickname||a.deviceName||saved||a.device;
+}
 function renderGeofenceHistory(){
   const action=el('map-alert-node-action');
   if(action)action.textContent=geofenceNodeActionLabel(action.dataset.radio,action.dataset.node);
@@ -758,9 +764,9 @@ function renderGeofenceHistory(){
   }
   for(const a of alerts){
     const row=mapText('article','','map-alert-record');
-    row.appendChild(mapText('strong',(a.name||a.node)+' '+a.event+' '+a.title));
+    row.appendChild(mapText('strong',(a.name||a.node)+' '+tr(a.event)+' '+a.title));
     row.appendChild(mapText('div',mapDate(a.time)));
-    row.appendChild(mapText('div',a.radio.toUpperCase()+' · '+a.node+tr(' · Receiver: ')+a.device));
+    row.appendChild(mapText('div',a.radio.toUpperCase()+' · '+a.node+tr(' · Receiver: ')+geofenceReceiverName(a)));
     row.appendChild(mapText('div',tr('Reported location: ')+a.lat+', '+a.lon));
     if(a.uncertaintyRadius>0)row.appendChild(mapText('div',tr('Uncertainty radius: ')+Math.round(a.uncertaintyRadius)+tr(' m · possible location, not confirmed entry')));
     mapButton(row,tr('Alert location'),()=>{

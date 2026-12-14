@@ -2141,5 +2141,11 @@
   "Ask me every time": "Ερώτηση κάθε φορά",
   "Turn it on without asking": "Ενεργοποίηση χωρίς ερώτηση",
   "Never turn it on": "Να μην ενεργοποιείται ποτέ",
-  "Never turn it on: you turn Bluetooth on yourself from Android quick settings. On Android 13 and newer, Android always shows its own short prompt before Bluetooth turns on; apps are not allowed to skip it.": "Να μην ενεργοποιείται ποτέ: ενεργοποιείτε το Bluetooth εσείς από τις γρήγορες ρυθμίσεις του Android. Σε Android 13 και νεότερο, το Android εμφανίζει πάντα τη δική του σύντομη ερώτηση πριν ενεργοποιηθεί το Bluetooth· οι εφαρμογές δεν επιτρέπεται να την παραλείψουν."
+  "Never turn it on: you turn Bluetooth on yourself from Android quick settings. On Android 13 and newer, Android always shows its own short prompt before Bluetooth turns on; apps are not allowed to skip it.": "Να μην ενεργοποιείται ποτέ: ενεργοποιείτε το Bluetooth εσείς από τις γρήγορες ρυθμίσεις του Android. Σε Android 13 και νεότερο, το Android εμφανίζει πάντα τη δική του σύντομη ερώτηση πριν ενεργοποιηθεί το Bluetooth· οι εφαρμογές δεν επιτρέπεται να την παραλείψουν.",
+  "entered": "μπήκε στη γεωπερίφραξη",
+  "appeared in": "εμφανίστηκε στη γεωπερίφραξη",
+  "left": "βγήκε από τη γεωπερίφραξη",
+  "possible entrance into": "πιθανή είσοδος στη γεωπερίφραξη",
+  "uncertainty area left": "ο κύκλος αβεβαιότητας βγήκε από τη γεωπερίφραξη",
+  "· Heard by:": "· Λήψη από:"
 }

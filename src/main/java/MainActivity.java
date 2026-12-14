@@ -460,6 +460,13 @@ public final class MainActivity extends Activity {
         JSONObject rule=tacticalMutes().optJSONObject(radio+":"+device+":"+channel);if(rule==null)return false;
         long until=rule.optLong("until",0);return until==-1||until>System.currentTimeMillis();
     }
+    /** Tactical mode starts off after every install or update of the app (Antonis): lastUpdateTime changes each time. */
+    private void resetTacticalModeAfterInstall() {
+        try{long installed=getPackageManager().getPackageInfo(getPackageName(),0).lastUpdateTime;
+            android.content.SharedPreferences prefs=getPreferences(0);
+            if(prefs.getLong("tactical_checked_install",0)!=installed)prefs.edit().putBoolean("tactical_mode",false).putLong("tactical_checked_install",installed).apply();
+        }catch(Exception error){debug("Tactical mode install check failed");}
+    }
     private void setBluetoothEnableChoiceValue(String choice) {
         if(!BLUETOOTH_ALWAYS.equals(choice)&&!BLUETOOTH_NEVER.equals(choice))choice=BLUETOOTH_ASK;
         getPreferences(0).edit().putString("bluetooth_enable_choice",choice).remove("skip_bluetooth_enable_prompt").apply();
@@ -2012,6 +2019,7 @@ public final class MainActivity extends Activity {
         String appVersion="unknown";
         try{appVersion=getPackageManager().getPackageInfo(getPackageName(),0).versionName;}catch(Exception ignored){}
         debug("App start version="+appVersion+" Android="+Build.VERSION.RELEASE+" model="+Build.MODEL);
+        resetTacticalModeAfterInstall();
         debugLog.captureCrashes();
         if (Build.VERSION.SDK_INT >= 33) getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                 android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, this::navigateBack);

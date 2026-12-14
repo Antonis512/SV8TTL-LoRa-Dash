@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
 (async()=>{
- const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+ const browser=await chromium.launch({executablePath:require('./browser-path.cjs').chromePath(),headless:true});
  try {
  const page=await browser.newPage({viewport:{width:390,height:780},hasTouch:true});
  const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -49,7 +49,7 @@ const path=require('node:path');
  await page.evaluate(()=>{fixture.myNodes[0].connected=true;fixture.myNodes[1].connecting=true;fixture.myNodes[1].detectedRadio='mc';onRadioState(fixture);});
  assert.equal(await page.locator('#my-nodes-list progress').count(),1);
  assert.equal(await page.locator('.radio-type-badge').nth(1).innerText(),'MC');
- assert.equal(await page.locator('.connected-label').evaluate(e=>getComputedStyle(e).color),'rgb(73, 219, 131)');
+ assert.equal(await page.locator('.connected-label',{hasText:/^Connected$/}).evaluate(e=>getComputedStyle(e).color),'rgb(73, 219, 131)');
  assert.equal(await page.locator('#connect-selected').isDisabled(),true);
  await page.locator('#my-nodes-list input').nth(2).check();
  assert.equal(await page.locator('#connect-selected').isEnabled(),true);

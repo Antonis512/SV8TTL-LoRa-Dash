@@ -1,6 +1,8 @@
 // Existing debug emulator only. Connect its WebView socket to localhost:9228 first.
+// Skipped unless RUN_EMULATOR_TESTS=1 (needs adb, emulator-5554 and the app's WebView on CDP port 9228).
+if(process.env.RUN_EMULATOR_TESTS!=='1'){console.log('SKIPPED persistent-android: set RUN_EMULATOR_TESTS=1 with the emulator WebView on localhost:9228');process.exit(0);}
 const {chromium}=require('playwright'),assert=require('node:assert/strict'),{execFileSync}=require('node:child_process');
-const adb='C:/Users/Antonis/AppData/Local/Android/Sdk/platform-tools/adb.exe';
+const adb=process.env.ADB_PATH||'C:/Users/Antonis/AppData/Local/Android/Sdk/platform-tools/adb.exe';
 const shell=(...args)=>execFileSync(adb,['-s','emulator-5554','shell',...args],{encoding:'utf8'});
 (async()=>{
  const browser=await chromium.connectOverCDP('http://127.0.0.1:9228',{noDefaults:true});

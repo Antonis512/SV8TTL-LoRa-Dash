@@ -3,7 +3,7 @@ const assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const path=require('node:path');
 (async()=>{
- const browser=await chromium.launch({headless:true,...(process.env.CHROME_PATH?{executablePath:process.env.CHROME_PATH}:{})});
+ const browser=await chromium.launch({headless:true,executablePath:require('./browser-path.cjs').chromePath()});
  try{
   const page=await browser.newPage({viewport:{width:390,height:780}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));

@@ -18,6 +18,21 @@ final class ContactsStore {
         }
         return items;
     }
+    /**
+     * Contacts whose saved text contains this node's ID (its first 12 characters, which also matches
+     * MeshCore's short form). Called for every name a radio reports, so it must not parse every
+     * contact and photo each time; sameNode() still decides the real match.
+     */
+    static JSONArray mentioning(ChatStore store,String id) throws Exception {
+        String key=id.length()>12?id.substring(0,12):id;
+        if(key.isEmpty())return new JSONArray();
+        String pattern="%"+key.replace("\\","\\\\").replace("%","\\%").replace("_","\\_")+"%";
+        JSONArray items=new JSONArray();
+        try(Cursor cursor=store.getReadableDatabase().rawQuery("SELECT body FROM contact_items WHERE body LIKE ? ESCAPE '\\' ORDER BY edited DESC,id",new String[]{pattern})) {
+            while(cursor.moveToNext())items.put(new JSONObject(cursor.getString(0)));
+        }
+        return items;
+    }
     static void validate(JSONObject item) throws Exception {
         if(!item.getString("id").matches("[a-zA-Z0-9_-]{1,100}"))throw new IllegalArgumentException("Invalid contact identifier");
         String kind=item.optString("kind","contact");
@@ -97,7 +112,7 @@ final class ContactsStore {
         if(name.trim().isEmpty()||observedAt<0||observedAt>System.currentTimeMillis()+300000)return;
         SQLiteDatabase db=store.getWritableDatabase();db.beginTransaction();
         try {
-        JSONArray changes=new JSONArray(),items=all(store);
+        JSONArray changes=new JSONArray(),items=mentioning(store,id);
         for(int i=0;i<items.length();i++){
             JSONObject person=items.getJSONObject(i);if(person.optLong("deletedAt")!=0)continue;
             JSONArray nodes=person.optJSONArray("nodes");if(nodes==null)continue;boolean changed=false;

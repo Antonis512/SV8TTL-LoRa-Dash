@@ -27,7 +27,7 @@ public class BackupProviderProbe {
  File cache;boolean closing,badArchive;Handler main=new Handler();
  BackupProviderProbe(File cache){this.cache=cache;}
  File getCacheDir(){return cache;}Resolver getContentResolver(){return new Resolver();}
- void nodeActionResult(String text){}void debug(String text){}
+ void nodeActionResult(String text){}void debug(String text){}String ui(String text){return text;}
  void exportFullArchive(OutputStream destination,JSONObject settings)throws Exception{
   if(badArchive){destination.write(new byte[]{'P','K',0,0});return;}
   try(ZipOutputStream zip=new ZipOutputStream(destination)){zip.putNextEntry(new ZipEntry("history.json"));zip.write("{}".getBytes("UTF-8"));zip.closeEntry();}

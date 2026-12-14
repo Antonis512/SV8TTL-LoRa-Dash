@@ -32,6 +32,8 @@ public class RunningNotificationProbe extends Parent {
  static class Intent {Intent(Object context,Class<?> type){} Intent putExtra(String key,Object value){return this;}}
  static class RadioSession {boolean connected;RadioSession(boolean connected){this.connected=connected;}}
  static class ChatStore {int unread;int unreadCount(){return unread;}}
+ static class PersistentJobs {int active;int activeCount(){return active;}}
+ PersistentJobs persistentJobs;Object persistentLocationListener;
  boolean closing,resumed=true,radioServiceRunning,historyTransferRunning,failStart;
  int permission=0,foregroundStarts,serviceUpdates,serviceStops;
  String notificationText="";
@@ -62,6 +64,8 @@ public class RunningNotificationProbe extends Parent {
   app.sessions.clear();app.notificationText="";app.updateRunningNotification();check(app.serviceStops==1&&app.manager.notifications.containsKey(201),"Disconnecting retains app-running notification");
   app.sessions.put("mt",new RadioSession(true));app.failStart=true;app.notificationText="";app.updateRunningNotification();
   check(!app.radioServiceRunning&&app.manager.notifications.containsKey(201),"Service-start failure retains normal status notification");
+  app=new RunningNotificationProbe();app.persistentJobs=new PersistentJobs();app.persistentJobs.active=2;app.updateRunningNotification();
+  check(app.foregroundStarts==1&&app.radioServiceRunning,"Active persistent jobs keep the foreground service without a radio");
   app=new RunningNotificationProbe();app.permission=-1;app.onPause();check(app.manager.notifications.isEmpty(),"Notification permission denial is respected");
   app=new RunningNotificationProbe();app.closing=true;app.onPause();check(app.manager.notifications.isEmpty(),"Closing app does not repost status");
   System.out.println("Running notification checks passed: no-radio background, transfer status, permission denial, foreground transition/failure and closing");

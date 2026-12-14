@@ -88,7 +88,7 @@ function nodeReceivingInfo(radio,id){
   for(const {device,entry} of rows){
     const line=node('p','help');
     line.textContent=(device.name||device.ownName||device.ownId||tr('Unnamed device'))+' · '+(device.ownId||device.key||'')+' · '+(device.connected?tr('Connected'):tr('Offline'))+
-      (entry.lastHeard?tr(' · Last heard ')+new Date(entry.lastHeard*1000).toLocaleString():tr(' · Last heard unknown'))+
+      (entry.lastHeard?tr(' · Last heard ')+new Date(entry.lastHeard*1000).toLocaleString(undefined,{hourCycle:'h23'}):tr(' · Last heard unknown'))+
       (entry.favorite?tr(' · Favorite on this device'):'');
     panel.appendChild(line);
   }
@@ -146,7 +146,7 @@ function contactSelect(host,label,value,options,changed){const field=node('label
 function renderContactNodes(host,c){
   const section=contactSection(host,tr('Nodes')),filterBox=node('details'),filters=node('div','contact-toolbar');
   filterBox.appendChild(node('summary','',tr('Filter and sort nodes')));filterBox.appendChild(filters);filterBox.open=!!contactNodeView.filtersOpen;filterBox.ontoggle=()=>{contactNodeView.filtersOpen=filterBox.open;};
-  const update=(key,value)=>{contactNodeView[key]=value;renderContactDetail();};
+  const update=(key,value)=>{contactNodeView[key]=value;contactNodeView.filtersOpen=filterBox.open;renderContactDetail();};
   const search=node('input','form-input');search.type='search';search.placeholder=tr('Search assigned nodes');search.value=contactNodeView.query;search.onchange=()=>update('query',search.value);section.append(search,filterBox);
   const rows=(c.nodes||[]).flatMap(contactNodeRows);
   const roles=[...new Map(rows.filter(r=>r.entry.role).map(r=>[r.assignment.radio+':'+r.entry.role,[r.assignment.radio+':'+r.entry.role,r.assignment.radio.toUpperCase()+' · '+displayRole(r.slot,r.entry.role)]])).values()];
@@ -179,7 +179,7 @@ function renderContactNodes(host,c){
     const {entry,assignment,slot}=row;
     shown++;const box=node('div','contact-node');
     const b=contactButton(box,(observations.some(r=>r.entry.favorite)?'★ ':'')+(entry.name||entry.id)+' · '+assignment.radio.toUpperCase()+(assignment.label?' · '+assignment.label:''),()=>{contactExpandedNode=contactExpandedNode===key?'':key;renderContactDetail();});b.setAttribute('aria-expanded',String(contactExpandedNode===key));
-    box.appendChild(node('p','help',displayRole(slot,entry.role||'Unknown')+' · '+(assignment.assignmentRole||tr('Associated'))+(entry.lastHeard?tr(' · Last heard ')+new Date(entry.lastHeard*1000).toLocaleString():'')));
+    box.appendChild(node('p','help',displayRole(slot,entry.role||'Unknown')+' · '+(assignment.assignmentRole||tr('Associated'))+(entry.lastHeard?tr(' · Last heard ')+new Date(entry.lastHeard*1000).toLocaleString(undefined,{hourCycle:'h23'}):'')));
     box.appendChild(node('p','help',tr('Receiving devices: ')+[...new Set(observations.map(r=>r.device.name||r.device.ownId||'No receiving device'))].join(', ')));
     if(assignment.id.startsWith('heard-name:'))box.appendChild(node('p','help',tr('Unverified association: this sender is known only by its message name.')));
     if(contactExpandedNode===key){

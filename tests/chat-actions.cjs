@@ -2,7 +2,7 @@ const {chromium}=require('playwright');
 const assert=require('node:assert/strict');
 const path=require('node:path');const {pathToFileURL}=require('node:url');
 (async()=>{
- const browser=await chromium.launch({executablePath:'C:/Program Files/Google/Chrome/Application/chrome.exe',headless:true});
+ const browser=await chromium.launch({executablePath:require('./browser-path.cjs').chromePath(),headless:true});
  try {
   const page=await browser.newPage({viewport:{width:390,height:780},hasTouch:true});const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{
@@ -71,8 +71,9 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
   await page.getByRole('button',{name:'Delete Message',exact:true}).click();
   assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['messageAction','mt1',2,'delete']);
   await page.evaluate(()=>showMessageMenu('mc',{id:8,sender:'MeshCore',text:'Unknown name: Hello'},{channel:0}));
-  assert.match(await page.locator('#dm-context').innerText(),/No matching contact/);
-  assert.equal(await page.getByRole('button',{name:'Node actions',exact:true}).count(),0);
+  // A channel sender with no loaded contact gets a heard-name identity, so Node actions stay available.
+  assert.doesNotMatch(await page.locator('#dm-context').innerText(),/No matching contact/);
+  assert.equal(await page.getByRole('button',{name:'Node actions',exact:true}).count(),1);
   await page.evaluate(()=>{fixture.mc.nodes.push({id:'another-key',name:'Alice'});showMessageMenu('mc',{id:9,sender:'MeshCore',text:'Alice: Hello'},{channel:0});});
   assert.match(await page.locator('#dm-context').innerText(),/Several contacts/);
   assert.equal(await page.getByRole('button',{name:'Direct message',exact:true}).count(),0);
@@ -102,13 +103,14 @@ const path=require('node:path');const {pathToFileURL}=require('node:url');
   assert.equal(await page.locator('#dm-input').isDisabled(),false);
   assert.match(await page.locator('#dm-chat-title').innerText(),/Alice/);
   await page.evaluate(()=>{fixture.mc.connected=true;fixture.myNodes=[{radio:'mc',id:'111111111111',name:'My MC',connected:true}];onRadioState(fixture);});
+  // My Nodes renders only while its Config page is open.
+  await page.evaluate(()=>{switchTab('settings');showSettingsPage('nodes');});
   assert.equal(await page.locator('.connected-label').textContent(),'Connected');
   assert.deepEqual(await page.evaluate(()=>[{id:'!00000000',name:'!00000000'},{id:'!12345678',name:'Zoe'}].sort(compareContacts).map(n=>n.name)),['Zoe','!00000000']);
   await page.evaluate(()=>{switchTab('settings');showSettingsPage('home');});
-  assert.deepEqual((await page.locator('.settings-shortcuts strong').allTextContents()).slice(0,3),['My Nodes','Sending options','Add Radio Connections']);
-  await page.evaluate(()=>showSettingsPage('adverts'));
-  assert.equal(await page.locator('#advert-device option').count(),1);
-  await page.locator('#send-advert').click();
+  assert.deepEqual((await page.locator('#settings-home .settings-shortcuts strong').allTextContents()).slice(0,3),['Connect known nodes','My Nodes','Add Radio Connections']);
+  // Adverts moved from a Config page to the Chat "Adv" button (see features-0109.cjs); open the same action card directly.
+  await page.evaluate(()=>showChatAdvert('mc'));
   for(const label of ['Zero Hop','Flood Routed','Copy to Clipboard']) await page.locator('#dm-context button').filter({hasText:new RegExp('^'+label+'$')}).click();
   assert.deepEqual(await page.evaluate(()=>calls.filter(c=>c[0]==='sendAdvert').map(c=>c.slice(1))),[['mc1','zero'],['mc1','flood'],['mc1','copy']]);
   await page.evaluate(()=>navigateBack());

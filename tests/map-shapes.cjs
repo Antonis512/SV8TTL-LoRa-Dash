@@ -36,12 +36,10 @@ const shots=process.env.MAP_SHAPE_SHOTS||'';
       assert.equal(await send.isDisabled(),false);
       await send.click();
       assert.deepEqual(await page.evaluate(()=>sent.at(-1)),['g1','mc-key',1,'',0]);
-      // Only private channels are offered; a line says why the public one is missing.
-      const hint=page.locator('#map-tool-panel .map-channel-hint').last();
+      // Only private channels are offered (the user guide explains why).
       assert.deepEqual(await page.locator('#map-tool-panel label:has(#map-send-shape) ~ label select').nth(2).evaluate(s=>[...s.options].map(o=>o.textContent)),['Team']);
-      assert.match(await hint.innerText(),language==='en'?/Public channels are not listed/:/Τα δημόσια κανάλια δεν εμφανίζονται/);
+      assert.equal(await page.locator('.map-channel-hint').count(),0);
       await page.evaluate(()=>{state.mc.channels=[{index:0,name:'Public',private:false}];el('map-send-shape').refreshTargets();});
-      assert.match(await hint.innerText(),language==='en'?/no private channel/:/δεν έχει ιδιωτικό κανάλι/);
       assert.equal(await send.isDisabled(),true);
       await page.evaluate(()=>{state.mc.channels=[{index:0,name:'Public',private:false},{index:1,name:'Team',private:true}];el('map-send-shape').refreshTargets();});
       await page.locator('#map-send-shape').selectOption('g2');

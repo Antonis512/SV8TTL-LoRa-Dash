@@ -18,6 +18,14 @@ final class MeshCoreMarker {
     /** Symbol codes on the wire and their names in map items. */
     static final String[] SYMBOLS = {"", "f", "h", "n", "u"};
     static final String[] SYMBOL_NAMES = {"mark", "friendly", "hostile", "neutral", "unknown"};
+    /**
+     * What a symbol stands for, after the affiliation: code {@code fmd} is
+     * symbol {@code friendly-medical}. Same list as MARK_FUNCTIONS in map-marks.js.
+     */
+    static final String[] FUNCTIONS = {"in", "ar", "rc", "en", "md", "sp", "sg", "ve", "he", "ac", "uv", "bt", "lc"};
+    static final String[] FUNCTION_NAMES = {"infantry", "armour", "recon", "engineer", "medical", "supply", "signal", "vehicle", "helicopter", "aircraft", "drone", "boat", "police"};
+    static final String[] FUNCTION_LABELS = {"Infantry", "Armour", "Reconnaissance", "Engineer", "Medical", "Supply", "Signal", "Vehicle", "Helicopter", "Aircraft", "Drone", "Boat", "Police"};
+    private static final Pattern WAYPOINT_TAG = Pattern.compile("\\[([A-Za-z]{2,20})\\] ?(.*)", Pattern.DOTALL);
     final String sender, title, symbol, note, share;
     final double latitude, longitude;
     /** Expiry in milliseconds since 1970, or 0. */
@@ -75,12 +83,56 @@ final class MeshCoreMarker {
 
     static String symbolName(String code) {
         for (int i = 0; i < SYMBOLS.length; i++) if (SYMBOLS[i].equals(code)) return SYMBOL_NAMES[i];
+        if (code != null && code.length() == 3) {
+            String affiliation = symbolName(code.substring(0, 1));
+            int function = indexOf(FUNCTIONS, code.substring(1));
+            if (!affiliation.equals("mark") && function >= 0) return affiliation + "-" + FUNCTION_NAMES[function];
+        }
         return "mark";
     }
 
     static String symbolCode(String name) {
         for (int i = 0; i < SYMBOL_NAMES.length; i++) if (SYMBOL_NAMES[i].equals(name)) return SYMBOLS[i];
-        return "";
+        int function = function(name);
+        return function < 0 ? "" : symbolCode(affiliation(name)) + FUNCTIONS[function];
+    }
+
+    /** friendly for friendly-medical. */
+    static String affiliation(String symbol) {
+        if (symbol == null) return "mark";
+        int dash = symbol.indexOf('-');
+        return dash > 0 ? symbol.substring(0, dash) : symbol;
+    }
+
+    /** Index in FUNCTIONS of a symbol's type, or -1. */
+    static int function(String symbol) {
+        if (symbol == null) return -1;
+        int dash = symbol.indexOf('-');
+        if (dash <= 0 || indexOf(SYMBOL_NAMES, symbol.substring(0, dash)) <= 0) return -1;
+        return indexOf(FUNCTION_NAMES, symbol.substring(dash + 1));
+    }
+
+    /** Meshtastic waypoints carry the affiliation as an icon; the type goes first in the description. */
+    static String waypointDescription(String symbol, String note) {
+        int function = function(symbol);
+        String text = note == null ? "" : note;
+        return function < 0 ? text : ("[" + FUNCTION_LABELS[function] + "] " + text).trim();
+    }
+
+    /** {symbol, note} from a waypoint's icon symbol and description (see waypointDescription). */
+    static String[] fromWaypoint(String affiliation, String description) {
+        String text = description == null ? "" : description;
+        Matcher tag = WAYPOINT_TAG.matcher(text);
+        if (indexOf(SYMBOL_NAMES, affiliation) > 0 && tag.matches()) {
+            for (int i = 0; i < FUNCTION_LABELS.length; i++)
+                if (FUNCTION_LABELS[i].equalsIgnoreCase(tag.group(1))) return new String[]{affiliation + "-" + FUNCTION_NAMES[i], tag.group(2).trim()};
+        }
+        return new String[]{affiliation, text};
+    }
+
+    private static int indexOf(String[] values, String value) {
+        for (int i = 0; i < values.length; i++) if (values[i].equals(value)) return i;
+        return -1;
     }
 
     private static String clean(String value) {

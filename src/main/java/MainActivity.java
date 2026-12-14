@@ -1743,7 +1743,8 @@ public final class MainActivity extends Activity {
                     NodeEntry from=knownNodes.get(sender);
                     JSONObject item=new JSONObject().put("id",itemId).put("kind","mark")
                             .put("title",name.trim().isEmpty()?"Waypoint from "+sender:name.trim())
-                            .put("description",description.trim()).put("symbol",MeshtasticProtocol.waypointSymbol(icon))
+                            .put("description",MeshCoreMarker.fromWaypoint(MeshtasticProtocol.waypointSymbol(icon),description)[1].trim())
+                            .put("symbol",MeshCoreMarker.fromWaypoint(MeshtasticProtocol.waypointSymbol(icon),description)[0])
                             .put("from",(from==null||from.name.isEmpty()?sender:from.name)+" · Meshtastic")
                             .put("expires",expire>1?expire*1000:0)
                             .put("geometry",new JSONObject().put("type","Point").put("coordinates",new JSONArray().put(longitude).put(latitude)))
@@ -3939,7 +3940,7 @@ public final class MainActivity extends Activity {
                 markSent(mark,s,target,direct?peer:"",share,expires);
                 return;
             }
-            byte[] packet=((MeshtasticProtocol)s.protocol).waypointCommand(id,name,description,lat,lon,channel,peer,MeshtasticProtocol.waypointIcon(symbol),expires/1000);
+            byte[] packet=((MeshtasticProtocol)s.protocol).waypointCommand(id,name,MeshCoreMarker.waypointDescription(symbol,description),lat,lon,channel,peer,MeshtasticProtocol.waypointIcon(symbol),expires/1000);
             s.sendTracked(packet);markSent(mark,s,target,direct?peer:"",share,expires);nodeActionResult(ui("Mark sent to the Meshtastic radio. Mesh delivery is not guaranteed."));
         }catch(Exception error){nodeActionResult(ui("Could not send mark: ")+error.getMessage());}
     }

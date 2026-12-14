@@ -250,7 +250,7 @@ final class MeshtasticProtocol implements RadioProtocol {
     /** Waypoint icons (Unicode emoji code points) for the map mark symbols; Meshtastic apps show the emoji. */
     private static final int[] WAYPOINT_ICONS={0x1F4CD,0x1F535,0x1F534,0x1F7E2,0x1F7E1};
     static int waypointIcon(String symbol){
-        int index=java.util.Arrays.asList(MeshCoreMarker.SYMBOL_NAMES).indexOf(symbol);
+        int index=java.util.Arrays.asList(MeshCoreMarker.SYMBOL_NAMES).indexOf(MeshCoreMarker.affiliation(symbol));
         return WAYPOINT_ICONS[Math.max(0,index)];
     }
     static String waypointSymbol(int icon){
@@ -749,7 +749,8 @@ final class MeshtasticProtocol implements RadioProtocol {
                 if(expires!=1&&from!=myNode&&(to==myNode||to==0xffffffffL)){
                     String title=name.trim().replace('|',' ').replace('\n',' ').replace('\r',' ');
                     String location=String.format(java.util.Locale.ROOT,"m:%.7f,%.7f|%s|poi",latitude,longitude,title.isEmpty()?"Location":title);
-                    String symbolCode=MeshCoreMarker.symbolCode(waypointSymbol(icon)),note=description.replace('|','/').replaceAll("\\p{Cntrl}"," ").trim();
+                    String[] symbol=MeshCoreMarker.fromWaypoint(waypointSymbol(icon),description);
+                    String symbolCode=MeshCoreMarker.symbolCode(symbol[0]),note=symbol[1].replace('|','/').replaceAll("\\p{Cntrl}"," ").trim();
                     if(!symbolCode.isEmpty()||!note.isEmpty())location+="|"+symbolCode+"|"+note;
                     if(to==myNode)events.directPacket(channel,sender,location,receivedAt,hops,packetId,0);
                     else events.channelMessage(channel,sender,location,receivedAt,hops,packetId,0);

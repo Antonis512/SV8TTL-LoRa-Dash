@@ -2214,8 +2214,6 @@
   "Connect the radio it was sent from first: ": "Συνδέστε πρώτα τον κόμβο από τον οποίο στάλθηκε: ",
   "Deleted here and removal sent. Messages: ": "Διαγράφηκε εδώ και στάλθηκε η αφαίρεση. Μηνύματα: ",
   "Could not remove for everyone: ": "Δεν ήταν δυνατή η αφαίρεση για όλους: ",
-  "Public channels are not listed: anyone there could change or delete what you share.": "Τα δημόσια κανάλια δεν εμφανίζονται: εκεί οποιοσδήποτε θα μπορούσε να αλλάξει ή να διαγράψει ό,τι στέλνετε.",
-  "This radio has no private channel. Send to a contact, or add a private channel.": "Αυτός ο ασύρματος δεν έχει ιδιωτικό κανάλι. Στείλτε σε επαφή ή προσθέστε ιδιωτικό κανάλι.",
   "Map items can be sent only to a private channel or a contact": "Τα στοιχεία χάρτη στέλνονται μόνο σε ιδιωτικό κανάλι ή σε επαφή",
   "Keep on this phone": "Διατήρηση στο κινητό",
   "Kept on this phone. The sender can no longer change or remove it.": "Διατηρήθηκε στο κινητό. Ο αποστολέας δεν μπορεί πλέον να το αλλάξει ή να το διαγράψει.",
@@ -2246,5 +2244,18 @@
   "Rectangle: tap two opposite corners. Circle: tap the centre, then a point on the edge.": "Ορθογώνιο: πατήστε δύο απέναντι γωνίες. Κύκλος: πατήστε το κέντρο και μετά ένα σημείο στην περιφέρεια.",
   "Tap one corner of the rectangle.": "Πατήστε μία γωνία του ορθογωνίου.",
   "Tap the centre of the circle.": "Πατήστε το κέντρο του κύκλου.",
-  "Needs 1 message · circle, radius ${radius} m": "Χρειάζεται 1 μήνυμα · κύκλος, ακτίνα ${radius} m"
+  "Needs 1 message · circle, radius ${radius} m": "Χρειάζεται 1 μήνυμα · κύκλος, ακτίνα ${radius} m",
+  "Infantry": "Πεζικό",
+  "Armour": "Τεθωρακισμένα",
+  "Reconnaissance": "Αναγνώριση",
+  "Engineer": "Μηχανικό",
+  "Medical": "Υγειονομικό",
+  "Supply": "Εφοδιασμός",
+  "Signal": "Διαβιβάσεις",
+  "Vehicle": "Όχημα",
+  "Helicopter": "Ελικόπτερο",
+  "Aircraft": "Αεροσκάφος",
+  "Drone": "Drone",
+  "Boat": "Σκάφος",
+  "Police": "Αστυνομία"
 }

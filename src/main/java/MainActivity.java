@@ -1754,6 +1754,62 @@ public final class MainActivity extends Activity {
                 }catch(JSONException error){debug("Invalid radio waypoint ignored");}
             });
         }
+        final AtakFountain.Receiver fountainReceiver=new AtakFountain.Receiver();
+        final Map<Integer,FountainSend> fountainSends=new java.util.HashMap<>();
+        /** A long CoT event for ATAK sent in several packets; more are sent only when an ATAK receiver asks for them. */
+        final class FountainSend {
+            final byte[] typed;final int id,k,channel,gen;final String peer;int next,bursts;
+            final Runnable forget=()->fountainSends.remove(this.id);
+            FountainSend(byte[] typed,int channel,String peer){
+                this.typed=typed;this.channel=channel;this.peer=peer==null?"":peer;gen=generation;
+                id=AtakFountain.newTransferId(ownId);k=AtakFountain.blocks(typed.length);
+            }
+            int start(){fountainSends.put(id,this);int count=AtakFountain.firstSend(k);burst(count);return count;}
+            void burst(int count){
+                bursts++;main.removeCallbacks(forget);
+                for(int i=0;i<count;i++){int index=next++;main.postDelayed(()->packet(index),i*AtakFountain.PACE_MS);}
+                main.postDelayed(forget,count*AtakFountain.PACE_MS+AtakFountain.KEEP_MS);
+            }
+            void packet(int index){
+                if(generation!=gen||!connected||protocol==null||fountainSends.get(id)!=this)return;
+                try{send(((MeshtasticProtocol)protocol).dataCommand(CotMarker.PORT,AtakFountain.packet(typed,id,index),channel,peer));}
+                catch(Exception error){debug("ATAK part not sent: "+error.getMessage());}
+            }
+            void ack(byte[] ack){
+                if(ack[6]==AtakFountain.COMPLETE&&java.util.Arrays.equals(java.util.Arrays.copyOfRange(ack,11,19),AtakFountain.hash(typed))){
+                    main.removeCallbacks(forget);fountainSends.remove(id);return;
+                }
+                int needed=ack[6]==AtakFountain.NEED_MORE?AtakFountain.needed(ack):Math.max(1,k/4);
+                if(bursts<AtakFountain.MAX_BURSTS&&needed>0)burst(Math.min(needed,2*k));
+            }
+        }
+        /** Sends typed data (type byte first) to ATAK in parts; returns the number of packets sent first. */
+        int sendFountain(byte[] typed,int channel,String peer){return new FountainSend(typed,channel,peer).start();}
+        /** Parts of a long CoT event from ATAK, or an ATAK answer to our own parts. */
+        @Override public void fountainPacket(String sender,byte[] packet,long receivedAt,int channel,boolean direct) {
+            int currentGeneration=generation;
+            main.post(()->{
+                if(generation!=currentGeneration||meshcore||ownId.isEmpty()||protocol==null)return;
+                if(AtakFountain.isAck(packet)){
+                    FountainSend own=fountainSends.get(AtakFountain.transferId(packet));
+                    if(own!=null)own.ack(packet);
+                    return;
+                }
+                byte[] data=fountainReceiver.accept(sender,packet,System.currentTimeMillis());
+                if(data==null||data.length<2)return;
+                // Confirm to the sender, twice as the ATAK plugin does, so it stops sending parts.
+                byte[] ack=AtakFountain.ack(AtakFountain.transferId(packet),AtakFountain.COMPLETE,AtakFountain.blocks(data.length),0,AtakFountain.hash(data));
+                Runnable confirm=()->{
+                    if(generation!=currentGeneration||!connected||protocol==null)return;
+                    try{send(((MeshtasticProtocol)protocol).dataCommand(CotMarker.PORT,ack,channel,""));}
+                    catch(Exception error){debug("ATAK confirmation not sent: "+error.getMessage());}
+                };
+                confirm.run();main.postDelayed(confirm,1500);
+                if(data[0]!=AtakFountain.TYPE_COT&&data[0]!='0')return;
+                CotMarker.Event cot=CotMarker.parse(java.util.Arrays.copyOfRange(data,1,data.length));
+                if(cot!=null)cotEvent(sender,cot,receivedAt,channel,direct);
+            });
+        }
         /** A mark from ATAK (CoT on port 257): updates and deletes only on a private channel or DM, as for other shared items. */
         @Override public void cotEvent(String sender,CotMarker.Event event,long receivedAt,int channel,boolean direct) {
             int currentGeneration=generation;
@@ -3995,13 +4051,16 @@ public final class MainActivity extends Activity {
             }
             byte[] packet=((MeshtasticProtocol)s.protocol).waypointCommand(id,name,MeshCoreMarker.waypointDescription(symbol,description),lat,lon,channel,peer,MeshtasticProtocol.waypointIcon(symbol),expires/1000);
             s.sendTracked(packet);markSent(mark,s,target,direct?peer:"",share,expires);
-            // Also as a CoT event, so ATAK users with the Meshtastic plugin see it (when it fits one packet).
+            // Also as a CoT event, so ATAK users with the Meshtastic plugin see it; a long one goes in parts.
             byte[] cot=CotMarker.compress(CotMarker.event(CotMarker.uid(s.ownId,share),symbol,lat,lon,name,description,System.currentTimeMillis(),expires));
             String atak;
             if(cot.length<=CotMarker.MAX_BYTES){
                 s.send(((MeshtasticProtocol)s.protocol).dataCommand(CotMarker.PORT,cot,channel,direct?peer:""));
                 atak=ui("Also sent for ATAK.");
-            }else atak=ui("Too long for ATAK: ")+cot.length+" / "+CotMarker.MAX_BYTES+" bytes";
+            }else if(AtakFountain.blocks(cot.length+1)<=AtakFountain.MAX_MARK_BLOCKS){
+                int parts=s.sendFountain(AtakFountain.typed(AtakFountain.TYPE_COT,cot),channel,direct?peer:"");
+                atak=ui("Also sent for ATAK in parts: ")+parts;
+            }else atak=ui("Too long for ATAK: ")+cot.length+" bytes";
             nodeActionResult(ui("Mark sent to the Meshtastic radio. Mesh delivery is not guaranteed.")+" "+atak);
         }catch(Exception error){nodeActionResult(ui("Could not send mark: ")+error.getMessage());}
     }

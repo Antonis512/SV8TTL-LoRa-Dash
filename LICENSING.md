@@ -369,3 +369,7 @@ The symbol shapes follow the public MIL-STD-2525 convention. Meshtastic waypoint
 ## 14 December 2026 — Marks to and from ATAK as CoT (Meshtastic port 257)
 
 `src/main/java/CotMarker.java` writes and reads map marks as Cursor-on-Target XML, zlib-compressed, on Meshtastic port 257 (ATAK_FORWARDER), which the Meshtastic ATAK plugin accepts. It was written by hand from the public CoT event format (event/point/detail/contact/remarks, delete type `t-x-d-d` with a link uid) and the plugin's documented behaviour; the plugin source (GPL-3.0, https://github.com/meshtastic/ATAK-Plugin) was read only to confirm the port and that plain zlib or raw XML is accepted; no code was copied. XML is read with simple patterns, never an XML parser, so external entities are not resolved. Described only as "compatible with ATAK".
+
+## 14 December 2026 — Long marks to and from ATAK in several packets
+
+`src/main/java/AtakFountain.java` sends and receives the multi-packet ("fountain", Luby transform) transfer that the Meshtastic ATAK plugin uses on port 257 for CoT events larger than one radio packet, so a mark with a long name or description reaches ATAK whole. It was written by hand from the transfer format (packet and acknowledgement layout, block size, seed rule, robust soliton degree distribution with `java.util.Random`, peeling decoder), which is an interface fact needed for interoperability; the plugin source (GPL-3.0, https://github.com/meshtastic/ATAK-Plugin) was read to learn that format, and no code was copied. Described only as "compatible with ATAK".

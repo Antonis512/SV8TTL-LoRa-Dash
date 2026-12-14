@@ -458,14 +458,23 @@ public final class MainActivity extends Activity {
     private void rejectBleRequests(String message,boolean showDialog) {
         boolean wasAvailable=connectingAvailable;
         connectingAvailable=false;
-        // Do not reopen the permission/activation prompt for every queued radio.
-        pendingKnownConnections.clear();
+        // Do not reopen the permission/activation prompt for every queued Bluetooth radio,
+        // but keep queued USB and TCP/Wi-Fi radios: they do not need Bluetooth.
+        pendingKnownConnections.keySet().removeIf(this::queuedBluetoothRadio);
         pendingBleActions.clear();bleNeedsScan=false;blePermissionPending=false;bleEnablePending=false;
         if(scanningSession!=null){scanningSession.state=message;scanningSession.scanning=false;scanningSession=null;}
         if(pageReady&&showDialog)web.evaluateJavascript("window.onActionNotice('Bluetooth',"+JSONObject.quote(message)+")",null);
         else if(!showDialog&&!wasAvailable)android.widget.Toast.makeText(this,ui(message),android.widget.Toast.LENGTH_SHORT).show();
         if(wasAvailable){availableDiscoveryError=message;finishAvailableConnections();}
+        scheduleKnownConnections();
         publish();
+    }
+    private boolean queuedBluetoothRadio(String queueKey) {
+        int split=queueKey.indexOf(':');
+        if(split<0)return true;
+        ChatStore.KnownRadio item=chatStore.getRadio(queueKey.substring(0,split),queueKey.substring(split+1));
+        // A radio that is no longer saved would be skipped anyway; drop it.
+        return item==null||KnownRadioTransport.bluetooth(item.address);
     }
     private void continueBleRequests() {
         if(closing||pendingBleActions.isEmpty()||blePermissionPending||bleEnablePending||notificationPermissionPending)return;
@@ -1104,7 +1113,7 @@ public final class MainActivity extends Activity {
                 if(generation!=attempt || !connected || ownId.isEmpty() ||
                         !getPreferences(0).getBoolean("record_mt_usage",false))return;
                 String device=meshcore?"mc:"+ownId:ownId;
-                long recordingEpoch=getPreferences(0).getLong("usage_recording_epoch",0);
+                long recordingEpoch=SettingsBackup.readLong(getPreferences(0),"usage_recording_epoch",0);
                 if(usageGeneration!=generation || usageRecordingEpoch!=recordingEpoch ||
                         timestamp-lastUsageSample>900000 || timestamp<lastUsageSample) {
                     usageSegment=java.util.UUID.randomUUID().toString();
@@ -1870,6 +1879,13 @@ public final class MainActivity extends Activity {
         setContentView(safeArea);
         safeArea.requestApplyInsets();
         web.loadUrl(APP_URL);
+    }
+
+    @Override public void onConfigurationChanged(android.content.res.Configuration config) {
+        super.onConfigurationChanged(config);
+        // The Activity is no longer recreated for these changes (see AndroidManifest.xml), so follow
+        // the phone's font size here as a newly created WebView would.
+        if(web!=null)web.getSettings().setTextZoom(Math.round(config.fontScale*100));
     }
 
     private void navigateBack() {
@@ -2943,7 +2959,7 @@ public final class MainActivity extends Activity {
     private void startKnownConnection(String radio,String id) {
         ChatStore.KnownRadio item=chatStore.getRadio(radio,id);if(item==null)return;
         for(RadioSession existing:sessions.values()) if((existing.connected||existing.loading)&&existing.matches(radio,id))return;
-        if(!item.address.isEmpty()&&!item.address.startsWith("tcp://")){queueBle("known:"+radio+":"+id,false,()->connectKnownReady(radio,id));return;}
+        if(KnownRadioTransport.bluetooth(item.address)){queueBle("known:"+radio+":"+id,false,()->connectKnownReady(radio,id));return;}
         connectKnownReady(radio,id);
     }
     private void connectKnownReady(String radio, String id) {
@@ -3231,7 +3247,7 @@ public final class MainActivity extends Activity {
         final boolean exporting=requestCode==EXPORT_APP_JSON||requestCode==EXPORT_JSON;
         final boolean full=requestCode==EXPORT_APP_JSON||requestCode==IMPORT_APP_JSON;
         JSONObject settings=new JSONObject();
-        try{for(Map.Entry<String,?> e:getPreferences(0).getAll().entrySet())settings.put(e.getKey(),e.getValue());if(full&&!settings.has("preset_messages"))settings.put("preset_messages",new JSONArray().put(new JSONObject().put("title","Status Update").put("text","Status:\nLocation:\nNext update:")).toString());}catch(JSONException error){nodeActionResult(error.getMessage());return;}
+        try{for(Map.Entry<String,?> e:getPreferences(0).getAll().entrySet())if(!SettingsBackup.deviceOnly(e.getKey()))settings.put(e.getKey(),e.getValue());if(full&&!settings.has("preset_messages"))settings.put("preset_messages",new JSONArray().put(new JSONObject().put("title","Status Update").put("text","Status:\nLocation:\nNext update:")).toString());}catch(JSONException error){nodeActionResult(error.getMessage());return;}
         historyTransferRunning=true;
         nodeActionResult(exporting?(full?"Preparing and checking full backup… Keep the app open.":"Exporting history…"):
                 full?ui("Checking backup archive before importing…"):ui("Validating and importing history…"));
@@ -3751,7 +3767,7 @@ public final class MainActivity extends Activity {
         Iterator<String> keys=settings.keys();
         while(keys.hasNext()) {
             String key=keys.next();
-            if(preferences.contains(key)) continue;
+            if(preferences.contains(key)||SettingsBackup.deviceOnly(key)) continue;
             Object value=settings.get(key);
             if(value==JSONObject.NULL) continue;
             if(key.startsWith("sound_uri_") && value instanceof String) {
@@ -3759,13 +3775,7 @@ public final class MainActivity extends Activity {
                     if(sound==null) continue;
                 } catch(Exception unavailable) { continue; }
             }
-            if(value instanceof Boolean) editor.putBoolean(key,(Boolean)value);
-            else if(value instanceof Integer) editor.putInt(key,(Integer)value);
-            else if(value instanceof Long) editor.putLong(key,(Long)value);
-            else if(value instanceof Number) editor.putFloat(key,((Number)value).floatValue());
-            else if(value instanceof String) editor.putString(key,(String)value);
-            else continue;
-            added++;
+            if(SettingsBackup.put(editor,key,value)) added++;
         }
         if(!editor.commit())throw new JSONException("Could not save imported settings; recovery retained");
         return added;
@@ -4460,7 +4470,7 @@ public final class MainActivity extends Activity {
         android.content.SharedPreferences prefs=getPreferences(0);
         return SendCooldown.remaining(System.currentTimeMillis(),SystemClock.elapsedRealtime(),
                 android.provider.Settings.Global.getInt(getContentResolver(),android.provider.Settings.Global.BOOT_COUNT,-1),
-                prefs.getLong("multi_send_cooldown_wall",0),prefs.getLong("multi_send_cooldown_elapsed",0),prefs.getInt("multi_send_cooldown_boot",-1));
+                SettingsBackup.readLong(prefs,"multi_send_cooldown_wall",0),SettingsBackup.readLong(prefs,"multi_send_cooldown_elapsed",0),prefs.getInt("multi_send_cooldown_boot",-1));
     }
     private String multiSendCooldownMessage() {
         long seconds=(multiSendCooldownRemaining()+999)/1000;

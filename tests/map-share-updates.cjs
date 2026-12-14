@@ -23,11 +23,11 @@ const shots=process.env.MAP_SHARE_SHOTS||'';
         applyAppLanguage(language);
         const point=(lon,lat)=>({type:'Point',coordinates:[lon,lat]});
         window.items=[
-          {id:'own-1',kind:'mark',title:'Meeting point',description:'Gate B',symbol:'friendly',sent:true,share:'k3z',sentTo:[{radio:'mc',device:'aa',channel:0,peer:''}],geometry:point(23.72,37.98),enabled:true,created:1,edited:1},
+          {id:'own-1',kind:'mark',title:'Meeting point',description:'Gate B',symbol:'friendly',sent:true,share:'k3z',sentTo:[{radio:'mc',device:'aa',channel:1,peer:''}],geometry:point(23.72,37.98),enabled:true,created:1,edited:1},
           {id:'sh-1',kind:'mark',title:'Their mark',description:'',radio:'mc',device:'aa',from:'Alpha · MeshCore',share:'abc',expires:Date.now()+3600000,geometry:point(23.73,37.98),enabled:true,created:1,edited:Date.now()},
           {id:'own-2',kind:'overlay',title:'Road',description:'',geometry:{type:'LineString',coordinates:[[23.72,37.98],[23.73,37.985]]},enabled:true,created:1,edited:1}
         ];
-        state={mc:{key:'mc-key',radio:'mc',connected:true,loading:false,ownName:'Base',channelTextLimit:125,directTextLimit:138,channels:[{index:0,name:'Public'}],nodes:[]}};
+        state={mc:{key:'mc-key',radio:'mc',connected:true,loading:false,ownName:'Base',channelTextLimit:125,directTextLimit:138,channels:[{index:0,name:'Public',private:false},{index:1,name:'Team',private:true}],nodes:[]}};
         mapMode='offline';switchTab('map');onMapData({items});mapTool('mark');
       },language);
       const rows=page.locator('#map-items .map-item');
@@ -50,7 +50,7 @@ const shots=process.env.MAP_SHARE_SHOTS||'';
       await page.locator('#map-tool-panel select.map-expiry').first().selectOption('60');
       assert.notEqual(await page.locator('#map-mark-budget').innerText(),before);
       await page.locator('#map-tool-panel button',{hasText:t('Send MC marker message','Αποστολή μηνύματος δείκτη MC')}).click();
-      assert.deepEqual(await page.evaluate(()=>calls.find(c=>c[0]==='mark').slice(1)),['own-1','mc-key',0,'',60]);
+      assert.deepEqual(await page.evaluate(()=>calls.find(c=>c[0]==='mark').slice(1)),['own-1','mc-key',1,'',60]);
       // Delete: a sent item asks; "for everyone" goes to the radio.
       await rows.nth(0).getByRole('button',{name:t('Delete','Διαγραφή'),exact:true}).click();
       const dialog=page.locator('#map-delete-dialog');
@@ -67,7 +67,7 @@ const shots=process.env.MAP_SHARE_SHOTS||'';
       assert.equal(await page.evaluate(()=>mapDraft.length+':'+draftSaveId),'2:own-2');
       await page.locator('#map-tool-panel select.map-expiry').selectOption('1440');
       await page.locator('#map-tool-panel button').last().click();
-      assert.deepEqual(await page.evaluate(()=>calls.find(c=>c[0]==='shape').slice(1)),['own-2','mc-key',0,'',1440]);
+      assert.deepEqual(await page.evaluate(()=>calls.find(c=>c[0]==='shape').slice(1)),['own-2','mc-key',1,'',1440]);
       assert.equal(await page.evaluate(()=>mapShapeChatText('mx:k3z')),t('🗑 Removed a shared map item','🗑 Αφαιρέθηκε κοινόχρηστο στοιχείο χάρτη'));
       if(shots){
         await page.locator('#map-shape-budget').scrollIntoViewIfNeeded();

@@ -1635,6 +1635,14 @@ public final class MainActivity extends Activity {
             });
         }
         /** Overlay and geofence parts sent as text (MapShapeShare); a completed shape is saved on the map. */
+        /** Direct messages count as private; a channel is private when its key is not a well-known one (ChannelPrivacy). */
+        Boolean channelPrivate(int channel){
+            if(channel<0)return true;
+            if(protocol==null)return null;
+            return ChannelPrivacy.isPrivate(meshcore,channelNames.get(channel),protocol.channelAdmin().secrets.get(channel));
+        }
+        /** Updates and deletes of shared map items are honoured only on private channels and in direct messages. */
+        boolean trustedForUpdates(int channel){return Boolean.TRUE.equals(channelPrivate(channel));}
         private void saveIncomingShape(int channel,String sender,String text,long receivedAt) {
             String body=text,from=sender;
             MapShapeShare.Part part=MapShapeShare.parse(body);
@@ -1649,7 +1657,8 @@ public final class MainActivity extends Activity {
             try{
                 MapShapeShare.Shape shape=MapShapeShare.decode(data);
                 long time=receivedAt>0?receivedAt*1000:System.currentTimeMillis();
-                String id=sharedItemId(radio,ownId,from,part.id);
+                // On a public channel anyone could reuse the share id, so each version is kept as its own item.
+                String id=sharedItemId(radio,ownId,from,trustedForUpdates(channel)?part.id:part.id+"\n"+data);
                 String name=from;NodeEntry contact=channel<0||!meshcore?knownNodes.get(from):null;
                 if(contact!=null&&!contact.name.isEmpty())name=contact.name;
                 // A received geofence arrives with alerts off, like an imported file: the user reviews it first.
@@ -1663,7 +1672,7 @@ public final class MainActivity extends Activity {
         /** mx:<share id> removes a mark or shape that the same sender shared earlier; others' items are untouched. */
         private void saveIncomingDelete(int channel,String sender,String text) {
             String share=MeshCoreMarker.deleted(text,meshcore&&channel>=0);
-            if(share==null)return;
+            if(share==null||!trustedForUpdates(channel))return;
             String from=sender;
             if(meshcore&&channel>=0&&!text.startsWith("mx:")){int prefix=text.indexOf(": ");if(prefix>0)from=text.substring(0,prefix);}
             String radio=meshcore?"mc":"mt",id=sharedItemId(radio,ownId,from,share);
@@ -1687,7 +1696,7 @@ public final class MainActivity extends Activity {
                 if(tracking)identity=new JSONArray().put(ownId).put(channel).put(trackSender).toString();
                 String id="mc-"+java.util.UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8));
                 // With a share id, a later message from the same sender updates this mark.
-                if(!tracking&&!marker.share.isEmpty())id=sharedItemId("mc",ownId,marker.sender,marker.share);
+                if(!tracking&&!marker.share.isEmpty()&&trustedForUpdates(channel))id=sharedItemId("mc",ownId,marker.sender,marker.share);
                 String name=marker.sender;
                 NodeEntry contact=channel<0?knownNodes.get(name):null;
                 if(contact!=null&&!contact.name.isEmpty())name=contact.name;
@@ -1709,10 +1718,19 @@ public final class MainActivity extends Activity {
             waypoint(sender,waypointId,name,description,latitude,longitude,deleted,receivedAt,channel,0,0);
         }
         @Override public void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted,long receivedAt,int channel,int icon,long expire) {
+            waypoint(sender,waypointId,name,description,latitude,longitude,deleted,receivedAt,channel,icon,expire,channel<0);
+        }
+        @Override public void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted,long receivedAt,int channel,int icon,long expire,boolean direct) {
             int currentGeneration=generation;
             main.post(()->{
                 if(generation!=currentGeneration||meshcore||ownId.isEmpty())return;
                 String itemId="mt-"+sender.replace("!","")+"-"+Long.toHexString(waypointId);
+                // On a public channel a waypoint id can be reused by anyone: keep each version, ignore deletes.
+                if(!direct&&!trustedForUpdates(channel)){
+                    if(deleted)return;
+                    String identity=new JSONArray().put(name).put(description).put(latitude).put(longitude).put(icon).put(expire).toString();
+                    itemId+="-"+java.util.UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8)).toString().substring(0,8);
+                }
                 if(deleted){mapData.delete(itemId);sendMapData();return;}
                 try{
                     long time=receivedAt>0?receivedAt*1000:System.currentTimeMillis();
@@ -3901,6 +3919,8 @@ public final class MainActivity extends Activity {
                 channel=recipient.channel;
             }else if(channel<0||!s.channelNames.containsKey(channel))
                 throw new IllegalArgumentException("Choose a reported channel or a recipient");
+            else if(!s.trustedForUpdates(channel))
+                throw new IllegalArgumentException(ui("Map items can be sent only to a private channel or a contact"));
             JSONObject mark=null;JSONArray items=mapData.items();for(int i=0;i<items.length();i++)if(id.equals(items.getJSONObject(i).getString("id"))){mark=items.getJSONObject(i);break;}
             if(mark==null||!"mark".equals(mark.optString("kind")))throw new IllegalArgumentException("Select a saved mark");
             JSONArray coords=mark.getJSONObject("geometry").getJSONArray("coordinates");double lon=coords.getDouble(0),lat=coords.getDouble(1);
@@ -3935,6 +3955,8 @@ public final class MainActivity extends Activity {
                     throw new IllegalArgumentException(ui("Choose a messageable contact on this radio"));
             }else if(channel<0||!s.channelNames.containsKey(channel))
                 throw new IllegalArgumentException(ui("Choose a reported channel or a recipient"));
+            else if(!s.trustedForUpdates(channel))
+                throw new IllegalArgumentException(ui("Map items can be sent only to a private channel or a contact"));
             JSONObject item=null;JSONArray items=mapData.items();for(int i=0;i<items.length();i++)if(id.equals(items.getJSONObject(i).getString("id"))){item=items.getJSONObject(i);break;}
             if(item==null||!("overlay".equals(item.optString("kind"))||"geofence".equals(item.optString("kind"))))throw new IllegalArgumentException(ui("Choose a saved overlay or geofence"));
             JSONObject geometry=item.getJSONObject("geometry");
@@ -4206,7 +4228,8 @@ public final class MainActivity extends Activity {
     private JSONArray reportedChannels(RadioSession session) throws JSONException {
         JSONArray channelsJson = new JSONArray();
         for (Map.Entry<Integer, String> entry : session.channelNames.entrySet())
-            channelsJson.put(new JSONObject().put("index", entry.getKey()).put("name", entry.getValue()));
+            channelsJson.put(new JSONObject().put("index", entry.getKey()).put("name", entry.getValue())
+                    .put("private", session.channelPrivate(entry.getKey())==null?JSONObject.NULL:session.channelPrivate(entry.getKey())));
         return channelsJson;
     }
     private JSONObject sessionJson(RadioSession session) throws JSONException {

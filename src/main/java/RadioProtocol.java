@@ -57,6 +57,8 @@ interface RadioProtocol {
         default void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted,long receivedAt,int channel) {waypoint(sender,waypointId,name,description,latitude,longitude,deleted);}
         /** expire: Meshtastic waypoint expiry in Unix seconds, 0 for none (1 means deleted). */
         default void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted,long receivedAt,int channel,int icon,long expire) {waypoint(sender,waypointId,name,description,latitude,longitude,deleted,receivedAt,channel);}
+        /** direct: the waypoint was addressed to this radio (a direct message), not broadcast on the channel. */
+        default void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted,long receivedAt,int channel,int icon,long expire,boolean direct) {waypoint(sender,waypointId,name,description,latitude,longitude,deleted,receivedAt,channel,icon,expire);}
 
     }
     default boolean transferReady(){return true;}
@@ -743,7 +745,7 @@ final class MeshtasticProtocol implements RadioProtocol {
             }
             double latitude=lat/1e7,longitude=lon/1e7;
             if(id!=0&&(expires==1||MapData.valid(latitude,longitude))){
-                events.waypoint(sender,id,name,description,latitude,longitude,expires==1,receivedAt,channel,icon,expires);
+                events.waypoint(sender,id,name,description,latitude,longitude,expires==1,receivedAt,channel,icon,expires,to==myNode&&from!=myNode);
                 if(expires!=1&&from!=myNode&&(to==myNode||to==0xffffffffL)){
                     String title=name.trim().replace('|',' ').replace('\n',' ').replace('\r',' ');
                     String location=String.format(java.util.Locale.ROOT,"m:%.7f,%.7f|%s|poi",latitude,longitude,title.isEmpty()?"Location":title);

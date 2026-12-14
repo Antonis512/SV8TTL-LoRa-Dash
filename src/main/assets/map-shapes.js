@@ -55,6 +55,7 @@ function mapShapeSendControls(host,kind){
   const mode=mapSelect(host,'Destination',[['channel',tr('Channel')],['direct',tr('Direct message')]]);
   const channel=mapSelect(host,'Channel',[]);
   const peer=mapSelect(host,'Recipient',[]);
+  const hint=mapChannelHint(host,channel);
   const expiry=mapExpirySelect(host);
   const budget=mapText('p','');budget.id='map-shape-budget';budget.setAttribute('role','status');
   const button=mapButton(host,'',()=>{
@@ -73,9 +74,9 @@ function mapShapeSendControls(host,kind){
       for(const menu of [channel,peer]){menu.replaceChildren();delete menu.dataset.choices;}
       channel.dataset.radio=radio.value;
     }
-    mapChoices(channel,(selected?.channels||[]).map(c=>[String(c.index),c.name]));
+    mapChoices(channel,mapPrivateChannels(selected).map(c=>[String(c.index),c.name]));
     const direct=mode.value==='direct';
-    channel.parentElement.hidden=direct;peer.parentElement.hidden=!direct;
+    channel.parentElement.hidden=direct;peer.parentElement.hidden=!direct;hint(selected);
     const contacts=direct&&selected?selected.nodes.filter(n=>nodeMessageable(selected.radio,n)):[];
     mapChoices(peer,[['',tr('Choose a recipient')],...contacts.map(n=>[n.id,(n.name||n.id)+(n.name&&n.name!==n.id?' · '+n.id:'')])]);
     const cost=mapShapeBudget(mapData.items.find(i=>i.id===shape.value),selected,direct,mapExpiryAt(expiry));

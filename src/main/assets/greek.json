@@ -2267,5 +2267,8 @@
   "Direct messages": "Προσωπικά μηνύματα",
   "Remove channel filter": "Αφαίρεση φίλτρου καναλιού",
   "Add another contact…": "Προσθήκη άλλης επαφής…",
-  "Remove contact filter": "Αφαίρεση φίλτρου επαφής"
+  "Remove contact filter": "Αφαίρεση φίλτρου επαφής",
+  "Enable Tactical Mode": "Ενεργοποίηση Τακτικής Λειτουργίας",
+  "Disable Tactical Mode": "Απενεργοποίηση Τακτικής Λειτουργίας",
+  "ATAK exchange and military map symbols": "Ανταλλαγή με ATAK και στρατιωτικά σύμβολα χάρτη"
 }

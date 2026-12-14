@@ -1232,6 +1232,7 @@ window.onRadioState = function (next) {
   window.renderSilenceRules?.(next.notificationSilences||{});
   el('background-message-notifications').checked = !!next.backgroundMessageNotifications;
   if(el('bluetooth-enable-choice'))el('bluetooth-enable-choice').value = next.bluetoothEnableChoice||'ask';
+  window.syncTacticalMode?.(!!next.tacticalMode);
   el('message-notifications-status').textContent = !next.messageNotificationsAllowed
     ? tr('Android notifications are blocked. Enable them in Android notification settings to receive background previews.')
     : next.backgroundMessageNotifications ? tr('Background message notifications are on.') : tr('Background message notifications are off.');

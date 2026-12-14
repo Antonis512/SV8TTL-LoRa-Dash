@@ -324,7 +324,7 @@ function renderMap(){
       mapMarkers.push(new maplibregl.Marker({element:pin}).setLngLat([lon,lat]).setPopup(new maplibregl.Popup({offset:15}).setDOMContent(popup)).addTo(mapView));
       continue;
     }
-    const symbol=markSymbol(item),element=markElement(item,symbol);
+    const symbol=markShownSymbol(item),element=markElement(item,symbol);
     mapMarkers.push(new maplibregl.Marker({element,anchor:symbol==='mark'?'bottom':'center'}).setLngLat([lon,lat]).addTo(mapView));
   }
   const sharedCount=renderSharedTrackMarkers();if(sharedCount)el('map-counts').textContent+=' · '+sharedCount+tr(' shared location track')+(sharedCount===1?'':'s');
@@ -646,8 +646,10 @@ function mapTool(name){
     const title=markInput(host,'Name','text'),desc=markInput(host,'Description','text');
     const affiliation=mapSelect(host,'Symbol',MARK_SYMBOLS.map(([value,label])=>[value,tr(label)]));affiliation.id='map-mark-symbol';
     const type=mapSelect(host,'Type',[['',tr('None')],...MARK_FUNCTIONS.map(([value,,label])=>[value,tr(label)])]);type.id='map-mark-type';
-    const symbolValue=()=>affiliation.value==='mark'||!type.value?affiliation.value:affiliation.value+'-'+type.value;
-    affiliation.onchange=()=>{type.parentElement.hidden=affiliation.value==='mark';};affiliation.onchange();
+    // Without Tactical Mode the symbol fields are hidden and a mark keeps the symbol it already has.
+    let keptSymbol='mark';
+    const symbolValue=()=>!tacticalMode()?keptSymbol:affiliation.value==='mark'||!type.value?affiliation.value:affiliation.value+'-'+type.value;
+    affiliation.onchange=()=>{affiliation.parentElement.hidden=!tacticalMode();type.parentElement.hidden=!tacticalMode()||affiliation.value==='mark';};affiliation.onchange();
     const lat=markInput(host,'Latitude','number'),lon=markInput(host,'Longitude','number');
     lat.step=lon.step='any';
     const position=mapText('p','');position.id='map-mark-position';position.setAttribute('role','status');
@@ -670,12 +672,13 @@ function mapTool(name){
     const save=mapButton(host,tr('Save mark'),()=>{const latitude=Number(lat.value),longitude=Number(lon.value);if(!title.value.trim()||!lat.value||!lon.value||!Number.isFinite(latitude)||!Number.isFinite(longitude)||latitude<-90||latitude>90||longitude<-180||longitude>180){mapNotice(tr('Enter a name and valid latitude/longitude.'));return;}
       // Editing keeps the id and share id, so sending again updates the mark for receivers.
       const base=editing?mapData.items.find(i=>i.id===editing)||{}:{id:crypto.randomUUID(),created:Date.now()};
+      if(!editing)keptSymbol='mark';
       AndroidBridge.saveMapItem(JSON.stringify({...base,kind:'mark',title:title.value.trim(),description:desc.value.trim(),symbol:symbolValue(),geometry:{type:'Point',coordinates:[longitude,latitude]},enabled:true,edited:Date.now()}));
       if(editing){mapNotice(base.sent?tr('Saved. Send it again to update it for everyone who received it.'):tr('Saved.'));editing=null;save.textContent=tr('Save mark');}});
     save.id='map-mark-save';
     host.editMark=item=>{
       editing=item.id;title.value=item.title;desc.value=item.description||'';
-      const chosen=markSymbol(item);affiliation.value=markAffiliation(chosen);type.value=markFunction(chosen)?.[0]||'';affiliation.onchange();
+      const chosen=markSymbol(item);keptSymbol=chosen;affiliation.value=markAffiliation(chosen);type.value=markFunction(chosen)?.[0]||'';affiliation.onchange();
       position.fill(item.geometry.coordinates[1],item.geometry.coordinates[0],'');
       save.textContent=tr('Save changes');title.scrollIntoView({block:'center'});
     };

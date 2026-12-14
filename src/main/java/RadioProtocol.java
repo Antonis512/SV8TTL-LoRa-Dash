@@ -58,6 +58,8 @@ interface RadioProtocol {
         default void takPosition(String sender,String callsign,double latitude,double longitude,int team,long receivedAt,int channel) {}
         /** A CoT mark or delete from the Meshtastic ATAK plugin (port 257). */
         default void cotEvent(String sender,CotMarker.Event event,long receivedAt,int channel,boolean direct) {}
+        /** Whether ATAK packets (ports 72 and 257) are read: only in Tactical Mode. */
+        default boolean atakEnabled() {return true;}
         /** A multi-part transfer packet or its acknowledgement from the Meshtastic ATAK plugin (port 257, "FTN"). */
         default void fountainPacket(String sender,byte[] packet,long receivedAt,int channel,boolean direct) {}
         default void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted,long receivedAt,int channel) {waypoint(sender,waypointId,name,description,latitude,longitude,deleted);}
@@ -777,14 +779,14 @@ final class MeshtasticProtocol implements RadioProtocol {
                     else events.channelMessage(channel,sender,location,receivedAt,hops,packetId,0);
                 }
             }
-        } else if (port == CotMarker.PORT && body != null && from != myNode) {
+        } else if (port == CotMarker.PORT && body != null && from != myNode && events.atakEnabled()) {
             // ATAK markers and deletes as CoT (Meshtastic ATAK plugin, port 257).
             if(AtakFountain.isFountain(body))events.fountainPacket(sender,body,receivedAt,channel,to==myNode);
             else{
                 CotMarker.Event cot=CotMarker.parse(body);
                 if(cot!=null)events.cotEvent(sender,cot,receivedAt,channel,to==myNode);
             }
-        } else if (port == 72 && body != null && from != myNode) {
+        } else if (port == 72 && body != null && from != myNode && events.atakEnabled()) {
             // Meshtastic ATAK plugin: an ATAK user's position and chat.
             TakPacket tak=TakPacket.parse(body);
             if(tak!=null&&!tak.compressed){

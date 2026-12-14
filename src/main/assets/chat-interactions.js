@@ -67,6 +67,8 @@ function dialogAction(card,label,action) {
 function cancelDialog(card) {dialogAction(card,tr('Cancel'),()=>el('dm-context').hidden=true);}
 
 function appendLocationPreview(body,identity){
+  const shape=typeof mapShapeChatText==='function'?mapShapeChatText(identity.text):null;
+  if(shape){body.textContent=shape;return true;}
   // Optional |symbol|text after poi: see MeshCoreMarker.java.
   const marker=/^m:(-?\d{1,3}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)\|([^|\r\n]+)\|poi(?:\|[fhnu]?\|([^|\r\n]*))?$/u.exec(identity.text);
   if(!marker||Math.abs(Number(marker[1]))>90||Math.abs(Number(marker[2]))>180)return false;

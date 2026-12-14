@@ -695,6 +695,7 @@ public final class MainActivity extends Activity {
         final ArrayDeque<ChatEntry> pendingSends = new ArrayDeque<>();
         final Map<Long,ChatEntry> trackedMessages=new java.util.LinkedHashMap<>();
         final ArrayDeque<SplitSend> splitSends=new ArrayDeque<>();
+        final MapShapeShare.Assembler shapeParts=new MapShapeShare.Assembler();
         long nextSplitSend;
         final Map<byte[],Long> outgoingWrites=new java.util.IdentityHashMap<>();
         void sendTracked(byte[] payload) {
@@ -1348,6 +1349,7 @@ public final class MainActivity extends Activity {
                         if(peer.isEmpty())chats.computeIfAbsent(channel,ignored->new ArrayList<>()).add(entry);
                         else directs.computeIfAbsent(peer,ignored->new ArrayList<>()).add(entry);
                         persistentIncoming(this,channel,peer,entry,startup);
+                        if(!reaction)saveIncomingShape(peer.isEmpty()?channel:-1,sender,text,receivedAt);
                         if(!reaction){
                             unread=true;showMessageNotification(this,sender,text);
                             if(!notificationsSilenced("mt",sender))messageSound(peer.isEmpty()?"mt":"dm",startup);
@@ -1429,6 +1431,7 @@ public final class MainActivity extends Activity {
                     entry.text,entry.time,entry.receivedAt,"",hops,packetId,replyId,entry.paths);
                 persistentIncoming(this,channel,"",entry,loading);
                 saveIncomingMarker(channel,sender,text,receivedAt);
+                saveIncomingShape(channel,sender,text,receivedAt);
                 chats.computeIfAbsent(channel, ignored -> new ArrayList<>()).add(entry);
                 unread = true;
                 showMessageNotification(this, sender, text);
@@ -1454,6 +1457,7 @@ public final class MainActivity extends Activity {
                     entry.receivedAt,id,hops,packetId,replyId,entry.paths);
                 persistentIncoming(this,-1,id,entry,loading);
                 saveIncomingMarker(-1,id,text,receivedAt);
+                saveIncomingShape(-1,id,text,receivedAt);
                 chatStore.heard(meshcore?"mc":"mt",ownId,id,receivedAt,meshcore?observedSettings(receivedAt):"");
                 directs.computeIfAbsent(id, ignored -> new ArrayList<>()).add(entry);
                 unread = true;
@@ -1610,6 +1614,33 @@ public final class MainActivity extends Activity {
                 publishRadioUpdate();
                 if(meshcore||!loading||installingNodes)requestRadioMapUpdate();
             });
+        }
+        /** Overlay and geofence parts sent as text (MapShapeShare); a completed shape is saved on the map. */
+        private void saveIncomingShape(int channel,String sender,String text,long receivedAt) {
+            String body=text,from=sender;
+            MapShapeShare.Part part=MapShapeShare.parse(body);
+            if(part==null&&meshcore&&channel>=0){
+                int prefix=text.indexOf(": ");
+                if(prefix>0){from=text.substring(0,prefix);body=text.substring(prefix+2);part=MapShapeShare.parse(body);}
+            }
+            if(part==null)return;
+            String radio=meshcore?"mc":"mt";
+            String data=shapeParts.accept(radio+"\n"+ownId+"\n"+channel+"\n"+from,part,System.currentTimeMillis());
+            if(data==null)return;
+            try{
+                MapShapeShare.Shape shape=MapShapeShare.decode(data);
+                long time=receivedAt>0?receivedAt*1000:System.currentTimeMillis();
+                String identity=new JSONArray().put(radio).put(ownId).put(channel).put(from).put(part.id).put(data).toString();
+                String id="sh-"+java.util.UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8));
+                String name=from;NodeEntry contact=channel<0||!meshcore?knownNodes.get(from):null;
+                if(contact!=null&&!contact.name.isEmpty())name=contact.name;
+                // A received geofence arrives with alerts off, like an imported file: the user reviews it first.
+                JSONObject item=new JSONObject().put("id",id).put("kind",shape.kind).put("title",shape.name).put("description","")
+                        .put("geometry",shape.geometry).put("enabled",!"geofence".equals(shape.kind))
+                        .put("from",name+(meshcore?" · MeshCore":" · Meshtastic"))
+                        .put("radio",radio).put("device",ownId).put("channel",channel).put("created",time).put("edited",time);
+                mapData.put(item,true);sendMapData();
+            }catch(Exception error){debug("Invalid shared map shape ignored: "+error.getMessage());}
         }
         private void saveIncomingMarker(int channel,String sender,String text,long receivedAt) {
             if(!meshcore)return;
@@ -1971,7 +2002,15 @@ public final class MainActivity extends Activity {
         if (visible || closing || notificationsSilenced(s.meshcore?"mc":"mt",notificationSender(s,sender,text)) || !backgroundMessagesAllowed()) return;
         NodeEntry contact = s.knownNodes.get(sender);
         String name = contact != null && !contact.name.isEmpty() ? contact.name : sender;
-        MessageNotifications.show(this,(s.meshcore ? "MC" : "MT") + " · " + s.ownName + " · " + name,text);
+        MessageNotifications.show(this,(s.meshcore ? "MC" : "MT") + " · " + s.ownName + " · " + name,notificationText(text));
+    }
+    /** Map shape parts read as a short line instead of encoded points. */
+    private String notificationText(String text){
+        String body=text;int prefix=text.indexOf(": ");
+        MapShapeShare.Part part=MapShapeShare.parse(body);
+        if(part==null&&prefix>0){body=text.substring(prefix+2);part=MapShapeShare.parse(body);}
+        if(part==null)return text;
+        return (body==text?"":text.substring(0,prefix+2))+ui("Map shape")+" · "+part.index+"/"+part.count;
     }
 
     private final class Bridge {
@@ -2276,6 +2315,7 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void mapNodeAction(String key,String id,String action){main.post(()->MainActivity.this.nodeAction(session(key),id,action,""));}
         @JavascriptInterface public void senseMesh(String key,int channel){main.post(()->requestMapSense(key,channel));}
         @JavascriptInterface public void sendMapMark(String id,String key,int channel,String peer){main.post(()->MainActivity.this.sendMapMark(id,key,channel,peer));}
+        @JavascriptInterface public void sendMapShape(String id,String key,int channel,String peer){main.post(()->MainActivity.this.sendMapShape(id,key,channel,peer));}
         @JavascriptInterface public void exportMapItem(String id){main.post(()->{
             pendingMapExportId=id;
             Intent intent=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("application/geo+json")
@@ -3814,6 +3854,32 @@ public final class MainActivity extends Activity {
             byte[] packet=((MeshtasticProtocol)s.protocol).waypointCommand(id,name,description,lat,lon,channel,peer,MeshtasticProtocol.waypointIcon(symbol));
             s.sendTracked(packet);markSent(mark);nodeActionResult(ui("Mark sent to the Meshtastic radio. Mesh delivery is not guaranteed."));
         }catch(Exception error){nodeActionResult(ui("Could not send mark: ")+error.getMessage());}
+    }
+    /** Sends an overlay or geofence as up to MapShapeShare.MAX_MESSAGES paced text messages. */
+    private void sendMapShape(String id,String key,int channel,String peer){
+        RadioSession s=session(key);
+        if(s==null||!s.connected||s.loading||s.protocol==null){nodeActionResult(ui("Choose a connected radio"));return;}
+        try{
+            boolean direct=peer!=null&&!peer.isEmpty();
+            NodeEntry recipient=direct?s.knownNodes.get(peer):null;
+            if(direct){
+                if(channel!=-1||recipient==null||peer.equals(s.ownId)
+                        ||(s.meshcore && !("User".equals(recipient.role)||"Room server".equals(recipient.role))))
+                    throw new IllegalArgumentException(ui("Choose a messageable contact on this radio"));
+            }else if(channel<0||!s.channelNames.containsKey(channel))
+                throw new IllegalArgumentException(ui("Choose a reported channel or a recipient"));
+            JSONObject item=null;JSONArray items=mapData.items();for(int i=0;i<items.length();i++)if(id.equals(items.getJSONObject(i).getString("id"))){item=items.getJSONObject(i);break;}
+            if(item==null||!("overlay".equals(item.optString("kind"))||"geofence".equals(item.optString("kind"))))throw new IllegalArgumentException(ui("Choose a saved overlay or geofence"));
+            JSONObject geometry=item.getJSONObject("geometry");
+            String data=MapShapeShare.data(item.getString("kind"),geometry.getString("type"),item.getString("title"),MapShapeShare.points(geometry));
+            List<String> parts=MapShapeShare.messages(MapShapeShare.newId(),data,s.protocol.textLimit(direct));
+            if(parts.size()>MapShapeShare.MAX_MESSAGES)
+                throw new IllegalArgumentException(ui("This shape needs too many messages. Remove some points and try again.")+" ("+parts.size()+" / "+MapShapeShare.MAX_MESSAGES+")");
+            SplitSend job=saveQueuedParts(s,direct?peer:"",direct?-1:channel,0,parts);
+            attachQueuedParts(s,job);
+            s.splitSends.add(job);publish();tickSplit(s);
+            nodeActionResult(ui("Map shape queued for sending. Messages: ")+parts.size());
+        }catch(Exception error){nodeActionResult(ui("Could not send map shape: ")+error.getMessage());}
     }
     /** Remember that a saved mark went out by radio, so the map shows it with the shared pin. */
     private void markSent(JSONObject mark){

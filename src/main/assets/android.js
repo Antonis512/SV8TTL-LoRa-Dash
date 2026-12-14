@@ -244,7 +244,7 @@ function renderActiveRadioViews(){
   if(activeTab==='contacts')window.renderContacts?.();
   if(activeTab==='map'){
     window.renderMap?.();
-    el('map-send-mark')?.refreshTargets?.();
+    el('map-send-mark')?.refreshTargets?.();el('map-send-shape')?.refreshTargets?.();
     el('map-route-device')?.refreshTargets?.();
     el('map-sense-device')?.refreshTargets?.();
   }

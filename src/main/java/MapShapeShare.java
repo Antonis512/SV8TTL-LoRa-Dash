@@ -17,8 +17,11 @@ import java.util.regex.Pattern;
  * Overlays and geofences sent as ordinary text messages, so both MeshCore and
  * Meshtastic carry them on channels and in direct messages:
  * {@code ov:<id>:<part>/<count>:<chunk>}. The chunks joined give
- * {@code <L|A|G>|<name>|<points>}, points in the polyline encoding at 1e-5
- * degrees (about 1 m). Areas and geofences leave out the closing point.
+ * {@code <L|A|G>[,<option>...]|<name>|<points>}, points in the polyline
+ * encoding at 1e-5 degrees (about 1 m). Areas and geofences leave out the
+ * closing point. Option {@code x<base-36 Unix minutes>} is the expiry. The id
+ * is the item's share id: sending again updates the shape for receivers, and
+ * {@code mx:<id>} deletes it.
  * map-shapes.js computes the same text to show the message count before sending.
  */
 final class MapShapeShare {
@@ -59,7 +62,12 @@ final class MapShapeShare {
     }
 
     static String data(String kind, String geometryType, String name, List<double[]> points) {
-        return kindCode(kind, geometryType) + "|" + cleanName(name) + "|" + encodePoints(points);
+        return data(kind, geometryType, name, points, 0);
+    }
+
+    static String data(String kind, String geometryType, String name, List<double[]> points, long expires) {
+        String head = kindCode(kind, geometryType) + (expires > 0 ? ",x" + MeshCoreMarker.expiryCode(expires) : "");
+        return head + "|" + cleanName(name) + "|" + encodePoints(points);
     }
 
     /** Google polyline algorithm: latitude then longitude, rounded to 1e-5 degrees. */
@@ -171,15 +179,21 @@ final class MapShapeShare {
     static final class Shape {
         final String kind, geometryType, name, data;
         final JSONObject geometry;
-        Shape(String kind, String geometryType, String name, JSONObject geometry, String data) {
-            this.kind = kind; this.geometryType = geometryType; this.name = name; this.geometry = geometry; this.data = data;
+        final long expires;
+        Shape(String kind, String geometryType, String name, JSONObject geometry, String data, long expires) {
+            this.kind = kind; this.geometryType = geometryType; this.name = name; this.geometry = geometry; this.data = data; this.expires = expires;
         }
     }
 
     static Shape decode(String data) throws JSONException {
         int first = data.indexOf('|'), second = first < 0 ? -1 : data.indexOf('|', first + 1);
-        if (first != 1 || second < 0) throw new IllegalArgumentException("Invalid shape");
-        char code = data.charAt(0);
+        if (first < 1 || second < 0) throw new IllegalArgumentException("Invalid shape");
+        String[] head = data.substring(0, first).split(",");
+        if (head[0].length() != 1) throw new IllegalArgumentException("Invalid shape");
+        char code = head[0].charAt(0);
+        long expires = 0;
+        for (int i = 1; i < head.length; i++)
+            if (head[i].matches("x[0-9a-z]{1,7}")) expires = Long.parseLong(head[i].substring(1), 36) * 60000L;
         String name = data.substring(first + 1, second).trim();
         if (name.isEmpty()) throw new IllegalArgumentException("Shape needs a name");
         List<double[]> points = decodePoints(data.substring(second + 1));
@@ -193,7 +207,7 @@ final class MapShapeShare {
         if (polygon) line.put(new JSONArray().put(points.get(0)[0]).put(points.get(0)[1]));
         JSONObject geometry = new JSONObject().put("type", polygon ? "Polygon" : "LineString")
                 .put("coordinates", polygon ? new JSONArray().put(line) : line);
-        return new Shape(kind, polygon ? "Polygon" : "LineString", name, geometry, data);
+        return new Shape(kind, polygon ? "Polygon" : "LineString", name, geometry, data, expires);
     }
 
     /** Collects parts per sender until a shape is complete; parts older than 30 minutes are dropped. */

@@ -126,17 +126,36 @@ final class MapData {
             }
         }return out;
     }
-    /** Extra item fields kept in the meta column: mark symbol, who shared it over radio, and whether it was sent. */
-    static final String[] META_KEYS={"symbol","from","sent"};
-    static final java.util.List<String> SYMBOLS=java.util.Arrays.asList("mark","friendly","hostile","neutral","unknown");
+    /**
+     * Extra item fields kept in the meta column: mark symbol, who shared it over radio,
+     * whether it was sent, its share id (same id on every phone, so a resend updates it),
+     * when it expires, and where it was sent (so a delete can follow).
+     */
+    static final String[] META_KEYS={"symbol","from","sent","share","expires","sentTo"};
     static JSONObject meta(JSONObject item) throws JSONException {
         JSONObject meta=new JSONObject();
         String symbol=item.optString("symbol","");
-        if(!symbol.isEmpty()&&!"mark".equals(symbol)){if(!SYMBOLS.contains(symbol))throw new JSONException("Invalid mark symbol");meta.put("symbol",symbol);}
+        if(!symbol.isEmpty()&&!"mark".equals(symbol)){if(!symbol.matches("[a-zA-Z0-9-]{1,30}"))throw new JSONException("Invalid mark symbol");meta.put("symbol",symbol);}
         String from=item.optString("from","").trim();
         if(!from.isEmpty())meta.put("from",from.substring(0,Math.min(200,from.length())));
         if(item.optBoolean("sent",false))meta.put("sent",true);
+        String share=item.optString("share","");
+        if(!share.isEmpty()){if(!share.matches("[0-9a-z]{3}"))throw new JSONException("Invalid share id");meta.put("share",share);}
+        long expires=item.optLong("expires",0);
+        if(expires>0)meta.put("expires",expires);
+        JSONArray targets=item.optJSONArray("sentTo"),kept=new JSONArray();
+        if(targets!=null)for(int i=0;i<targets.length()&&kept.length()<20;i++){
+            JSONObject t=targets.optJSONObject(i);if(t==null)continue;
+            kept.put(new JSONObject().put("radio",t.optString("radio")).put("device",t.optString("device")).put("channel",t.optInt("channel",-1)).put("peer",t.optString("peer")));
+        }
+        if(kept.length()>0)meta.put("sentTo",kept);
         return meta;
+    }
+    /** Received marks and shapes whose sender set an expiry time are removed once it passes. */
+    void pruneExpired(long now) throws JSONException {
+        JSONArray all=items();
+        for(int i=0;i<all.length();i++){JSONObject item=all.getJSONObject(i);long expires=item.optLong("expires",0);
+            if(expires>0&&expires<now&&!item.optString("radio").isEmpty())delete(item.getString("id"));}
     }
     void put(JSONObject item,boolean imported) throws JSONException {
         String id=item.getString("id"),kind=item.getString("kind"),title=item.getString("title").trim();
@@ -230,7 +249,7 @@ final class MapData {
     private static void validatePoint(JSONArray point) throws JSONException {
         if(point.length()!=2||!valid(point.getDouble(1),point.getDouble(0)))throw new JSONException("Invalid map coordinates");
     }
-    JSONObject snapshot() throws JSONException {prune();return new JSONObject().put("nodes",nodes()).put("positions",positions("","","",0,0)).put("sharedPositions",MapLocationHistory.read(db())).put("routeBreaks",MapLocationHistory.breaks(db())).put("heard",heardEvents()).put("items",items()).put("alerts",alerts()).put("geofenceNodes",geofenceNodeSettings());}
+    JSONObject snapshot() throws JSONException {prune();pruneExpired(System.currentTimeMillis());return new JSONObject().put("nodes",nodes()).put("positions",positions("","","",0,0)).put("sharedPositions",MapLocationHistory.read(db())).put("routeBreaks",MapLocationHistory.breaks(db())).put("heard",heardEvents()).put("items",items()).put("alerts",alerts()).put("geofenceNodes",geofenceNodeSettings());}
     JSONObject backup() throws JSONException {
         prune();
         JSONArray fences=new JSONArray();try(Cursor c=db().rawQuery("SELECT item,radio,device,node,inside FROM map_geofence_state",null)){

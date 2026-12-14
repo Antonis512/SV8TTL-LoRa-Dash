@@ -19,14 +19,14 @@ function mapShapePoints(geometry){
   }
   return points;
 }
-function mapShapeData(item){
-  const code=item.kind==='geofence'?'G':item.geometry.type==='Polygon'?'A':'L';
+function mapShapeData(item,expires=0){
+  const code=(item.kind==='geofence'?'G':item.geometry.type==='Polygon'?'A':'L')+(expires>0?',x'+mapExpiryCode(expires):'');
   const name=Array.from(String(item.title||'').replace(/\|/g,'/').replace(/[\u0000-\u001f\u007f]/g,' ').trim()).slice(0,60).join('');
   return code+'|'+name+'|'+mapShapePolyline(mapShapePoints(item.geometry));
 }
 // Same split as MapShapeShare.messages: by UTF-8 bytes, never next to a space.
-function mapShapeMessages(item,limit,id='xxx'){
-  const data=Array.from(mapShapeData(item)),room=limit-mapShapeBytes(`ov:${id}:1/1:`);
+function mapShapeMessages(item,limit,id='xxx',expires=0){
+  const data=Array.from(mapShapeData(item,expires)),room=limit-mapShapeBytes(`ov:${id}:1/1:`);
   if(room<8)return [];
   const chunks=[];let start=0;
   while(start<data.length){
@@ -37,11 +37,11 @@ function mapShapeMessages(item,limit,id='xxx'){
   }
   return chunks.map((chunk,i)=>`ov:${id}:${i+1}/${chunks.length}:${chunk}`);
 }
-function mapShapeBudget(item,device,direct){
+function mapShapeBudget(item,device,direct,expires=0){
   if(!item||!device)return {fits:false,text:''};
   const limit=Number(device[direct?'directTextLimit':'channelTextLimit'])||(device.radio==='mt'?200:0);
   if(!limit)return {fits:false,text:tr('Wait for the radio’s message limit.')};
-  const count=mapShapeMessages(item,limit).length,points=mapShapePoints(item.geometry).length;
+  const count=mapShapeMessages(item,limit,item.share||'xxx',expires).length,points=mapShapePoints(item.geometry).length;
   if(count>MAP_SHAPE_MAX_MESSAGES)return {fits:false,count,text:trTemplate('Needs ${count} messages for ${points} points; the most is ${max}. Remove some points.',[count,points,MAP_SHAPE_MAX_MESSAGES])};
   return {fits:count>0,count,text:count===1?trTemplate('Needs 1 message · ${points} points',[points]):trTemplate('Needs ${count} messages · ${points} points · sent one after another',[count,points])};
 }
@@ -49,18 +49,19 @@ function mapShapeBudget(item,device,direct){
 // "Send by radio" block under the Overlays and Geofences tools.
 function mapShapeSendControls(host,kind){
   host.appendChild(mapText('h3',tr(kind==='geofence'?'Send geofence by radio':'Send overlay by radio')));
-  host.appendChild(mapText('p',tr('The name and points go as text messages on a channel or to a contact. MeshCore and Meshtastic both work. A received geofence starts with alerts off.')));
+  host.appendChild(mapText('p',tr('The name and points go as text messages on a channel or to a contact. MeshCore and Meshtastic both work. A received geofence starts with alerts off. Sending again updates it for everyone who received it.')));
   const shape=mapSelect(host,kind==='geofence'?'Saved geofence':'Saved overlay',[]);shape.id='map-send-shape';
   const radio=mapSelect(host,'Sending radio',[]);
   const mode=mapSelect(host,'Destination',[['channel',tr('Channel')],['direct',tr('Direct message')]]);
   const channel=mapSelect(host,'Channel',[]);
   const peer=mapSelect(host,'Recipient',[]);
+  const expiry=mapExpirySelect(host);
   const budget=mapText('p','');budget.id='map-shape-budget';budget.setAttribute('role','status');
   const button=mapButton(host,'',()=>{
-    const cost=mapShapeBudget(mapData.items.find(i=>i.id===shape.value),[state?.mt,state?.mc].find(r=>r?.key===radio.value),mode.value==='direct');
+    const cost=mapShapeBudget(mapData.items.find(i=>i.id===shape.value),[state?.mt,state?.mc].find(r=>r?.key===radio.value),mode.value==='direct',mapExpiryAt(expiry));
     if(!cost.fits)return;
     const direct=mode.value==='direct';
-    AndroidBridge.sendMapShape(shape.value,radio.value,direct?-1:Number(channel.value),direct?peer.value:'');
+    AndroidBridge.sendMapShape(shape.value,radio.value,direct?-1:Number(channel.value),direct?peer.value:'',Number(expiry.value));
   });
   host.appendChild(budget);
   function update(){
@@ -77,22 +78,23 @@ function mapShapeSendControls(host,kind){
     channel.parentElement.hidden=direct;peer.parentElement.hidden=!direct;
     const contacts=direct&&selected?selected.nodes.filter(n=>nodeMessageable(selected.radio,n)):[];
     mapChoices(peer,[['',tr('Choose a recipient')],...contacts.map(n=>[n.id,(n.name||n.id)+(n.name&&n.name!==n.id?' · '+n.id:'')])]);
-    const cost=mapShapeBudget(mapData.items.find(i=>i.id===shape.value),selected,direct);
+    const cost=mapShapeBudget(mapData.items.find(i=>i.id===shape.value),selected,direct,mapExpiryAt(expiry));
     budget.textContent=cost.text;budget.classList.toggle('map-budget-over',!!cost.text&&!cost.fits);
     button.textContent=cost.count>1?trTemplate('Send ${count} messages',[cost.count]):tr('Send by radio');
     button.disabled=!shape.value||!selected||(direct?!peer.value:channel.value==='')||!cost.fits;
   }
-  shape.onchange=radio.onchange=mode.onchange=channel.onchange=peer.onchange=update;
+  shape.onchange=radio.onchange=mode.onchange=channel.onchange=peer.onchange=expiry.onchange=update;
   shape.refreshTargets=update;
   update();
 }
 
 // Chat shows shape parts as a short line instead of the encoded text.
 function mapShapeChatText(text){
+  if(/^mx:[0-9a-z]{3}$/.test(text||''))return '🗑 '+tr('Removed a shared map item');
   const part=/^ov:[0-9a-z]{3}:([1-9])\/([1-9]):(.+)$/u.exec(text||'');
   if(!part)return null;
   const [,index,count,chunk]=part;
-  const head=index==='1'?/^([LAG])\|([^|]*)\|/.exec(chunk):null;
+  const head=index==='1'?/^([LAG])(?:,[^|]*)?\|([^|]*)\|/.exec(chunk):null;
   const kinds={L:'Line',A:'Area',G:'Geofence'};
   const label=head?tr(kinds[head[1]])+' «'+head[2]+'»':tr('Map shape');
   return '🗺 '+label+' · '+trTemplate('part ${index} of ${count}',[index,count]);

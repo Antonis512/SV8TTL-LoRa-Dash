@@ -51,6 +51,11 @@ public class MapShapeShareSmoke {
   JSONArray outer=shape.geometry.getJSONArray("coordinates").getJSONArray(0);
   check(outer.length()==6&&outer.getJSONArray(0).toString().equals(outer.getJSONArray(5).toString()),"ring closed again");
   check(MapShapeShare.decode("L|Road|"+MapShapeShare.encodePoints(sample)).geometry.getString("type").equals("LineString"),"line");
+  // Expiry and unknown options in the kind field.
+  String timed=MapShapeShare.data("overlay","LineString","Road",sample,1_800_000_000_000L);
+  check(timed.startsWith("L,x"+Long.toString(30_000_000L,36)+"|Road|"),"expiry option "+timed);
+  check(MapShapeShare.decode(timed).expires==1_800_000_000_000L,"expiry decoded");
+  check(MapShapeShare.decode("L,q7,x"+Long.toString(30_000_000L,36)+"|Road|"+MapShapeShare.encodePoints(sample)).expires==1_800_000_000_000L,"unknown options ignored");
   for(String bad:new String[]{"A|x|_p~iF~ps|U","X|x|_p~iF~ps|U_ulLnnqC","G||_p~iF~ps|U_ulLnnqC_mqNvxq`@","G|x|_p~iF~ps|"}){
    boolean failed=false;try{MapShapeShare.decode(bad);}catch(RuntimeException e){failed=true;}check(failed,"rejects "+bad);
   }

@@ -55,7 +55,8 @@ interface RadioProtocol {
         default void channelPath(int channel,long timestamp,String text,String[] path,int snr,int rssi) {}
         default void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted) {}
         default void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted,long receivedAt,int channel) {waypoint(sender,waypointId,name,description,latitude,longitude,deleted);}
-        default void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted,long receivedAt,int channel,int icon) {waypoint(sender,waypointId,name,description,latitude,longitude,deleted,receivedAt,channel);}
+        /** expire: Meshtastic waypoint expiry in Unix seconds, 0 for none (1 means deleted). */
+        default void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted,long receivedAt,int channel,int icon,long expire) {waypoint(sender,waypointId,name,description,latitude,longitude,deleted,receivedAt,channel);}
 
     }
     default boolean transferReady(){return true;}
@@ -255,9 +256,10 @@ final class MeshtasticProtocol implements RadioProtocol {
         return "mark";
     }
     byte[] waypointCommand(String markId,String name,String description,double lat,double lon,int channel,String peer){
-        return waypointCommand(markId,name,description,lat,lon,channel,peer,0);
+        return waypointCommand(markId,name,description,lat,lon,channel,peer,0,0);
     }
-    byte[] waypointCommand(String markId,String name,String description,double lat,double lon,int channel,String peer,int icon){
+    /** expire: Unix seconds after which apps drop the waypoint; 1 deletes it now; 0 never. */
+    byte[] waypointCommand(String markId,String name,String description,double lat,double lon,int channel,String peer,int icon,long expire){
         if((connectivityAdmin.blocked()||loraAdmin.blocked()))throw new IllegalArgumentException("Wait for the settings operation, or reconnect to check it.");
         if(!MapData.valid(lat,lon)||channel<0||channel>7)throw new IllegalArgumentException("Invalid mark position or channel");
         if(name.length()>30||description.length()>100)throw new IllegalArgumentException("Mark name must be at most 30 characters and description at most 100");
@@ -271,6 +273,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         ProtoWire.Writer waypointWriter=new ProtoWire.Writer().varint(1,waypointId)
                 .fixed32(2,(int)Math.round(lat*1e7)).fixed32(3,(int)Math.round(lon*1e7))
                 .bytes(6,name.getBytes(StandardCharsets.UTF_8)).bytes(7,description.getBytes(StandardCharsets.UTF_8));
+        if(expire!=0)waypointWriter.varint(4,expire);
         if(icon!=0)waypointWriter.fixed32(8,icon);
         byte[] waypoint=waypointWriter.build();
         byte[] data=new ProtoWire.Writer().varint(1,8).bytes(2,waypoint).build();
@@ -740,7 +743,7 @@ final class MeshtasticProtocol implements RadioProtocol {
             }
             double latitude=lat/1e7,longitude=lon/1e7;
             if(id!=0&&(expires==1||MapData.valid(latitude,longitude))){
-                events.waypoint(sender,id,name,description,latitude,longitude,expires==1,receivedAt,channel,icon);
+                events.waypoint(sender,id,name,description,latitude,longitude,expires==1,receivedAt,channel,icon,expires);
                 if(expires!=1&&from!=myNode&&(to==myNode||to==0xffffffffL)){
                     String title=name.trim().replace('|',' ').replace('\n',' ').replace('\r',' ');
                     String location=String.format(java.util.Locale.ROOT,"m:%.7f,%.7f|%s|poi",latitude,longitude,title.isEmpty()?"Location":title);

@@ -35,7 +35,7 @@ const shots=process.env.MAP_SHAPE_SHOTS||'';
       const send=page.locator('#map-tool-panel button').last();
       assert.equal(await send.isDisabled(),false);
       await send.click();
-      assert.deepEqual(await page.evaluate(()=>sent.at(-1)),['g1','mc-key',0,'']);
+      assert.deepEqual(await page.evaluate(()=>sent.at(-1)),['g1','mc-key',0,'',0]);
       await page.locator('#map-send-shape').selectOption('g2');
       assert.match(await budget.innerText(),language==='en'?/Needs \d+ messages for 200 points; the most is 5/:/το μέγιστο είναι 5/);
       assert.equal(await send.isDisabled(),true);

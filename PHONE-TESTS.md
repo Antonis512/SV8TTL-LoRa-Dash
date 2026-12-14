@@ -242,7 +242,7 @@ Select five destinations across receivers and channel/DM types. Confirm a sixth 
 
 Disconnect all radios and restart the app. In Nodes, choose each remembered receiver and inspect its saved nodes, including old/unknown hearing times. In Map, choose offline receivers and inspect retained positions. Saved-only nodes must not expose radio-send actions. Contacts UI should remain unchanged. Verify system bars, keyboard and display cutout on the Samsung A05s with both navigation modes.
 
-Automated verification: three-part/grapheme boundaries, five-destination selection and atomic set loading, cooldown clock/reboot logic, focused browser UI checks, Contacts regression checks, and Android instrumentation covering saved chain limits and per-receiver node persistence. A successful build or emulator run does not establish physical RF behavior. See [ping assessment](PING-ASSESSMENT.md) for the proposed, unimplemented Meshtastic ping.
+Automated verification: three-part/grapheme boundaries, five-destination selection and atomic set loading, cooldown clock/reboot logic, focused browser UI checks, Contacts regression checks, and Android instrumentation covering saved chain limits and per-receiver node persistence. A successful build or emulator run does not establish physical RF behavior. See [ping assessment](docs/notes/PING-ASSESSMENT.md) for the proposed, unimplemented Meshtastic ping.
 
 # 0.10.23 — Meshtastic traceroute allowance
 

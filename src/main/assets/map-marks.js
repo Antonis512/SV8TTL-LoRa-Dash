@@ -35,11 +35,23 @@ function markSymbolLabel(symbol){
 function markSymbolCode(symbol){const fn=markFunction(symbol);return (MARK_SYMBOL_CODES[markAffiliation(symbol)]||'')+(fn&&markAffiliation(symbol)!=='mark'?fn[1]:'');}
 // Meshtastic waypoints carry the affiliation as an emoji icon; the type goes first in the description.
 function markWaypointDescription(item){
-  const fn=markFunction(markSymbol(item)),text=String(item.description||'');
+  const fn=markFunction(markShownSymbol(item)),text=String(item.description||'');
   return fn?('['+fn[2]+'] '+text).trim():text;
 }
 // Marks that went over LoRa (received, or sent from here) and marks with a
 // chosen symbol get the shared pin and label; plain local marks keep 📍.
+// Tactical Mode (Config) turns on the military-style symbols and ATAK exchange; off, every mark shows as a plain pin.
+function tacticalMode(){return typeof state!=='undefined'&&!!state?.tacticalMode;}
+function markShownSymbol(item){return tacticalMode()?markSymbol(item):'mark';}
+let tacticalShown=null;
+function toggleTacticalMode(){AndroidBridge.setTacticalMode(!tacticalMode());}
+window.syncTacticalMode=enabled=>{
+  const button=document.getElementById('tactical-config-button');
+  if(button)button.firstElementChild.textContent=tr(enabled?'Disable Tactical Mode':'Enable Tactical Mode');
+  if(tacticalShown===enabled)return;tacticalShown=enabled;
+  document.getElementById('map-mark-symbol')?.onchange?.();
+  if(typeof renderMap==='function'&&typeof mapView!=='undefined'&&mapView)renderMap();
+};
 function markUsesSymbol(item){return !!(item.radio||item.sent||markSymbol(item)!=='mark');}
 
 function markClosedLabels(){try{return new Set(JSON.parse(localStorage.getItem('mapMarkLabelsClosed')||'[]'));}catch{return new Set();}}
@@ -53,7 +65,7 @@ function markDetails(item){
   if(item.description)box.appendChild(mapText('div',item.description));
   const [lon,lat]=item.geometry.coordinates;
   const source=item.from?tr('Shared by')+' '+item.from:item.sent?tr('Sent by radio'):tr('Saved mark');
-  box.appendChild(mapText('small',[markSymbolLabel(markSymbol(item)),source,lat.toFixed(5)+', '+lon.toFixed(5)].join(' · ')));
+  box.appendChild(mapText('small',[markSymbolLabel(markShownSymbol(item)),source,lat.toFixed(5)+', '+lon.toFixed(5)].join(' · ')));
   if(item.expires)box.appendChild(mapText('small',tr('Removed on')+' '+mapDate(item.expires)));
   return box;
 }
@@ -114,7 +126,7 @@ function markSendBudget(item,device,direct,expires=0){
       :trTemplate('Too long for Meshtastic: name ${name}/30 · description ${text}/100 characters. Shorten it.',[name,text])};
   }
   const limit=Number(device[direct?'directTextLimit':'channelTextLimit'])||0;
-  const [lon,lat]=item.geometry.coordinates,used=markBytes(markWireText(lat,lon,item.title,markSymbol(item),item.description,item.share||'xxx',expires));
+  const [lon,lat]=item.geometry.coordinates,used=markBytes(markWireText(lat,lon,item.title,markShownSymbol(item),item.description,item.share||'xxx',expires));
   if(!limit)return {fits:false,text:tr('Wait for the radio’s message limit.')};
   const fits=used<=limit;
   return {fits,text:fits?trTemplate('Uses 1 radio message · ${used} of ${limit} bytes',[used,limit])

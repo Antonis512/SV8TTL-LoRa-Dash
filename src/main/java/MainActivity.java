@@ -449,6 +449,8 @@ public final class MainActivity extends Activity {
         String choice=prefs.getString("bluetooth_enable_choice",BLUETOOTH_ASK);
         return BLUETOOTH_ALWAYS.equals(choice)||BLUETOOTH_NEVER.equals(choice)?choice:BLUETOOTH_ASK;
     }
+    /** Tactical Mode (Config): ATAK exchange and military-style map symbols. Off by default. */
+    boolean tacticalMode() {return getPreferences(0).getBoolean("tactical_mode",false);}
     private void setBluetoothEnableChoiceValue(String choice) {
         if(!BLUETOOTH_ALWAYS.equals(choice)&&!BLUETOOTH_NEVER.equals(choice))choice=BLUETOOTH_ASK;
         getPreferences(0).edit().putString("bluetooth_enable_choice",choice).remove("skip_bluetooth_enable_prompt").apply();
@@ -1754,6 +1756,7 @@ public final class MainActivity extends Activity {
                 }catch(JSONException error){debug("Invalid radio waypoint ignored");}
             });
         }
+        @Override public boolean atakEnabled(){return tacticalMode();}
         final AtakFountain.Receiver fountainReceiver=new AtakFountain.Receiver();
         final Map<Integer,FountainSend> fountainSends=new java.util.HashMap<>();
         /** A long CoT event for ATAK sent in several packets; more are sent only when an ATAK receiver asks for them. */
@@ -2773,6 +2776,9 @@ public final class MainActivity extends Activity {
                 }
                 publish();
             });
+        }
+        @JavascriptInterface public void setTacticalMode(boolean enabled) {
+            main.post(() -> {getPreferences(0).edit().putBoolean("tactical_mode",enabled).apply();publish();sendMapData();});
         }
         @JavascriptInterface public void setBluetoothEnableChoice(String choice) {
             main.post(() -> {setBluetoothEnableChoiceValue(choice);publish();});
@@ -4037,6 +4043,8 @@ public final class MainActivity extends Activity {
             if(mark==null||!"mark".equals(mark.optString("kind")))throw new IllegalArgumentException("Select a saved mark");
             JSONArray coords=mark.getJSONObject("geometry").getJSONArray("coordinates");double lon=coords.getDouble(0),lat=coords.getDouble(1);
             String name=mark.getString("title"),description=mark.optString("description",""),symbol=mark.optString("symbol","mark");
+            // Without Tactical Mode a mark goes out as a plain pin (no military symbol); its saved symbol stays on this phone.
+            if(!tacticalMode())symbol="mark";
             if(!MapData.valid(lat,lon))throw new IllegalArgumentException("Mark needs valid coordinates");
             String share=mark.optString("share","");if(share.isEmpty())share=MapShapeShare.newId();
             long expires=expiryAt(expiryMinutes);int target=direct?-1:channel;
@@ -4054,15 +4062,16 @@ public final class MainActivity extends Activity {
             s.sendTracked(packet);markSent(mark,s,target,direct?peer:"",share,expires);
             // Also as a CoT event, so ATAK users with the Meshtastic plugin see it; a long one goes in parts.
             byte[] cot=CotMarker.compress(CotMarker.event(CotMarker.uid(s.ownId,share),symbol,lat,lon,name,description,System.currentTimeMillis(),expires));
-            String atak;
-            if(cot.length<=CotMarker.MAX_BYTES){
+            String atak="";
+            if(!tacticalMode()){}
+            else if(cot.length<=CotMarker.MAX_BYTES){
                 s.send(((MeshtasticProtocol)s.protocol).dataCommand(CotMarker.PORT,cot,channel,direct?peer:""));
                 atak=ui("Also sent for ATAK.");
             }else if(AtakFountain.blocks(cot.length+1)<=AtakFountain.MAX_MARK_BLOCKS){
                 int parts=s.sendFountain(AtakFountain.typed(AtakFountain.TYPE_COT,cot),channel,direct?peer:"");
                 atak=ui("Also sent for ATAK in parts: ")+parts;
             }else atak=ui("Too long for ATAK: ")+cot.length+" bytes";
-            nodeActionResult(ui("Mark sent to the Meshtastic radio. Mesh delivery is not guaranteed.")+" "+atak);
+            nodeActionResult(ui("Mark sent to the Meshtastic radio. Mesh delivery is not guaranteed.")+(atak.isEmpty()?"":" "+atak));
         }catch(Exception error){nodeActionResult(ui("Could not send mark: ")+error.getMessage());}
     }
     /** Sends an overlay or geofence as up to MapShapeShare.MAX_MESSAGES paced text messages. */
@@ -4142,7 +4151,7 @@ public final class MainActivity extends Activity {
                     if(direct&&recipient==null)throw new IllegalArgumentException(ui("Choose a messageable contact on this radio"));
                     JSONArray c=item.getJSONObject("geometry").getJSONArray("coordinates");
                     s.sendTracked(((MeshtasticProtocol)s.protocol).waypointCommand(id,item.getString("title"),"",c.getDouble(1),c.getDouble(0),direct?recipient.channel:channel,peer,0,1));
-                    s.send(((MeshtasticProtocol)s.protocol).dataCommand(CotMarker.PORT,CotMarker.compress(CotMarker.delete(CotMarker.uid(s.ownId,share),System.currentTimeMillis())),direct?recipient.channel:channel,peer));
+                    if(tacticalMode())s.send(((MeshtasticProtocol)s.protocol).dataCommand(CotMarker.PORT,CotMarker.compress(CotMarker.delete(CotMarker.uid(s.ownId,share),System.currentTimeMillis())),direct?recipient.channel:channel,peer));
                 }else if(direct)nodeAction(s,peer,"dm",MeshCoreMarker.deleteText(share));
                 else sendMessage(s,channel,MeshCoreMarker.deleteText(share));
                 sent++;}
@@ -4280,7 +4289,7 @@ public final class MainActivity extends Activity {
             data.put("myNodes",myNodes).put("audioEnabled",getPreferences(0).getBoolean("message_audio",true));
             data.put("notificationSilences",notificationSilences());
             data.put("newNodeAlerts",getPreferences(0).getBoolean("new_node_alerts",true));
-            data.put("bluetoothEnableChoice",bluetoothEnableChoice());
+            data.put("bluetoothEnableChoice",bluetoothEnableChoice()).put("tacticalMode",tacticalMode());
             data.put("backgroundMessageNotifications",getPreferences(0).getBoolean("background_message_notifications",false))
                     .put("messageNotificationsAllowed",MessageNotifications.allowed(this));
             JSONObject sound=new JSONObject().put("mode",getPreferences(0).getString("sound_mode","separate"));

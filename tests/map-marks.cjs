@@ -26,7 +26,7 @@ const shots=process.env.MAP_MARK_SHOTS||'';
           {id:'own-1',kind:'mark',title:'Local note',description:'',geometry:point(23.7240,37.9800),enabled:true,created:Date.now(),edited:Date.now()},
           {id:'own-2',kind:'mark',title:'Friendly post',description:'Team B',symbol:'friendly',geometry:point(23.7300,37.9815),enabled:true,created:Date.now(),edited:Date.now()}
         ];
-        state={mc:{key:'mc-key',radio:'mc',connected:true,loading:false,ownName:'Base',channelTextLimit:40,directTextLimit:138,channels:[{index:0,name:'Public',private:false},{index:1,name:'Team',private:true}],nodes:[]}};
+        state={tacticalMode:true,mc:{key:'mc-key',radio:'mc',connected:true,loading:false,ownName:'Base',channelTextLimit:40,directTextLimit:138,channels:[{index:0,name:'Public',private:false},{index:1,name:'Team',private:true}],nodes:[]}};
         mapMode='offline';switchTab('map');onMapData({items});mapTool('mark');
       },language);
       await page.waitForFunction(()=>mapStyleReady);

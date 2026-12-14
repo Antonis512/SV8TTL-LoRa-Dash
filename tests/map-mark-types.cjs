@@ -21,7 +21,7 @@ const shots=process.env.MAP_MARK_SHOTS||'';
           {id:'b',kind:'mark',title:'Drone seen',description:'',symbol:'hostile-drone',from:'Alpha · MeshCore',radio:'mc',device:'aa',geometry:point(23.7270,37.9850),enabled:true,created:Date.now(),edited:Date.now()},
           {id:'c',kind:'mark',title:'Odd',description:'',symbol:'friendly-cat',geometry:point(23.7240,37.9800),enabled:true,created:Date.now(),edited:Date.now()}
         ];
-        state={mt:{key:'mt-key',radio:'mt',connected:true,loading:false,ownName:'Base',channels:[{index:1,name:'Team',private:true}],nodes:[]}};
+        state={tacticalMode:true,mt:{key:'mt-key',radio:'mt',connected:true,loading:false,ownName:'Base',channels:[{index:1,name:'Team',private:true}],nodes:[]}};
         mapMode='offline';switchTab('map');onMapData({items});mapTool('mark');
       },language);
       await page.waitForFunction(()=>mapStyleReady);
@@ -64,6 +64,20 @@ const shots=process.env.MAP_MARK_SHOTS||'';
         await page.locator('#map-mark-symbol').scrollIntoViewIfNeeded();
         await page.screenshot({path:path.join(shots,`mark-type-panel-${language}-${width}.png`)});
       }
+      // Tactical Mode off (the default): no Symbol/Type fields, every mark is a plain pin, no type tag on the wire.
+      await page.evaluate(()=>{state.tacticalMode=false;syncTacticalMode(false);});
+      assert.equal(await page.locator('#map-mark-symbol').isVisible(),false);assert.equal(await page.locator('#map-mark-type').isVisible(),false);
+      assert.equal(await page.locator('.map-mark-friendly, .map-mark-hostile').count(),0);
+      assert.equal(await page.evaluate(()=>markWaypointDescription({symbol:'friendly-medical',description:'Tent'})),'Tent');
+      assert.equal(await page.locator('#tactical-config-button strong').textContent(),t('Enable Tactical Mode','Ενεργοποίηση Τακτικής Λειτουργίας'));
+      // Editing a typed mark while off keeps its saved symbol.
+      await page.evaluate(()=>{window.saved=[];AndroidBridge.saveMapItem=json=>saved.push(JSON.parse(json));editMapItem(mapData.items[0]);});
+      await page.locator('#map-mark-save').click();
+      assert.equal(await page.evaluate(()=>saved.at(-1).symbol),'friendly-medical');
+      await page.evaluate(()=>{state.tacticalMode=true;syncTacticalMode(true);});
+      assert.equal(await page.locator('#map-mark-symbol').isVisible(),true);
+      assert.equal(await page.locator('#tactical-config-button strong').textContent(),t('Disable Tactical Mode','Απενεργοποίηση Τακτικής Λειτουργίας'));
+      assert.equal(await page.locator('.map-mark-friendly').count(),1);
       assert.deepEqual(errors,[]);
       await page.close();
     }

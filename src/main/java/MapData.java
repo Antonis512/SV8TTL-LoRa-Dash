@@ -117,9 +117,26 @@ final class MapData {
         }return out;
     }
     JSONArray items() throws JSONException {
-        JSONArray out=new JSONArray();try(Cursor c=db().rawQuery("SELECT id,kind,title,description,geometry,enabled,radio,device,channel,created,edited FROM map_items ORDER BY edited DESC",null)){
-            while(c.moveToNext())out.put(new JSONObject().put("id",c.getString(0)).put("kind",c.getString(1)).put("title",c.getString(2)).put("description",c.getString(3)).put("geometry",new JSONObject(c.getString(4))).put("enabled",c.getInt(5)!=0).put("radio",c.getString(6)).put("device",c.getString(7)).put("channel",c.getInt(8)).put("created",c.getLong(9)).put("edited",c.getLong(10)));
+        JSONArray out=new JSONArray();try(Cursor c=db().rawQuery("SELECT id,kind,title,description,geometry,enabled,radio,device,channel,created,edited,meta FROM map_items ORDER BY edited DESC",null)){
+            while(c.moveToNext()){
+                JSONObject item=new JSONObject().put("id",c.getString(0)).put("kind",c.getString(1)).put("title",c.getString(2)).put("description",c.getString(3)).put("geometry",new JSONObject(c.getString(4))).put("enabled",c.getInt(5)!=0).put("radio",c.getString(6)).put("device",c.getString(7)).put("channel",c.getInt(8)).put("created",c.getLong(9)).put("edited",c.getLong(10));
+                JSONObject meta;try{meta=new JSONObject(c.getString(11));}catch(JSONException bad){meta=new JSONObject();}
+                for(String key:META_KEYS)if(meta.has(key))item.put(key,meta.get(key));
+                out.put(item);
+            }
         }return out;
+    }
+    /** Extra item fields kept in the meta column: mark symbol, who shared it over radio, and whether it was sent. */
+    static final String[] META_KEYS={"symbol","from","sent"};
+    static final java.util.List<String> SYMBOLS=java.util.Arrays.asList("mark","friendly","hostile","neutral","unknown");
+    static JSONObject meta(JSONObject item) throws JSONException {
+        JSONObject meta=new JSONObject();
+        String symbol=item.optString("symbol","");
+        if(!symbol.isEmpty()&&!"mark".equals(symbol)){if(!SYMBOLS.contains(symbol))throw new JSONException("Invalid mark symbol");meta.put("symbol",symbol);}
+        String from=item.optString("from","").trim();
+        if(!from.isEmpty())meta.put("from",from.substring(0,Math.min(200,from.length())));
+        if(item.optBoolean("sent",false))meta.put("sent",true);
+        return meta;
     }
     void put(JSONObject item,boolean imported) throws JSONException {
         String id=item.getString("id"),kind=item.getString("kind"),title=item.getString("title").trim();
@@ -130,7 +147,7 @@ final class MapData {
         if(geometry.toString().length()>100000)throw new JSONException("Map item is too large");
         long now=System.currentTimeMillis(),created=item.optLong("created",now),edited=item.optLong("edited",now);
         if(imported)try(Cursor c=db().rawQuery("SELECT edited FROM map_items WHERE id=?",new String[]{id})){if(c.moveToFirst()&&c.getLong(0)>=edited)return;}
-        ContentValues v=new ContentValues();v.put("id",id);v.put("kind",kind);v.put("title",title);v.put("description",item.optString("description","").substring(0,Math.min(2000,item.optString("description","").length())));v.put("geometry",geometry.toString());v.put("enabled",item.optBoolean("enabled",true)?1:0);v.put("radio",item.optString("radio",""));v.put("device",item.optString("device",""));v.put("channel",item.optInt("channel",-1));v.put("created",created);v.put("edited",edited);db().insertWithOnConflict("map_items",null,v,SQLiteDatabase.CONFLICT_REPLACE);
+        ContentValues v=new ContentValues();v.put("id",id);v.put("kind",kind);v.put("title",title);v.put("description",item.optString("description","").substring(0,Math.min(2000,item.optString("description","").length())));v.put("geometry",geometry.toString());v.put("enabled",item.optBoolean("enabled",true)?1:0);v.put("radio",item.optString("radio",""));v.put("device",item.optString("device",""));v.put("channel",item.optInt("channel",-1));v.put("created",created);v.put("edited",edited);v.put("meta",meta(item).toString());db().insertWithOnConflict("map_items",null,v,SQLiteDatabase.CONFLICT_REPLACE);
     }
     void delete(String id){db().delete("map_items","id=?",new String[]{id});db().delete("map_geofence_state","item=?",new String[]{id});db().delete("map_shared_positions","stream=?",new String[]{id});}
     void deleteSharedRoute(JSONObject route)throws JSONException{

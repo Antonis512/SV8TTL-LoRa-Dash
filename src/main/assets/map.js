@@ -21,7 +21,7 @@ const mapDate=t=>t?new Date(t).toLocaleString(undefined,{hourCycle:'h23'}):'Unkn
 const mapMoment=value=>value?new Date(value).getTime():0;
 const mapText=(tag,content,cls='')=>{const e=document.createElement(tag);e.textContent=content;if(cls)e.className=cls;return e;};
 function mapButton(parent,label,action){const b=mapText('button',label);b.type='button';b.onclick=action;parent.appendChild(b);return b;}
-function mapLabel(parent,title,control){const l=mapText('label',title);l.appendChild(control);parent.appendChild(l);return control;}
+function mapLabel(parent,title,control){const l=mapText('label',tr(title));l.appendChild(control);parent.appendChild(l);return control;}
 function mapInput(parent,title,value='',type='text'){const e=document.createElement('input');e.className='form-input';e.type=type;e.value=value;return mapLabel(parent,title,e);}
 function mapChoices(menu,entries){
   const previous=menu.value;
@@ -317,8 +317,13 @@ function renderMap(){
   const sharedStreams=new Set((mapData.sharedPositions||[]).map(p=>p.stream));
   for(const item of mapData.items.filter(i=>i.kind==='mark'&&i.enabled&&!sharedStreams.has(i.id))){
     const [lon,lat]=item.geometry.coordinates;if(!Number.isFinite(lon)||!Number.isFinite(lat))continue;
-    const pin=mapText('span','📍');pin.style.fontSize='23px';const popup=document.createElement('div');popup.appendChild(mapText('strong',item.title));popup.appendChild(mapText('div',item.description||tr('Saved mark')));
-    mapMarkers.push(new maplibregl.Marker({element:pin}).setLngLat([lon,lat]).setPopup(new maplibregl.Popup({offset:15}).setDOMContent(popup)).addTo(mapView));
+    if(!markUsesSymbol(item)){
+      const pin=mapText('span','📍');pin.style.fontSize='23px';const popup=document.createElement('div');popup.appendChild(mapText('strong',item.title));popup.appendChild(mapText('div',item.description||tr('Saved mark')));
+      mapMarkers.push(new maplibregl.Marker({element:pin}).setLngLat([lon,lat]).setPopup(new maplibregl.Popup({offset:15}).setDOMContent(popup)).addTo(mapView));
+      continue;
+    }
+    const symbol=markSymbol(item),element=markElement(item,symbol);
+    mapMarkers.push(new maplibregl.Marker({element,anchor:symbol==='mark'?'bottom':'center'}).setLngLat([lon,lat]).addTo(mapView));
   }
   const sharedCount=renderSharedTrackMarkers();if(sharedCount)el('map-counts').textContent+=' · '+sharedCount+tr(' shared location track')+(sharedCount===1?'':'s');
   drawMapItems();drawDirectionalTracks();
@@ -516,7 +521,7 @@ function renderMapItems(){const host=el('map-items');host.replaceChildren();if(!
   for(const item of mapData.items){const row=document.createElement('div');row.className='map-item';row.appendChild(mapText('strong',item.title));row.appendChild(mapText('small',' · '+item.kind));
     const actions=mapText('div','','map-item-actions');mapButton(actions,tr('View'),()=>viewMapItem(item));
     if(item.kind==='geofence')mapButton(actions,hiddenFences.has(item.id)?tr('Show on map'):tr('Hide on map'),()=>setFenceVisible(item.id,hiddenFences.has(item.id)));
-    if(item.kind==='mark')mapButton(actions,tr('Send by radio'),()=>{mapTool('mark');el('map-send-mark').value=item.id;});
+    if(item.kind==='mark')mapButton(actions,tr('Send by radio'),()=>{mapTool('mark');el('map-send-mark').value=item.id;el('map-send-mark').refreshTargets();});
     if(item.kind!=='mark')mapButton(actions,item.kind==='geofence'?(item.enabled?tr('Disable alerts'):tr('Enable alerts')):(item.enabled?tr('Turn off'):tr('Turn on')),()=>AndroidBridge.toggleMapItem(item.id,!item.enabled));
     mapButton(actions,tr('Save file'),()=>AndroidBridge.exportMapItem(item.id));
     mapButton(actions,tr('Delete'),()=>{if(confirm(tr('Delete ')+item.title+'?'))AndroidBridge.deleteMapItem(item.id);});row.appendChild(actions);host.appendChild(row);
@@ -554,8 +559,8 @@ function renderPassiveActivity(){
 function mapTool(name){
   cancelMarkPosition();
   mapToolName=name;resetDraft();drawMapItems();for(const b of document.querySelectorAll('.map-tool-nav button'))b.classList.toggle('active',b.textContent===({passive:'Passive activity',active:'Ask positions',route:'Radio path',mark:'Marks',overlay:'Overlays',geofence:'Geofences'}[name]));
-  const host=el('map-tool-panel');host.replaceChildren();const title={passive:'Passive activity',active:'Ask nodes for positions',route:'Radio path',mark:'Marks',overlay:'Overlays',geofence:'Geofences'}[name];host.appendChild(mapText('h3',title));
-  const instruction=text=>host.appendChild(mapText('p',text));
+  const host=el('map-tool-panel');host.replaceChildren();const title={passive:'Passive activity',active:'Ask nodes for positions',route:'Radio path',mark:'Marks',overlay:'Overlays',geofence:'Geofences'}[name];host.appendChild(mapText('h3',tr(title)));
+  const instruction=text=>host.appendChild(mapText('p',tr(text)));
   if(name==='passive'){
     instruction('1. Connect a radio. 2. Leave it listening. 3. Incoming messages and position reports build this phone’s history without transmitting. Use Heard from/to above to review it.');
     const summary=mapText('p','');summary.id='map-passive-summary';host.appendChild(summary);renderPassiveActivity();
@@ -608,7 +613,9 @@ function mapTool(name){
     refresh();drawMapItems();
   }else if(name==='mark'){
     instruction('1. Tap a point on Map or enter coordinates. 2. Give it a name and save. 3. Optionally send an MT waypoint or an MC marker message to a channel or directly to a contact.');
+    instruction('The description is sent with the mark and shown in a label next to its pin. Tap the pin to hide or show the label.');
     const title=markInput(host,'Name','text'),desc=markInput(host,'Description','text');
+    const symbol=mapSelect(host,'Symbol',MARK_SYMBOLS.map(([value,label])=>[value,tr(label)]));symbol.id='map-mark-symbol';
     const lat=markInput(host,'Latitude','number'),lon=markInput(host,'Longitude','number');
     lat.step=lon.step='any';
     const position=mapText('p','');position.id='map-mark-position';position.setAttribute('role','status');
@@ -628,7 +635,7 @@ function mapTool(name){
     });
     host.appendChild(position);
     mapButton(host,tr('Save mark'),()=>{const latitude=Number(lat.value),longitude=Number(lon.value);if(!title.value.trim()||!lat.value||!lon.value||!Number.isFinite(latitude)||!Number.isFinite(longitude)||latitude<-90||latitude>90||longitude<-180||longitude>180){mapNotice(tr('Enter a name and valid latitude/longitude.'));return;}
-      AndroidBridge.saveMapItem(JSON.stringify({id:crypto.randomUUID(),kind:'mark',title:title.value.trim(),description:desc.value.trim(),geometry:{type:'Point',coordinates:[longitude,latitude]},enabled:true,created:Date.now(),edited:Date.now()}));});
+      AndroidBridge.saveMapItem(JSON.stringify({id:crypto.randomUUID(),kind:'mark',title:title.value.trim(),description:desc.value.trim(),symbol:symbol.value,geometry:{type:'Point',coordinates:[longitude,latitude]},enabled:true,created:Date.now(),edited:Date.now()}));});
     const mark=mapSelect(host,tr('Saved mark'),[]);mark.id='map-send-mark';
     const radio=mapSelect(host,tr('Sending radio'),[]);
     const mode=mapSelect(host,tr('Destination'),[['channel',tr('Channel')],['direct',tr('Direct message')]]);
@@ -638,6 +645,7 @@ function mapTool(name){
       const direct=mode.value==='direct';
       AndroidBridge.sendMapMark(mark.value,radio.value,direct?-1:Number(channel.value),direct?peer.value:'');
     });
+    const budget=mapText('p','');budget.id='map-mark-budget';budget.setAttribute('role','status');host.appendChild(budget);
     function updateTargets(){
       const radios=[state?.mt,state?.mc].filter(r=>r?.connected&&!r.loading);
       mapChoices(mark,mapData.items.filter(i=>i.kind==='mark').map(i=>[i.id,i.title]));
@@ -654,9 +662,11 @@ function mapTool(name){
       const contacts=direct&&selected?selected.nodes.filter(n=>nodeMessageable(selected.radio,n)):[];
       mapChoices(peer,[['',tr('Choose a recipient')],...contacts.map(n=>[n.id,(n.name||n.id)+(n.name&&n.name!==n.id?' · '+n.id:'')])]);
       button.textContent=selected?.radio==='mc'?tr('Send MC marker message'):tr('Send waypoint by radio');
-      button.disabled=!mark.value||!selected||(direct?!peer.value:channel.value==='');
+      const cost=markSendBudget(mapData.items.find(i=>i.id===mark.value),selected,direct);
+      budget.textContent=cost.text;budget.classList.toggle('map-budget-over',!!cost.text&&!cost.fits);
+      button.disabled=!mark.value||!selected||(direct?!peer.value:channel.value==='')||!cost.fits;
     }
-    radio.onchange=mode.onchange=peer.onchange=updateTargets;
+    radio.onchange=mode.onchange=peer.onchange=mark.onchange=channel.onchange=updateTargets;
     mark.refreshTargets=updateTargets;
     updateTargets();
   }else if(name==='overlay'||name==='geofence'){

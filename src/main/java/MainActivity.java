@@ -1630,7 +1630,7 @@ public final class MainActivity extends Activity {
                 JSONObject point=new JSONObject().put("type","Point")
                         .put("coordinates",new JSONArray().put(marker.longitude).put(marker.latitude));
                 JSONObject item=new JSONObject().put("id",id).put("kind","mark").put("title",tracking?"Location":marker.title)
-                        .put("description","Shared by "+name+" · MeshCore").put("geometry",point)
+                        .put("description",marker.note).put("from",name+" · MeshCore").put("symbol",marker.symbol).put("geometry",point)
                         .put("radio","mc").put("device",ownId).put("channel",channel).put("created",time).put("edited",time);
                 if(tracking)mapData.sharedLocation("mc",ownId,id,trackSender,name,channel,marker.latitude,marker.longitude,time);
                 mapData.put(item,true);
@@ -1641,6 +1641,9 @@ public final class MainActivity extends Activity {
             waypoint(sender,waypointId,name,description,latitude,longitude,deleted,System.currentTimeMillis()/1000,-1);
         }
         @Override public void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted,long receivedAt,int channel) {
+            waypoint(sender,waypointId,name,description,latitude,longitude,deleted,receivedAt,channel,0);
+        }
+        @Override public void waypoint(String sender,long waypointId,String name,String description,double latitude,double longitude,boolean deleted,long receivedAt,int channel,int icon) {
             int currentGeneration=generation;
             main.post(()->{
                 if(generation!=currentGeneration||meshcore||ownId.isEmpty())return;
@@ -1653,9 +1656,11 @@ public final class MainActivity extends Activity {
                         NodeEntry contact=knownNodes.get(sender);String label=contact==null||contact.name.isEmpty()?sender:contact.name;
                         mapData.sharedLocation("mt",ownId,itemId,sender,label,channel,latitude,longitude,time);
                     }
+                    NodeEntry from=knownNodes.get(sender);
                     JSONObject item=new JSONObject().put("id",itemId).put("kind","mark")
                             .put("title",name.trim().isEmpty()?"Waypoint from "+sender:name.trim())
-                            .put("description",description.trim().isEmpty()?"Shared by "+sender:description.trim()+" · Shared by "+sender)
+                            .put("description",description.trim()).put("symbol",MeshtasticProtocol.waypointSymbol(icon))
+                            .put("from",(from==null||from.name.isEmpty()?sender:from.name)+" · Meshtastic")
                             .put("geometry",new JSONObject().put("type","Point").put("coordinates",new JSONArray().put(longitude).put(latitude)))
                             .put("radio","mt").put("device",ownId).put("enabled",true)
                             .put("created",time).put("edited",time);
@@ -3794,20 +3799,26 @@ public final class MainActivity extends Activity {
             JSONObject mark=null;JSONArray items=mapData.items();for(int i=0;i<items.length();i++)if(id.equals(items.getJSONObject(i).getString("id"))){mark=items.getJSONObject(i);break;}
             if(mark==null||!"mark".equals(mark.optString("kind")))throw new IllegalArgumentException("Select a saved mark");
             JSONArray coords=mark.getJSONObject("geometry").getJSONArray("coordinates");double lon=coords.getDouble(0),lat=coords.getDouble(1);
-            String name=mark.getString("title"),description=mark.optString("description","");
+            String name=mark.getString("title"),description=mark.optString("description",""),symbol=mark.optString("symbol","mark");
             if(!MapData.valid(lat,lon))throw new IllegalArgumentException("Mark needs valid coordinates");
             if(s.meshcore){
-                String label=name.replace('|',' ').replace('\n',' ').replace('\r',' ').trim();
-                String marker=String.format(java.util.Locale.ROOT,"m:%.6f,%.6f|%s|poi",lat,lon,label);
-                if(marker.getBytes(StandardCharsets.UTF_8).length>s.protocol.textLimit(direct))
-                    throw new IllegalArgumentException("Shorten the mark name to fit one MeshCore message");
+                String marker=MeshCoreMarker.encode(lat,lon,name.replace('|',' '),symbol,description);
+                int limit=s.protocol.textLimit(direct);
+                if(MeshCoreMarker.bytes(marker)>limit)
+                    throw new IllegalArgumentException(ui("Shorten the mark name or description to fit one MeshCore message")+" ("+MeshCoreMarker.bytes(marker)+" / "+limit+" bytes)");
                 if(direct)nodeAction(s,peer,"dm",marker);
                 else sendMessage(s,channel,marker);
+                markSent(mark);
                 return;
             }
-            byte[] packet=((MeshtasticProtocol)s.protocol).waypointCommand(id,name,description,lat,lon,channel,peer);
-            s.sendTracked(packet);nodeActionResult(ui("Mark sent to the Meshtastic radio. Mesh delivery is not guaranteed."));
+            byte[] packet=((MeshtasticProtocol)s.protocol).waypointCommand(id,name,description,lat,lon,channel,peer,MeshtasticProtocol.waypointIcon(symbol));
+            s.sendTracked(packet);markSent(mark);nodeActionResult(ui("Mark sent to the Meshtastic radio. Mesh delivery is not guaranteed."));
         }catch(Exception error){nodeActionResult(ui("Could not send mark: ")+error.getMessage());}
+    }
+    /** Remember that a saved mark went out by radio, so the map shows it with the shared pin. */
+    private void markSent(JSONObject mark){
+        if(mark.optBoolean("sent",false))return;
+        try{mark.put("sent",true);mapData.put(mark,false);sendMapData();}catch(JSONException error){debug("Could not flag sent mark");}
     }
     private int mergeSettings(JSONObject settings) throws JSONException {
         SharedPreferences preferences=getPreferences(0);

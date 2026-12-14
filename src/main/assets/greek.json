@@ -2162,5 +2162,20 @@
   "Transmit queue": "Ουρά αποστολής",
   "Receive errors": "Σφάλματα λήψης",
   "Error events": "Συμβάντα σφαλμάτων",
-  "↪ Reaction to an unavailable message": "↪ Αντίδραση σε μη διαθέσιμο μήνυμα"
+  "↪ Reaction to an unavailable message": "↪ Αντίδραση σε μη διαθέσιμο μήνυμα",
+  "Symbol": "Σύμβολο",
+  "Mark (pin)": "Σημείο (πινέζα)",
+  "Friendly": "Φίλιο",
+  "Hostile": "Εχθρικό",
+  "Neutral": "Ουδέτερο",
+  "Sent by radio": "Στάλθηκε μέσω κόμβου",
+  "Tap to show or hide the label": "Πατήστε για εμφάνιση ή απόκρυψη της ετικέτας",
+  "The description is sent with the mark and shown in a label next to its pin. Tap the pin to hide or show the label.": "Η περιγραφή στέλνεται μαζί με το σημείο και εμφανίζεται σε ετικέτα δίπλα στην πινέζα. Πατήστε την πινέζα για απόκρυψη ή εμφάνιση της ετικέτας.",
+  "Uses 1 radio message · name ${name}/30 · description ${text}/100 characters": "Χρειάζεται 1 μήνυμα · όνομα ${name}/30 · περιγραφή ${text}/100 χαρακτήρες",
+  "Too long for Meshtastic: name ${name}/30 · description ${text}/100 characters. Shorten it.": "Πολύ μεγάλο για Meshtastic: όνομα ${name}/30 · περιγραφή ${text}/100 χαρακτήρες. Συντομεύστε το.",
+  "Uses 1 radio message · ${used} of ${limit} bytes": "Χρειάζεται 1 μήνυμα · ${used} από ${limit} bytes",
+  "Too long for one message: ${used} of ${limit} bytes. Shorten the name or description.": "Πολύ μεγάλο για ένα μήνυμα: ${used} από ${limit} bytes. Συντομεύστε το όνομα ή την περιγραφή.",
+  "Shorten the mark name or description to fit one MeshCore message": "Συντομεύστε το όνομα ή την περιγραφή του σημείου ώστε να χωρά σε ένα μήνυμα MeshCore",
+  "Could not send mark: ": "Δεν ήταν δυνατή η αποστολή του σημείου: ",
+  "Wait for the radio’s message limit.": "Περιμένετε το όριο μηνύματος του κόμβου."
 }

@@ -109,3 +109,17 @@
 
 .map-shared-location.route-selected .map-shared-dot{outline:3px solid white}
 .map-shared-location.route-selected .map-shared-label{display:block;border-width:2px}
+
+/* Marks shared over LoRa: symbol pin at the exact point, foldable name label beside it. */
+.map-mark{display:block}
+.map-mark-pin{display:block;padding:0;margin:0;border:0;background:transparent;line-height:0;cursor:pointer;filter:drop-shadow(0 1px 2px #000a)}
+.map-mark-pin:focus-visible,.map-mark-label:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.map-mark-label{position:absolute;left:calc(100% + 4px);top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:1px;width:max-content;max-width:150px;padding:3px 7px;border:1px solid var(--accent);border-radius:6px;background:var(--bg2);color:var(--text);font:inherit;font-size:12px;line-height:1.3;text-align:left;box-shadow:0 1px 5px #0008;cursor:pointer}
+.map-mark-mark .map-mark-label{top:13px}
+.map-mark-label strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.map-mark-label span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:var(--muted);overflow-wrap:anywhere}
+.map-mark.closed .map-mark-label{display:none}
+.map-mark:hover,.map-mark:focus-within{z-index:2}
+.map-mark-details{display:flex;flex-direction:column;gap:4px;font-size:13px;line-height:1.4}
+.map-mark-details small{color:#b8c4ce}
+#map-tool-panel #map-mark-budget.map-budget-over{color:var(--red)}

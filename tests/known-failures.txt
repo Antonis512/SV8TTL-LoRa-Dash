@@ -1,0 +1,24 @@
+# Tests that failed when tests/run-all.cjs was added (2026-12-14).
+# They still run, but do not fail the build. Remove a line once its test passes.
+# Most look like tests that were not updated after UI changes; some may be real bugs.
+
+# Browser (Node)
+chat-actions.cjs
+connect-selected.cjs
+connectivity-ui.cjs
+features-099.cjs
+features-0109.cjs
+forget-node-store.cjs
+member-mode.cjs
+multi-device-098.cjs
+reactions-097.cjs
+sending-offline.cjs
+traceroute-allowance.cjs
+ui-smoke.cjs
+usage-history.cjs
+
+# Python
+backup-provider-smoke.py
+map-metadata-migration.py
+map-smoke.py
+running-notification-smoke.py

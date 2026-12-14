@@ -1,0 +1,67 @@
+name: Build and test
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build debug APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build
+        run: ./gradlew assembleDebug --stacktrace
+      # Signed with the runner's throwaway debug key: for checking only,
+      # not for publishing (releases must keep the local signing key).
+      - uses: actions/upload-artifact@v5
+        with:
+          name: SV8TTL-LoRa-Dash-debug-apk
+          path: build/outputs/apk/debug/SV8TTL-LoRa-Dash-debug.apk
+          retention-days: 14
+
+  test:
+    name: Java, browser and Python tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: tests/requirements.txt
+      - name: Cache test jars
+        uses: actions/cache@v4
+        with:
+          path: build/test-deps
+          key: test-deps-${{ hashFiles('tests/run-all.cjs') }}
+      - name: Install test tools
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          pip install -r tests/requirements.txt
+      - name: Run tests
+        run: npm test

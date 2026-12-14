@@ -1,0 +1,11 @@
+{
+  "name": "sv8ttl-lora-dash-tests",
+  "private": true,
+  "description": "Test runner for SV8TTL LoRa Dash (the app itself is built with Gradle).",
+  "scripts": {
+    "test": "node tests/run-all.cjs"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

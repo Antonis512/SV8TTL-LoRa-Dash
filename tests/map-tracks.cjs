@@ -19,7 +19,7 @@ for(const [dx,dy] of [[100,0],[-100,0],[0,100],[0,-100],[100,100]]){
  assert((tip[0]-back[0])*dx+(tip[1]-back[1])*dy>0,'Arrow must face newer sample');
 }
 (async()=>{
- const browser=await chromium.launch({headless:true,executablePath:process.env.CHROME_PATH});
+ const browser=await chromium.launch({headless:true,...require('./browser.cjs').chromeOptions()});
  try{
   const page=await browser.newPage({viewport:{width:390,height:780}}),errors=[];
   page.on('pageerror',e=>errors.push(e.message));

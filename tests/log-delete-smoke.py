@@ -4,6 +4,8 @@ from pathlib import Path
 from threading import Thread
 from playwright.sync_api import sync_playwright
 
+from browser_launch import chrome_options
+
 ASSETS = Path(__file__).resolve().parents[1] / "src" / "main" / "assets"
 
 
@@ -20,7 +22,7 @@ Thread(target=server.serve_forever, daemon=True).start()
 try:
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(
-            executable_path=r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+            **chrome_options(),
             headless=True,
         )
         try:

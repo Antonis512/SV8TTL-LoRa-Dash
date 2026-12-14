@@ -16,3 +16,5 @@ local.properties
 !.env.example
 *.log
 node_modules/
+__pycache__/
+/outputs/

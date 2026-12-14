@@ -299,6 +299,8 @@ public final class MainActivity extends Activity {
     private AppUpdater.Version availableUpdate;
     private File downloadedUpdate;
     private boolean startupCheckStarted, offerStartupUpdate;
+    /** How long a received MECP message with a position stays on the map. */
+    static final long MECP_MARK_MS=24L*3600*1000;
     /** MECP code texts downloaded from the MECP repository; null means the ones built into the app. */
     private JSONObject mecpPacks;
     private boolean mecpBusy;
@@ -1369,7 +1371,7 @@ public final class MainActivity extends Activity {
                         if(peer.isEmpty())chats.computeIfAbsent(channel,ignored->new ArrayList<>()).add(entry);
                         else directs.computeIfAbsent(peer,ignored->new ArrayList<>()).add(entry);
                         persistentIncoming(this,channel,peer,entry,startup);
-                        if(!reaction){saveIncomingShape(peer.isEmpty()?channel:-1,sender,text,receivedAt);saveIncomingDelete(peer.isEmpty()?channel:-1,sender,text);}
+                        if(!reaction){saveIncomingShape(peer.isEmpty()?channel:-1,sender,text,receivedAt);saveIncomingDelete(peer.isEmpty()?channel:-1,sender,text);saveIncomingMecp(peer.isEmpty()?channel:-1,sender,text,receivedAt);}
                         if(!reaction){
                             unread=true;showMessageNotification(this,sender,text);
                             if(!notificationsSilenced("mt",sender))messageSound(peer.isEmpty()?"mt":"dm",startup);
@@ -1453,6 +1455,7 @@ public final class MainActivity extends Activity {
                 saveIncomingMarker(channel,sender,text,receivedAt);
                 saveIncomingShape(channel,sender,text,receivedAt);
                 saveIncomingDelete(channel,sender,text);
+                saveIncomingMecp(channel,sender,text,receivedAt);
                 chats.computeIfAbsent(channel, ignored -> new ArrayList<>()).add(entry);
                 unread = true;
                 showMessageNotification(this, sender, text);
@@ -1480,6 +1483,7 @@ public final class MainActivity extends Activity {
                 saveIncomingMarker(-1,id,text,receivedAt);
                 saveIncomingShape(-1,id,text,receivedAt);
                 saveIncomingDelete(-1,id,text);
+                saveIncomingMecp(-1,id,text,receivedAt);
                 chatStore.heard(meshcore?"mc":"mt",ownId,id,receivedAt,meshcore?observedSettings(receivedAt):"");
                 directs.computeIfAbsent(id, ignored -> new ArrayList<>()).add(entry);
                 unread = true;
@@ -1687,6 +1691,31 @@ public final class MainActivity extends Activity {
                         .put("radio",radio).put("device",ownId).put("channel",channel).put("created",time).put("edited",time);
                 mapData.put(item,true);sendMapData();
             }catch(Exception error){debug("Invalid shared map shape ignored: "+error.getMessage());}
+        }
+        /**
+         * An MECP message with a position becomes a map mark for a day, on every channel (emergencies are
+         * never muted). Repeats of the same message from the same sender give the same mark.
+         */
+        private void saveIncomingMecp(int channel,String sender,String text,long receivedAt){
+            String body=Mecp.messageText(text),from=sender;
+            if(body==null)return;
+            if(meshcore&&channel>=0&&!text.startsWith("MECP/")){int prefix=text.indexOf(": ");if(prefix>0)from=text.substring(0,prefix);}
+            Mecp message=Mecp.parse(body);
+            if(message==null||!message.hasPosition)return;
+            try{
+                long time=receivedAt>0?receivedAt*1000:System.currentTimeMillis();
+                if(time<System.currentTimeMillis()-MECP_MARK_MS)return;
+                String radio=meshcore?"mc":"mt";
+                String identity=new JSONArray().put(radio).put(ownId).put(channel).put(from).put(message.text).toString();
+                String name=from;NodeEntry contact=channel<0||!meshcore?knownNodes.get(from):null;
+                if(contact!=null&&!contact.name.isEmpty())name=contact.name;
+                JSONObject item=new JSONObject().put("id","mecp-"+java.util.UUID.nameUUIDFromBytes(identity.getBytes(StandardCharsets.UTF_8)))
+                        .put("kind","mark").put("title","MECP").put("description",message.text).put("mecp",message.text)
+                        .put("geometry",new JSONObject().put("type","Point").put("coordinates",new JSONArray().put(message.longitude).put(message.latitude)))
+                        .put("from",name+(meshcore?" · MeshCore":" · Meshtastic")).put("sender",from).put("expires",time+MECP_MARK_MS)
+                        .put("radio",radio).put("device",ownId).put("channel",channel).put("enabled",true).put("created",time).put("edited",time);
+                mapData.put(item,true);sendMapData();
+            }catch(JSONException error){debug("Invalid MECP mark ignored");}
         }
         /** mx:<share id> removes a mark or shape that the same sender shared earlier; others' items are untouched. */
         private void saveIncomingDelete(int channel,String sender,String text) {
@@ -4559,8 +4588,48 @@ public final class MainActivity extends Activity {
             session.track(entry,session.protocol.lastRequestId());
             session.sendTracked(payload);
             composeQueued(session,"",text);
+            mecpToAtak(session,channel,"",text);
             publish();
         } catch (IllegalArgumentException error) { nodeActionResult(error.getMessage()); }
+    }
+
+    /** English MECP code texts (downloaded ones first, else those built into the page), for ATAK. */
+    private JSONObject mecpEnglish;
+    private String mecpEnglish(String code){
+        try{
+            if(mecpPacks!=null)return mecpPacks.getJSONObject("packs").getJSONObject("en").getJSONObject("codes").optString(code,code);
+            if(mecpEnglish==null){
+                try(InputStream input=getAssets().open("mecp-codes.js")){
+                    ByteArrayOutputStream data=new ByteArrayOutputStream();byte[] buffer=new byte[8192];int n;
+                    while((n=input.read(buffer))!=-1)data.write(buffer,0,n);
+                    String js=new String(data.toByteArray(),StandardCharsets.UTF_8);
+                    int start=js.indexOf("const MECP_BUNDLED=")+"const MECP_BUNDLED=".length(),end=js.lastIndexOf(';');
+                    mecpEnglish=new JSONObject(js.substring(start,end)).getJSONObject("packs").getJSONObject("en").getJSONObject("codes");
+                }
+            }
+            return mecpEnglish.optString(code,code);
+        }catch(Exception error){return code;}
+    }
+    private static final String[] MECP_PRIORITY={"MAYDAY","URGENT","SAFETY","ROUTINE"};
+    private static final int[] MECP_ARGB={0xFFF85149,0xFFF0883E,0xFFD29922,0xFF58A6FF};
+    /**
+     * With Tactical mode on, an MECP message with a position sent over Meshtastic also goes to ATAK
+     * users (Meshtastic ATAK plugin) as a marker in the priority's colour, titled in English.
+     */
+    private void mecpToAtak(RadioSession s,int channel,String peer,String text){
+        if(s==null||s.meshcore||!tacticalMode())return;
+        Mecp message=Mecp.parse(text);
+        if(message==null||!message.hasPosition)return;
+        StringBuilder title=new StringBuilder(MECP_PRIORITY[message.severity]).append(":");
+        for(int i=0;i<message.codes.length;i++)title.append(i==0?" ":", ").append(mecpEnglish(message.codes[i]));
+        long now=System.currentTimeMillis();
+        String uid=CotMarker.uid(s.ownId,"mecp-"+java.util.UUID.nameUUIDFromBytes(text.getBytes(StandardCharsets.UTF_8)).toString().substring(0,8));
+        byte[] cot=CotMarker.compress(CotMarker.colouredEvent(uid,MECP_ARGB[message.severity],message.latitude,message.longitude,
+                title.length()>120?title.substring(0,120):title.toString(),text,now,now+MECP_MARK_MS));
+        try{
+            if(cot.length<=CotMarker.MAX_BYTES)s.send(((MeshtasticProtocol)s.protocol).dataCommand(CotMarker.PORT,cot,channel,peer));
+            else if(AtakFountain.blocks(cot.length+1)<=AtakFountain.MAX_MARK_BLOCKS)s.sendFountain(AtakFountain.typed(AtakFountain.TYPE_COT,cot),channel,peer);
+        }catch(Exception error){debug("MECP copy for ATAK not sent: "+error.getMessage());}
     }
 
     private void nodeAction(RadioSession session, String id, String action, String text) {
@@ -4666,7 +4735,7 @@ public final class MainActivity extends Activity {
                     session.signalQuality(token,id,"No response within "+timeout+" seconds. The node may be unreachable or its firmware may not support remote local-statistics requests.");
                 }},timeout*1000L);
             }
-            if("dm".equals(action)) composeQueued(session,id,text.trim());
+            if("dm".equals(action)){composeQueued(session,id,text.trim());mecpToAtak(session,entry.channel,id,text.trim());}
             if(session.meshcore&&!isTrace&&!"dm".equals(action)) {
                 long token=session.protocol.lastRequestId(); int generation=session.generation;
                 main.postDelayed(() -> {if(session.generation==generation&&session.protocol.requestPending(token)) {

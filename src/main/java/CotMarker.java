@@ -47,6 +47,16 @@ final class CotMarker {
         return xml.append("</detail></event>").toString();
     }
 
+    /** A plain map marker in a colour (ATAK spot marker), e.g. an MECP message by its priority. */
+    static String colouredEvent(String uid, int argb, double lat, double lon, String title, String note, long now, long stale) {
+        StringBuilder xml = new StringBuilder();
+        head(xml, uid, "b-m-p-s-m", now, stale > now ? stale : now + YEAR);
+        xml.append(String.format(Locale.ROOT, "<point lat=\"%.6f\" lon=\"%.6f\" hae=\"9999999\" ce=\"9999999\" le=\"9999999\"/>", lat, lon));
+        xml.append("<detail><contact callsign=\"").append(escape(title)).append("\"/><color argb=\"").append(argb).append("\"/>");
+        if (note != null && !note.trim().isEmpty()) xml.append("<remarks>").append(escape(note.trim())).append("</remarks>");
+        return xml.append("</detail></event>").toString();
+    }
+
     /** Removes the mark with this uid on ATAK. */
     static String delete(String uid, long now) {
         StringBuilder xml = new StringBuilder();

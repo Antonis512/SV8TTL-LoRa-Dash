@@ -55,27 +55,31 @@ function setMarkLabelOpen(id,open){
   const closed=markClosedLabels();if(open)closed.delete(id);else closed.add(id);
   try{localStorage.setItem('mapMarkLabelsClosed',JSON.stringify([...closed].slice(-500)));}catch{}
 }
+// A received MECP message with a position: title and text in the app's language (mecp-ui.js).
+const markMecp=item=>item.mecp&&typeof mecpMarkView==='function'?mecpMarkView(item):null;
 function markDetails(item){
   const box=document.createElement('div');box.className='map-mark-details';
-  box.appendChild(mapText('strong',item.title));
-  if(item.description)box.appendChild(mapText('div',item.description));
+  const mecp=markMecp(item);
+  box.appendChild(mapText('strong',mecp?mecp.title:item.title));
+  if(mecp?mecp.description:item.description)box.appendChild(mapText('div',mecp?mecp.description:item.description));
   const [lon,lat]=item.geometry.coordinates;
   const source=item.from?tr('Shared by')+' '+item.from:item.sent?tr('Sent by radio'):tr('Saved mark');
-  box.appendChild(mapText('small',[markSymbolLabel(markSymbol(item)),source,lat.toFixed(5)+', '+lon.toFixed(5)].join(' · ')));
+  box.appendChild(mapText('small',[mecp?mecp.label:markSymbolLabel(markSymbol(item)),source,lat.toFixed(5)+', '+lon.toFixed(5)].join(' · ')));
   if(item.expires)box.appendChild(mapText('small',tr('Removed on')+' '+mapDate(item.expires)));
   return box;
 }
 function markElement(item,symbol=markSymbol(item)){
-  const host=mapText('div','',`map-mark map-mark-${markAffiliation(symbol)}`);host.dataset.symbol=symbol;
+  const mecp=markMecp(item),title=mecp?mecp.title:item.title,description=mecp?mecp.description:item.description;
+  const host=mapText('div','',mecp?`map-mark map-mark-mecp map-mark-mecp-${mecp.severity}`:`map-mark map-mark-${markAffiliation(symbol)}`);host.dataset.symbol=mecp?'mecp':symbol;
   const open=!markClosedLabels().has(item.id);
   host.classList.toggle('closed',!open);
   const pin=document.createElement('button');pin.type='button';pin.className='map-mark-pin';
-  pin.innerHTML=MARK_SVG[symbol];
-  pin.setAttribute('aria-label',item.title);pin.setAttribute('aria-expanded',String(open));
+  pin.innerHTML=mecp?mecp.svg:MARK_SVG[symbol];
+  pin.setAttribute('aria-label',title);pin.setAttribute('aria-expanded',String(open));
   pin.title=tr('Tap to show or hide the label');
   const label=document.createElement('button');label.type='button';label.className='map-mark-label';
-  label.appendChild(mapText('strong',item.title));
-  if(item.description)label.appendChild(mapText('span',item.description));
+  label.appendChild(mapText('strong',title));
+  if(description)label.appendChild(mapText('span',description));
   pin.onclick=event=>{
     event.stopPropagation();if(mapDrawing)return;
     const nowOpen=host.classList.toggle('closed');

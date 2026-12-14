@@ -2319,5 +2319,15 @@
   "Choose at least one code.": "Επιλέξτε τουλάχιστον έναν κωδικό.",
   "Time:": "Ώρα:",
   "ETA:": "Άφιξη σε:",
-  "From:": "Από:"
+  "From:": "Από:",
+  "Codes: MECP ${version}": "Κωδικοί: MECP ${version}",
+  "downloaded from the MECP repository": "από το αποθετήριο MECP",
+  "built into the app": "ενσωματωμένοι στην εφαρμογή",
+  "Checking the MECP repository…": "Έλεγχος του αποθετηρίου MECP…",
+  "The codes are up to date.": "Οι κωδικοί είναι ενημερωμένοι.",
+  "Updated to MECP ${version}.": "Ενημερώθηκαν σε MECP ${version}.",
+  "MECP ${version} needs a newer version of this app.": "Το MECP ${version} χρειάζεται νεότερη έκδοση της εφαρμογής.",
+  "Could not check the MECP repository:": "Δεν ήταν δυνατός ο έλεγχος του αποθετηρίου MECP:",
+  "Last check:": "Τελευταίος έλεγχος:",
+  "Check for new MECP codes": "Έλεγχος για νέους κωδικούς MECP"
 }

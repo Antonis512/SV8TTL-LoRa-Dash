@@ -299,6 +299,10 @@ public final class MainActivity extends Activity {
     private AppUpdater.Version availableUpdate;
     private File downloadedUpdate;
     private boolean startupCheckStarted, offerStartupUpdate;
+    /** MECP code texts downloaded from the MECP repository; null means the ones built into the app. */
+    private JSONObject mecpPacks;
+    private boolean mecpBusy;
+    private JSONObject mecpStatus=new JSONObject();
     private boolean updateBusy, awaitingInstallPermission;
     private DebugLog debugLog;
     private static final int EXPORT_DEBUG_LOG=490;
@@ -2102,6 +2106,7 @@ public final class MainActivity extends Activity {
                     checkForUpdates();
                 }
                 if(pageReady&&!mapPackStatus.isEmpty())mapPackImportStatus(mapPackStatus,mapPackStatusBusy,mapPackStatusPercent);
+                if(pageReady&&!closing){sendMecpPacks();checkMecpPacks(false);}
             }
         });
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");
@@ -2894,6 +2899,7 @@ public final class MainActivity extends Activity {
                 } catch(Exception error) {nodeActionResult(ui("Could not load app notices"));}
             });
         }
+        @JavascriptInterface public void checkMecpCodes() {main.post(()->checkMecpPacks(true));}
         @JavascriptInterface public void checkForUpdates() {main.post(()->{offerStartupUpdate=false;MainActivity.this.checkForUpdates();});}
         @JavascriptInterface public void downloadUpdate() {main.post(MainActivity.this::downloadUpdate);}
         @JavascriptInterface public void selectChatDevice(String side,String radio,String key) {
@@ -5994,6 +6000,56 @@ public final class MainActivity extends Activity {
         });
     }
 
+    private File mecpFile(){return new File(getFilesDir(),"mecp-packs.json");}
+    private JSONObject storedMecpPacks(){
+        try(java.io.FileInputStream input=new java.io.FileInputStream(mecpFile())){
+            ByteArrayOutputStream data=new ByteArrayOutputStream();byte[] buffer=new byte[8192];int n;
+            while((n=input.read(buffer))!=-1)data.write(buffer,0,n);
+            JSONObject stored=new JSONObject(new String(data.toByteArray(),StandardCharsets.UTF_8));
+            return MecpPacks.usable(stored)&&MecpPacks.compare(stored.getString("version"),MecpPacks.BUNDLED)>0?stored:null;
+        }catch(Exception error){return null;}
+    }
+    /** Gives the page the downloaded MECP code texts (or null for the built-in ones) and the last check's result. */
+    private void sendMecpPacks(){
+        if(closing||web==null||!pageReady)return;
+        if(mecpPacks==null)mecpPacks=storedMecpPacks();
+        web.evaluateJavascript("window.onMecpPacks&&window.onMecpPacks("+(mecpPacks==null?"null":mecpPacks.toString())+","+mecpStatus+")",null);
+    }
+    private void mecpResult(String status,String message){
+        try{mecpStatus=new JSONObject().put("status",status).put("detail",message).put("checked",SettingsBackup.readLong(getPreferences(0),"mecp_checked_at",0));}catch(JSONException ignored){}
+        sendMecpPacks();
+    }
+    /** Looks for newer MECP code texts at most once a week, or now when asked. */
+    private void checkMecpPacks(boolean manual){
+        SharedPreferences preferences=getPreferences(0);
+        long now=System.currentTimeMillis();
+        if(mecpBusy||!manual&&now-SettingsBackup.readLong(preferences,"mecp_checked_at",0)<MecpPacks.CHECK_EVERY_MS)return;
+        mecpBusy=true;
+        if(manual)mecpResult("checking","");
+        String current=mecpPacks==null?MecpPacks.BUNDLED:mecpPacks.optString("version",MecpPacks.BUNDLED);
+        updateWorker.execute(()->{
+            try{
+                String tag=MecpPacks.latestTag(),version=MecpPacks.version(tag);
+                JSONObject fresh=null;String status,message;
+                if(version==null||MecpPacks.compare(version,current)<=0){status="current";message=current;}
+                else if(!MecpPacks.sameMajor(version)){status="needs-app";message=version;}
+                else{
+                    fresh=MecpPacks.download(tag);
+                    File target=mecpFile(),temporary=new File(getFilesDir(),"mecp-packs.part");
+                    try(java.io.FileOutputStream output=new java.io.FileOutputStream(temporary)){output.write(fresh.toString().getBytes(StandardCharsets.UTF_8));}
+                    if(!temporary.renameTo(target))throw new IllegalStateException("Could not save the MECP codes");
+                    status="updated";message=version;
+                }
+                JSONObject loaded=fresh;String s=status,m=message;
+                main.post(()->{
+                    mecpBusy=false;if(closing)return;
+                    getPreferences(0).edit().putLong("mecp_checked_at",System.currentTimeMillis()).apply();
+                    if(loaded!=null)mecpPacks=loaded;
+                    mecpResult(s,m);
+                });
+            }catch(Exception error){main.post(()->{mecpBusy=false;if(!closing&&manual)mecpResult("error",String.valueOf(error.getMessage()));});}
+        });
+    }
     private void downloadUpdate() {
         if(updateBusy||availableUpdate==null)return;
         AppUpdater.Version version=availableUpdate;

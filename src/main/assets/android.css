@@ -551,3 +551,4 @@ body.member-mode #settings-my-nodes-page .node-management{display:none}
 .mecp-code-list { max-height:40vh; overflow-y:auto; border:1px solid var(--border); border-radius:6px; padding:4px 8px; margin:6px 0; }
 .mecp-preview { font-family:monospace; overflow-wrap:anywhere; }
 .mecp-preview.map-budget-over { color:var(--red); }
+.mecp-source { white-space:pre-line; }

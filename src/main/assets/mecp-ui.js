@@ -1,10 +1,22 @@
 'use strict';
 // MECP in Chat: received and sent MECP messages are shown in the app's language,
 // and the MECP window writes a message into the composer. See mecp.js.
-function mecpPacks(){
-  const downloaded=typeof state!=='undefined'?state?.mecpPacks:null;
-  return downloaded?.packs?.en?downloaded:MECP_BUNDLED;
+// Newer code texts the app downloaded from the MECP repository (MecpPacks.java), else the built-in ones.
+let mecpDownloaded=null,mecpCheck={};
+window.onMecpPacks=(packs,status)=>{mecpDownloaded=packs?.packs?.en&&packs?.packs?.el?packs:null;mecpCheck=status||{};renderMecpSource();};
+function mecpPacks(){return mecpDownloaded||MECP_BUNDLED;}
+function renderMecpSource(){
+  const line=el('mecp-source');if(!line)return;
+  const lines=[trTemplate('Codes: MECP ${version}',[mecpPacks().version])+' · '+tr(mecpDownloaded?'downloaded from the MECP repository':'built into the app')];
+  const detail=mecpCheck.detail||'';
+  const result={checking:tr('Checking the MECP repository…'),current:tr('The codes are up to date.'),
+    updated:trTemplate('Updated to MECP ${version}.',[detail]),'needs-app':trTemplate('MECP ${version} needs a newer version of this app.',[detail]),
+    error:tr('Could not check the MECP repository:')+' '+detail}[mecpCheck.status];
+  if(result)lines.push(result);
+  if(mecpCheck.checked>0)lines.push(tr('Last check:')+' '+new Date(mecpCheck.checked).toLocaleDateString(appLanguage==='el'?'el-GR':'en-GB'));
+  line.textContent=lines.join('\n');
 }
+function checkMecpCodes(){mecpCheck={status:'checking'};renderMecpSource();AndroidBridge.checkMecpCodes();}
 function mecpPack(){const p=mecpPacks();return p.packs[appLanguage]||p.packs.en;}
 function mecpCodeText(code){
   if(code[0]==='U')return tr('Private use')+' '+code;
@@ -56,8 +68,9 @@ function openMecpWindow(inputId){
   for(const [letter,info] of Object.entries(pack.categories)){const o=node('option','',letter+' · '+info.name);o.value=letter;category.appendChild(o);}
   el('mecp-pax').value='';el('mecp-time').checked=false;
   // Text already typed becomes the MECP short text.
-  el('mecp-free').value=el(inputId)?.value.replace(/\s+/g,' ').trim().slice(0,160)||'';
-  renderMecpCodes();renderMecpPosition();renderMecpPreview();
+  const typed=el(inputId)?.value.replace(/\s+/g,' ').trim()||'';
+  el('mecp-free').value=mecpDecode(typed)?'':typed.slice(0,160);
+  renderMecpCodes();renderMecpPosition();renderMecpPreview();renderMecpSource();
   openSettingsWindow('mecp');
 }
 function renderMecpCodes(){

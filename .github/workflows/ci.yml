@@ -63,5 +63,22 @@ jobs:
           npm ci
           npx playwright install --with-deps chromium
           pip install -r tests/requirements.txt
+      # Render pages with Roboto, the font Android phones use, so layout checks
+      # (e.g. Greek labels wrapping in member-mode.cjs) match the phone, not
+      # whichever fallback font the runner happens to have.
+      - name: Use Android's Roboto font
+        run: |
+          sudo apt-get install -y -q fonts-roboto
+          mkdir -p ~/.config/fontconfig
+          cat > ~/.config/fontconfig/fonts.conf <<'XML'
+          <?xml version="1.0"?>
+          <!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+          <fontconfig>
+            <alias binding="strong"><family>sans-serif</family><prefer><family>Roboto</family></prefer></alias>
+            <alias binding="strong"><family>system-ui</family><prefer><family>Roboto</family></prefer></alias>
+          </fontconfig>
+          XML
+          fc-cache -f
+          fc-match system-ui
       - name: Run tests
         run: npm test

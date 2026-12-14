@@ -156,7 +156,7 @@ window.onMapData=data=>{
   if(el('map-search-dialog').open)renderMapSearch();
   renderGeofenceHistory();
   renderPassiveActivity();
-  initMap();setMapMode(mapMode);renderMap();renderMapItems();el('map-send-mark')?.refreshTargets?.();
+  initMap();setMapMode(mapMode);renderMap();renderMapItems();el('map-send-mark')?.refreshTargets?.();el('map-send-shape')?.refreshTargets?.();
 };
 function mapFilterRows(){
   const network=el('map-network').value,device=el('map-device').value,role=el('map-role').value,rf=el('map-rf').value;
@@ -518,10 +518,11 @@ function drawMapItems(){
   }
 }
 function renderMapItems(){const host=el('map-items');host.replaceChildren();if(!mapData.items.length)return;host.appendChild(mapText('h3',tr('Saved map items')));
-  for(const item of mapData.items){const row=document.createElement('div');row.className='map-item';row.appendChild(mapText('strong',item.title));row.appendChild(mapText('small',' · '+item.kind));
+  for(const item of mapData.items){const row=document.createElement('div');row.className='map-item';row.appendChild(mapText('strong',item.title));row.appendChild(mapText('small',' · '+item.kind+(item.from?' · '+tr('Shared by')+' '+item.from:'')));
     const actions=mapText('div','','map-item-actions');mapButton(actions,tr('View'),()=>viewMapItem(item));
     if(item.kind==='geofence')mapButton(actions,hiddenFences.has(item.id)?tr('Show on map'):tr('Hide on map'),()=>setFenceVisible(item.id,hiddenFences.has(item.id)));
     if(item.kind==='mark')mapButton(actions,tr('Send by radio'),()=>{mapTool('mark');el('map-send-mark').value=item.id;el('map-send-mark').refreshTargets();});
+    else mapButton(actions,tr('Send by radio'),()=>{mapTool(item.kind);const menu=el('map-send-shape');menu.value=item.id;menu.refreshTargets();menu.scrollIntoView({block:'center'});});
     if(item.kind!=='mark')mapButton(actions,item.kind==='geofence'?(item.enabled?tr('Disable alerts'):tr('Enable alerts')):(item.enabled?tr('Turn off'):tr('Turn on')),()=>AndroidBridge.toggleMapItem(item.id,!item.enabled));
     mapButton(actions,tr('Save file'),()=>AndroidBridge.exportMapItem(item.id));
     mapButton(actions,tr('Delete'),()=>{if(confirm(tr('Delete ')+item.title+'?'))AndroidBridge.deleteMapItem(item.id);});row.appendChild(actions);host.appendChild(row);
@@ -680,6 +681,7 @@ function mapTool(name){
       const geometry=polygon?{type:'Polygon',coordinates:[mapDraft.concat([mapDraft[0]])]}:{type:'LineString',coordinates:mapDraft};
       AndroidBridge.saveMapItem(JSON.stringify({id:draftSaveId,kind:name,title:title.value.trim(),description:desc.value.trim(),geometry,enabled:true,created:Date.now(),edited:Date.now()}));});
     mapButton(host,tr('Import shared map item'),()=>AndroidBridge.importMapItem());
+    mapShapeSendControls(host,name);
   }
 }
 mapTool('passive');

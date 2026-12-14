@@ -2177,5 +2177,21 @@
   "Too long for one message: ${used} of ${limit} bytes. Shorten the name or description.": "Πολύ μεγάλο για ένα μήνυμα: ${used} από ${limit} bytes. Συντομεύστε το όνομα ή την περιγραφή.",
   "Shorten the mark name or description to fit one MeshCore message": "Συντομεύστε το όνομα ή την περιγραφή του σημείου ώστε να χωρά σε ένα μήνυμα MeshCore",
   "Could not send mark: ": "Δεν ήταν δυνατή η αποστολή του σημείου: ",
-  "Wait for the radio’s message limit.": "Περιμένετε το όριο μηνύματος του κόμβου."
+  "Wait for the radio’s message limit.": "Περιμένετε το όριο μηνύματος του κόμβου.",
+  "Send geofence by radio": "Αποστολή γεωπερίφραξης μέσω κόμβου",
+  "Send overlay by radio": "Αποστολή επικάλυψης μέσω κόμβου",
+  "The name and points go as text messages on a channel or to a contact. MeshCore and Meshtastic both work. A received geofence starts with alerts off.": "Το όνομα και τα σημεία στέλνονται ως μηνύματα κειμένου σε κανάλι ή σε επαφή. Λειτουργεί σε MeshCore και Meshtastic. Μια γεωπερίφραξη που λαμβάνεται ξεκινά με τις ειδοποιήσεις απενεργοποιημένες.",
+  "Saved geofence": "Αποθηκευμένη γεωπερίφραξη",
+  "Saved overlay": "Αποθηκευμένη επικάλυψη",
+  "Needs ${count} messages for ${points} points; the most is ${max}. Remove some points.": "Χρειάζονται ${count} μηνύματα για ${points} σημεία· το μέγιστο είναι ${max}. Αφαιρέστε μερικά σημεία.",
+  "Needs 1 message · ${points} points": "Χρειάζεται 1 μήνυμα · ${points} σημεία",
+  "Needs ${count} messages · ${points} points · sent one after another": "Χρειάζονται ${count} μηνύματα · ${points} σημεία · στέλνονται το ένα μετά το άλλο",
+  "Send ${count} messages": "Αποστολή ${count} μηνυμάτων",
+  "Map shape": "Σχήμα χάρτη",
+  "part ${index} of ${count}": "μέρος ${index} από ${count}",
+  "Choose a saved overlay or geofence": "Επιλέξτε αποθηκευμένη επικάλυψη ή γεωπερίφραξη",
+  "This shape needs too many messages. Remove some points and try again.": "Το σχήμα χρειάζεται πάρα πολλά μηνύματα. Αφαιρέστε μερικά σημεία και δοκιμάστε ξανά.",
+  "Map shape queued for sending. Messages: ": "Το σχήμα μπήκε στην ουρά αποστολής. Μηνύματα: ",
+  "Could not send map shape: ": "Δεν ήταν δυνατή η αποστολή του σχήματος: ",
+  "Geofence": "Γεωπερίφραξη"
 }

@@ -1754,6 +1754,40 @@ public final class MainActivity extends Activity {
                 }catch(JSONException error){debug("Invalid radio waypoint ignored");}
             });
         }
+        /** A mark from ATAK (CoT on port 257): updates and deletes only on a private channel or DM, as for other shared items. */
+        @Override public void cotEvent(String sender,CotMarker.Event event,long receivedAt,int channel,boolean direct) {
+            int currentGeneration=generation;
+            main.post(()->{
+                if(generation!=currentGeneration||meshcore||ownId.isEmpty())return;
+                boolean trusted=direct||trustedForUpdates(channel);
+                String radio="mt";
+                try{
+                    if(!event.deleteUid.isEmpty()){
+                        if(!trusted)return;
+                        String id="cot-"+java.util.UUID.nameUUIDFromBytes((radio+"\n"+ownId+"\n"+sender+"\n"+event.deleteUid).getBytes(StandardCharsets.UTF_8));
+                        JSONArray items=mapData.items();
+                        for(int i=0;i<items.length();i++)if(id.equals(items.getJSONObject(i).getString("id"))){mapData.delete(id);sendMapData();return;}
+                        return;
+                    }
+                    String symbol=CotMarker.symbol(event.type);
+                    if(symbol==null)return;
+                    long time=receivedAt>0?receivedAt*1000:System.currentTimeMillis();
+                    if(!MapLocationHistory.recent(time,System.currentTimeMillis()))return;
+                    String key=radio+"\n"+ownId+"\n"+sender+"\n"+event.uid;
+                    if(!trusted)key+="\n"+event.title+"\n"+event.note+"\n"+event.latitude+"\n"+event.longitude+"\n"+event.type;
+                    String id="cot-"+java.util.UUID.nameUUIDFromBytes(key.getBytes(StandardCharsets.UTF_8));
+                    NodeEntry from=knownNodes.get(sender);
+                    long expires=event.stale>time&&event.stale<time+400L*24*3600*1000?event.stale:0;
+                    String title=event.title.length()>100?event.title.substring(0,100):event.title;
+                    JSONObject item=new JSONObject().put("id",id).put("kind","mark").put("title",title)
+                            .put("description",event.note.length()>500?event.note.substring(0,500):event.note).put("symbol",symbol)
+                            .put("from",(from==null||from.name.isEmpty()?sender:from.name)+" · Meshtastic (ATAK)").put("expires",expires)
+                            .put("geometry",new JSONObject().put("type","Point").put("coordinates",new JSONArray().put(event.longitude).put(event.latitude)))
+                            .put("radio",radio).put("device",ownId).put("channel",direct?-1:channel).put("enabled",true).put("created",time).put("edited",time);
+                    mapData.put(item,true);sendMapData();
+                }catch(JSONException error){debug("Invalid ATAK mark ignored");}
+            });
+        }
         /** An ATAK user on the mesh (Meshtastic ATAK plugin): one map mark per sender, kept 30 minutes after the last report. */
         @Override public void takPosition(String sender,String callsign,double latitude,double longitude,int team,long receivedAt,int channel) {
             int currentGeneration=generation;
@@ -3960,7 +3994,15 @@ public final class MainActivity extends Activity {
                 return;
             }
             byte[] packet=((MeshtasticProtocol)s.protocol).waypointCommand(id,name,MeshCoreMarker.waypointDescription(symbol,description),lat,lon,channel,peer,MeshtasticProtocol.waypointIcon(symbol),expires/1000);
-            s.sendTracked(packet);markSent(mark,s,target,direct?peer:"",share,expires);nodeActionResult(ui("Mark sent to the Meshtastic radio. Mesh delivery is not guaranteed."));
+            s.sendTracked(packet);markSent(mark,s,target,direct?peer:"",share,expires);
+            // Also as a CoT event, so ATAK users with the Meshtastic plugin see it (when it fits one packet).
+            byte[] cot=CotMarker.compress(CotMarker.event(CotMarker.uid(s.ownId,share),symbol,lat,lon,name,description,System.currentTimeMillis(),expires));
+            String atak;
+            if(cot.length<=CotMarker.MAX_BYTES){
+                s.send(((MeshtasticProtocol)s.protocol).dataCommand(CotMarker.PORT,cot,channel,direct?peer:""));
+                atak=ui("Also sent for ATAK.");
+            }else atak=ui("Too long for ATAK: ")+cot.length+" / "+CotMarker.MAX_BYTES+" bytes";
+            nodeActionResult(ui("Mark sent to the Meshtastic radio. Mesh delivery is not guaranteed.")+" "+atak);
         }catch(Exception error){nodeActionResult(ui("Could not send mark: ")+error.getMessage());}
     }
     /** Sends an overlay or geofence as up to MapShapeShare.MAX_MESSAGES paced text messages. */
@@ -4040,6 +4082,7 @@ public final class MainActivity extends Activity {
                     if(direct&&recipient==null)throw new IllegalArgumentException(ui("Choose a messageable contact on this radio"));
                     JSONArray c=item.getJSONObject("geometry").getJSONArray("coordinates");
                     s.sendTracked(((MeshtasticProtocol)s.protocol).waypointCommand(id,item.getString("title"),"",c.getDouble(1),c.getDouble(0),direct?recipient.channel:channel,peer,0,1));
+                    s.send(((MeshtasticProtocol)s.protocol).dataCommand(CotMarker.PORT,CotMarker.compress(CotMarker.delete(CotMarker.uid(s.ownId,share),System.currentTimeMillis())),direct?recipient.channel:channel,peer));
                 }else if(direct)nodeAction(s,peer,"dm",MeshCoreMarker.deleteText(share));
                 else sendMessage(s,channel,MeshCoreMarker.deleteText(share));
                 sent++;}

@@ -2266,5 +2266,10 @@
   "Add another channel…": "Προσθήκη άλλου καναλιού…",
   "Direct messages": "Προσωπικά μηνύματα",
   "Not sent (this phone)": "Δεν στάλθηκαν (αυτό το κινητό)",
-  "Remove channel filter": "Αφαίρεση φίλτρου καναλιού"
+  "Remove channel filter": "Αφαίρεση φίλτρου καναλιού",
+  "Add another contact…": "Προσθήκη άλλης επαφής…",
+  "Add another node…": "Προσθήκη άλλου κόμβου…",
+  "Remove contact filter": "Αφαίρεση φίλτρου επαφής",
+  "Remove node filter": "Αφαίρεση φίλτρου κόμβου",
+  "All nodes": "Όλοι οι κόμβοι"
 }

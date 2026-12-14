@@ -44,6 +44,20 @@ const shots=process.env.MAP_CHANNEL_SHOTS||'';
       assert.equal(await marks(),'b');
       await page.getByRole('button',{name:t('Clear filters','Εκκαθάριση φίλτρων')}).click();
       assert.equal(await marks(),'a,b,d,o,l');assert.equal(await page.locator('#map-channel').inputValue(),'all');
+      // Contacts and nodes: several at once, chips like Groups.
+      await page.evaluate(()=>{onContactsData({items:[{id:'c1',kind:'contact',alias:'Nikos',categories:[],nodes:[{radio:'mt',id:'!0000bbbb'}]},{id:'c2',kind:'contact',alias:'Maria',categories:[],nodes:[{radio:'mc',id:'ab'.repeat(32)}]}]});
+        mapData.nodes=[{radio:'mt',id:'!0000bbbb',name:'Runner',device:'!0000aaaa',lat:37.99,lon:23.70},{radio:'mc',id:'ab'.repeat(32),name:'Medic',device:'mc1',lat:37.99,lon:23.71},{radio:'mt',id:'!0000cccc',name:'Scout',device:'!0000aaaa',lat:37.99,lon:23.72}];renderMap();});
+      const who=()=>page.evaluate(()=>mapFilterRows().map(n=>n.name).sort().join(','));
+      assert.equal(await who(),'Medic,Runner,Scout');
+      await page.locator('#map-contact').selectOption('c1');assert.equal(await who(),'Runner');
+      await page.locator('#map-contact').selectOption('c2');assert.equal(await who(),'Medic,Runner');
+      assert.equal(await tracks(),1,'Runner track shown');
+      await page.locator('#map-node').selectOption('mt:!0000cccc');assert.equal(await who(),'Medic,Runner,Scout');
+      await page.locator('#map-contact').selectOption('all');assert.equal(await who(),'Scout');assert.equal(await tracks(),0);
+      assert.deepEqual(await page.locator('#map-selected-nodes .contact-group-row span').allInnerTexts(),['Scout · MT']);
+      if(shots){await page.locator('#map-contact').selectOption('c1');await page.locator('.map-filters').screenshot({path:path.join(shots,`map-who-filter-${language}-${width}.png`)});}
+      await page.getByRole('button',{name:t('Remove node filter Scout · MT','Αφαίρεση φίλτρου κόμβου Scout · MT')}).click();
+      await page.getByRole('button',{name:t('Clear filters','Εκκαθάριση φίλτρων')}).click();assert.equal(await who(),'Medic,Runner,Scout');
       // Filters row stays inside the screen.
       assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'no sideways scroll');
       assert.deepEqual(errors,[]);

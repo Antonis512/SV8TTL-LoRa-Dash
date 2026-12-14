@@ -12,7 +12,7 @@ try {
   for(const id of JSON.parse(savedHiddenFences()||'[]'))if(typeof id==='string')hiddenFences.add(id);
 } catch(unavailable){}
 let singleNodePopup=null;
-let mapContactGroups=[],mapChannels=[];
+let mapContactGroups=[],mapChannels=[],mapContacts=[],mapNodes=[];
 let mapSelected=null,mapFocusWaiting=false,mapAlertPin=null,mapAlertTime=0;
 let mapProtocol=null,mapDisplayStyle='full';
 const mapUrl=id=>location.origin+'/packs/'+id+'.pmtiles';
@@ -147,8 +147,8 @@ window.onMapData=data=>{
   }
   if(!mapData.packs.some(p=>p.kind===mapLayerKind))mapLayerKind=mapData.packs.some(p=>p.kind==='street')?'street':mapData.packs.some(p=>p.kind==='satellite')?'satellite':'street';
   if(mapFocusWaiting){
-    mapFocusWaiting=false;mapContactGroups=[];renderMapFilters();
-    for(const id of ['map-network','map-device','map-role','map-rf','map-contact'])el(id).value='all';
+    mapFocusWaiting=false;mapContactGroups=[];mapChannels=[];mapContacts=[];mapNodes=[];renderMapFilters();
+    for(const id of ['map-network','map-device','map-role','map-rf'])el(id).value='all';
     el('map-from').value='';el('map-to').value='';
     el('map-network').value=mapFocus.radio;
     if(mapFocus.device)el('map-device').value=mapFocus.radio+':'+mapFocus.device;
@@ -165,10 +165,8 @@ window.onMapData=data=>{
 function mapFilterRows(){
   const network=el('map-network').value,device=el('map-device').value,role=el('map-role').value,rf=el('map-rf').value;
   const from=mapMoment(el('map-from').value),to=mapMoment(el('map-to').value);
-  const contact=el('map-contact').value;
-  const people=typeof contactPeople==='function'?contactPeople():[];
   const matching=mapData.nodes.filter(n=>{
-    if(contact!=='all'||mapContactGroups.length){const linked=people.filter(c=>(c.nodes||[]).some(a=>a.radio===n.radio&&String(a.id).toLowerCase()===String(n.id).toLowerCase()));if(!linked.some(c=>(contact==='all'||c.id===contact)&&(!mapContactGroups.length||mapContactGroups.some(id=>(c.categories||[]).includes(id)))))return false;}
+    if(!mapWhoShown(n.radio,n.id))return false;
     if(network!=='all'&&n.radio!==network)return false;if(device!=='all'&&n.radio+':'+n.device!==device)return false;if(role!=='all'&&n.radio+':'+n.role!==role)return false;if(rf!=='all'&&heardProfile(n.radio,n.receivingRf)!==rf)return false;
     if(from||to)return mapData.heard.some(h=>h.radio===n.radio&&h.device===n.device&&h.node===n.id&&(!from||h.time>=from)&&(!to||h.time<=to));
     return true;
@@ -230,7 +228,7 @@ function renderMapFilters(){
   for(const value of [...new Set(mapData.nodes.map(n=>heardProfile(n.radio,n.receivingRf)))].sort()){const option=mapText('option',value||tr('Unknown'));option.value=value;rf.appendChild(option);}
   if([...rf.options].some(o=>o.value===oldRf))rf.value=oldRf;
 }
-function clearMapFilters(){mapContactGroups=[];mapChannels=[];renderMapContactFilters();renderMapChannelFilters();for(const id of ['map-network','map-device','map-role','map-rf','map-contact'])el(id).value='all';el('map-from').value='';el('map-to').value='';renderMap();}
+function clearMapFilters(){mapContactGroups=[];mapChannels=[];mapContacts=[];mapNodes=[];renderMapContactFilters();renderMapChannelFilters();for(const id of ['map-network','map-device','map-role','map-rf'])el(id).value='all';el('map-from').value='';el('map-to').value='';renderMap();}
 function mapDistanceMeters(a,b){
   const rad=Math.PI/180,lat=(b.lat-a.lat)*rad,lon=(b.lon-a.lon)*rad;
   const h=Math.sin(lat/2)**2+Math.cos(a.lat*rad)*Math.cos(b.lat*rad)*Math.sin(lon/2)**2;
@@ -876,7 +874,7 @@ function renderMapContactFilters(){
   const select=el('map-group');mapChoices(select,[['all',tr('All groups / all nodes')],...(mapContactGroups.length?[['',tr('Add another group…')]]:[]),...groups.filter(g=>!mapContactGroups.includes(g.id)).map(g=>[g.id,g.title])]);select.value=mapContactGroups.length?'':'all';
   const selected=el('map-selected-groups');selected.replaceChildren();
   for(const g of groups.filter(g=>mapContactGroups.includes(g.id))){const row=mapText('div','','contact-group-row');row.appendChild(mapText('span',g.title));const remove=mapButton(row,'×',()=>{mapContactGroups=mapContactGroups.filter(id=>id!==g.id);renderMapContactFilters();renderMap();});remove.setAttribute('aria-label',tr('Remove group filter ')+g.title);selected.appendChild(row);}
-  mapChoices(el('map-contact'),[['all',tr('All contacts / all nodes')],...(typeof contactPeople==='function'?contactPeople():[]).map(c=>[c.id,contactName(c)])]);
+  renderMapWhoFilters();
 }
 // Channel filter: marks, overlays, geofences and shared locations by the channel they came on or were sent to
 // (one private channel per team). Nodes have no channel; contact groups filter those.
@@ -899,6 +897,36 @@ function renderMapChannelFilters(){
   for(const k of mapChannels){const row=mapText('div','','contact-group-row');row.appendChild(mapText('span',mapChannelLabel(k)));const remove=mapButton(row,'×',()=>{mapChannels=mapChannels.filter(id=>id!==k);renderMapChannelFilters();renderMap();});remove.setAttribute('aria-label',tr('Remove channel filter ')+mapChannelLabel(k));selected.appendChild(row);}
 }
 function selectMapChannel(key){if(key==='all')mapChannels=[];else if(key&&!mapChannels.includes(key))mapChannels.push(key);renderMapChannelFilters();renderMap();}
+// Groups, Contacts and Nodes pick who is shown: a node passes when it belongs to any chosen group or
+// contact, or is a chosen node. With none chosen, every node passes.
+function mapWhoShown(radio,id){
+  if(!mapContactGroups.length&&!mapContacts.length&&!mapNodes.length)return true;
+  const key=geofenceNodeKey(radio,id);
+  if(mapNodes.includes(radio+':'+key))return true;
+  if(!mapContactGroups.length&&!mapContacts.length)return false;
+  const people=typeof contactPeople==='function'?contactPeople():[];
+  return people.some(c=>(c.nodes||[]).some(a=>a.radio===radio&&geofenceNodeKey(a.radio,a.id)===key)&&(mapContacts.includes(c.id)||mapContactGroups.some(g=>(c.categories||[]).includes(g))));
+}
+function mapNodeChoices(){
+  const unique=new Map();for(const n of mapData.nodes){const key=n.radio+':'+geofenceNodeKey(n.radio,n.id);if(!unique.has(key)||n.name&&!unique.get(key).name)unique.set(key,n);}
+  return [...unique.entries()].map(([key,n])=>[key,(n.name||n.id)+' · '+n.radio.toUpperCase()]).sort((a,b)=>a[1].localeCompare(b[1]));
+}
+function renderMapChips(host,keys,label,removeLabel,remove){
+  host.replaceChildren();
+  for(const k of keys){const row=mapText('div','','contact-group-row');row.appendChild(mapText('span',label(k)));const button=mapButton(row,'×',()=>remove(k));button.setAttribute('aria-label',tr(removeLabel)+' '+label(k));host.appendChild(row);}
+}
+function renderMapWhoFilters(){
+  const people=typeof contactPeople==='function'?contactPeople():[];
+  mapContacts=mapContacts.filter(id=>people.some(c=>c.id===id));
+  const name=id=>{const c=people.find(c=>c.id===id);return c?contactName(c):id;};
+  const contact=el('map-contact');mapChoices(contact,[['all',tr('All contacts / all nodes')],...(mapContacts.length?[['',tr('Add another contact…')]]:[]),...people.filter(c=>!mapContacts.includes(c.id)).map(c=>[c.id,contactName(c)])]);contact.value=mapContacts.length?'':'all';
+  renderMapChips(el('map-selected-contacts'),mapContacts,name,'Remove contact filter',k=>{mapContacts=mapContacts.filter(id=>id!==k);renderMapWhoFilters();renderMap();});
+  const choices=mapNodeChoices(),label=k=>(choices.find(c=>c[0]===k)||[k,k.split(':').slice(1).join(':')])[1];
+  const node=el('map-node');mapChoices(node,[['all',tr('All nodes')],...(mapNodes.length?[['',tr('Add another node…')]]:[]),...choices.filter(c=>!mapNodes.includes(c[0]))]);node.value=mapNodes.length?'':'all';
+  renderMapChips(el('map-selected-nodes'),mapNodes,label,'Remove node filter',k=>{mapNodes=mapNodes.filter(id=>id!==k);renderMapWhoFilters();renderMap();});
+}
+function selectMapContact(id){if(id==='all')mapContacts=[];else if(id&&!mapContacts.includes(id))mapContacts.push(id);renderMapWhoFilters();renderMap();}
+function selectMapNode(key){if(key==='all')mapNodes=[];else if(key&&!mapNodes.includes(key))mapNodes.push(key);renderMapWhoFilters();renderMap();}
 function selectMapGroup(id){if(id==='all')mapContactGroups=[];else if(id&&!mapContactGroups.includes(id))mapContactGroups.push(id);renderMapContactFilters();renderMap();}
 window.mapContactsChanged=()=>{renderMapContactFilters();if(activeTab==='map')renderMap();};
 

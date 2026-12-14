@@ -76,15 +76,15 @@ function trackArrow(segment,project,unproject){
 }
 function visibleSharedTracks(){
  const grouped=new Map(),network=el('map-network').value,device=el('map-device').value;
- const from=mapMoment(el('map-from').value),to=mapMoment(el('map-to').value),contact=el('map-contact').value;
- const role=el('map-role').value,rf=el('map-rf').value,people=typeof contactPeople==='function'?contactPeople():[];
+ const from=mapMoment(el('map-from').value),to=mapMoment(el('map-to').value);
+ const role=el('map-role').value,rf=el('map-rf').value;
  for(const route of splitSharedTracks(mapData.sharedPositions||[],mapData.routeBreaks||[]))for(const p of route){
   if(mapData.items.some(i=>i.id===p.stream&&i.enabled===false))continue;
   if(typeof mapChannelShown==='function'&&!mapChannelShown(p))continue;
   if(network!=='all'&&network!==p.radio||device!=='all'&&device!==p.radio+':'+p.device||from&&p.time<from||to&&p.time>to)continue;
   const node=mapData.nodes.find(n=>n.radio===p.radio&&n.device===p.device&&geofenceNodeKey(n.radio,n.id)===geofenceNodeKey(p.radio,p.sender));
   if(role!=='all'&&(!node||node.radio+':'+node.role!==role)||rf!=='all'&&(!node||heardProfile(node.radio,node.receivingRf)!==rf))continue;
-  if(contact!=='all'||mapContactGroups.length){const linked=people.filter(c=>(c.nodes||[]).some(n=>n.radio===p.radio&&geofenceNodeKey(n.radio,n.id)===geofenceNodeKey(p.radio,p.sender)));if(!linked.some(c=>(contact==='all'||c.id===contact)&&(!mapContactGroups.length||mapContactGroups.some(id=>(c.categories||[]).includes(id)))))continue;}
+  if(!mapWhoShown(p.radio,p.sender))continue;
   // Waypoint IDs may change between manual sends and persistent jobs. They
   // identify map items, not the person moving; also join previously saved IDs.
   const key=sharedRouteKey(p);if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(p);

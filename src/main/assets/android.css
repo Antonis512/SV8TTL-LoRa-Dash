@@ -218,6 +218,7 @@
 .settings-window button { border:1px solid var(--accent); border-radius:7px; padding:8px 12px; background:var(--accent-dim); color:var(--accent); }
 .settings-window fieldset { min-width:0; border:1px solid var(--border); border-radius:7px; padding:12px; }
 .settings-window fieldset label { display:block; margin:10px 0; }
+.settings-window fieldset label[hidden] { display:none; }
 .settings-window-header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 14px; border-bottom:1px solid var(--border); flex-shrink:0; }
 .settings-window-header h2 { color:var(--accent); font-size:18px; margin:0; }
 .settings-window .window-x { min-width:44px; min-height:44px; font-size:24px; }

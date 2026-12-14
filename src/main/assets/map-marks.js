@@ -40,17 +40,13 @@ function markWaypointDescription(item){
 }
 // Marks that went over LoRa (received, or sent from here) and marks with a
 // chosen symbol get the shared pin and label; plain local marks keep 📍.
-// Tactical Mode (Config) turns on the military-style symbols and ATAK exchange; off, every mark shows as a plain pin.
+// Tactical mode (Config) turns on choosing symbols and sending to ATAK; off, marks are sent as plain pins.
+// Received symbols and ATAK data are always shown.
 function tacticalMode(){return typeof state!=='undefined'&&!!state?.tacticalMode;}
 function markShownSymbol(item){return tacticalMode()?markSymbol(item):'mark';}
-let tacticalShown=null;
-function toggleTacticalMode(){AndroidBridge.setTacticalMode(!tacticalMode());}
-window.syncTacticalMode=enabled=>{
-  const button=document.getElementById('tactical-config-button');
-  if(button)button.firstElementChild.textContent=tr(enabled?'Disable Tactical Mode':'Enable Tactical Mode');
-  if(tacticalShown===enabled)return;tacticalShown=enabled;
+window.syncTacticalMode=()=>{
   document.getElementById('map-mark-symbol')?.onchange?.();
-  if(typeof renderMap==='function'&&typeof mapView!=='undefined'&&mapView)renderMap();
+  if(typeof renderTacticalWindow==='function')renderTacticalWindow();
 };
 function markUsesSymbol(item){return !!(item.radio||item.sent||markSymbol(item)!=='mark');}
 
@@ -65,7 +61,7 @@ function markDetails(item){
   if(item.description)box.appendChild(mapText('div',item.description));
   const [lon,lat]=item.geometry.coordinates;
   const source=item.from?tr('Shared by')+' '+item.from:item.sent?tr('Sent by radio'):tr('Saved mark');
-  box.appendChild(mapText('small',[markSymbolLabel(markShownSymbol(item)),source,lat.toFixed(5)+', '+lon.toFixed(5)].join(' · ')));
+  box.appendChild(mapText('small',[markSymbolLabel(markSymbol(item)),source,lat.toFixed(5)+', '+lon.toFixed(5)].join(' · ')));
   if(item.expires)box.appendChild(mapText('small',tr('Removed on')+' '+mapDate(item.expires)));
   return box;
 }

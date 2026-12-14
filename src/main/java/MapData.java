@@ -131,13 +131,15 @@ final class MapData {
      * whether it was sent, its share id (same id on every phone, so a resend updates it),
      * when it expires, and where it was sent (so a delete can follow).
      */
-    static final String[] META_KEYS={"symbol","from","sent","share","expires","sentTo","style","circle"};
+    static final String[] META_KEYS={"symbol","from","sender","sent","share","expires","sentTo","style","circle"};
     static JSONObject meta(JSONObject item) throws JSONException {
         JSONObject meta=new JSONObject();
         String symbol=item.optString("symbol","");
         if(!symbol.isEmpty()&&!"mark".equals(symbol)){if(!symbol.matches("[a-zA-Z0-9-]{1,30}"))throw new JSONException("Invalid mark symbol");meta.put("symbol",symbol);}
         String from=item.optString("from","").trim();
         if(!from.isEmpty())meta.put("from",from.substring(0,Math.min(200,from.length())));
+        String sender=item.optString("sender","").trim();
+        if(!sender.isEmpty())meta.put("sender",sender.substring(0,Math.min(160,sender.length())));
         if(item.optBoolean("sent",false))meta.put("sent",true);
         String share=item.optString("share","");
         if(!share.isEmpty()){if(!share.matches("[0-9a-z]{3}"))throw new JSONException("Invalid share id");meta.put("share",share);}

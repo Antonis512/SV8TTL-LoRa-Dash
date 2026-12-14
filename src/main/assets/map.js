@@ -136,10 +136,11 @@ function setMapStyle(preserveView=false){
   if(!preserveView&&mapMode==='offline'&&pack?.bounds?.length===4&&!mapFocus){const [west,south,east,north]=pack.bounds;if(east>west&&north>south)setTimeout(()=>mapView?.fitBounds([[west,south],[east,north]],{padding:35,maxZoom:Math.min(11,pack.maxZoom||11)}),80);}
 }
 window.onMapData=data=>{
+  setTimeout(()=>window.renderTacticalWindow?.(),0);
   if(data.displayStyle==='dark'||data.displayStyle==='full')mapDisplayStyle=data.displayStyle;
   const cutoff=Date.now()-mapHistoryAge;
   if(mapAlertPin&&mapAlertTime<cutoff){mapAlertPin.remove();mapAlertPin=null;}
-  mapData={routeBreaks:data.routeBreaks||[],nodes:data.nodes||[],positions:(data.positions||[]).filter(p=>p.time>=cutoff),sharedPositions:(data.sharedPositions||[]).filter(p=>p.time>=cutoff),heard:(data.heard||[]).filter(p=>p.time>=cutoff),items:(data.items||[]).filter(i=>i.kind!=='mark'||!i.radio||i.edited>=cutoff),packs:data.packs||[],alerts:(data.alerts||[]).filter(a=>a.time>=cutoff),geofenceNodes:data.geofenceNodes||[]};
+  mapData={routeBreaks:data.routeBreaks||[],nodes:data.nodes||[],positions:(data.positions||[]).filter(p=>p.time>=cutoff),sharedPositions:(data.sharedPositions||[]).filter(p=>p.time>=cutoff),heard:(data.heard||[]).filter(p=>p.time>=cutoff),items:(data.items||[]).filter(i=>i.kind!=='mark'||!i.radio||i.edited>=cutoff||!(i.title==='Location'||String(i.id).startsWith('tak-'))),packs:data.packs||[],alerts:(data.alerts||[]).filter(a=>a.time>=cutoff),geofenceNodes:data.geofenceNodes||[]};
   if(mapSelected&&!mapData.nodes.some(n=>sameMapNode(n,mapSelected)&&mapHasPosition(n))){singleNodePopup?.remove();singleNodePopup=null;mapSelected=null;el('map-node-dialog').close();}
   if(!mapData.packs.some(p=>p.id===mapPackId)){
     const saved=mapData.packs.find(p=>p.id===data.selectedPackId);
@@ -324,7 +325,7 @@ function renderMap(){
       mapMarkers.push(new maplibregl.Marker({element:pin}).setLngLat([lon,lat]).setPopup(new maplibregl.Popup({offset:15}).setDOMContent(popup)).addTo(mapView));
       continue;
     }
-    const symbol=markShownSymbol(item),element=markElement(item,symbol);
+    const symbol=markSymbol(item),element=markElement(item,symbol);
     mapMarkers.push(new maplibregl.Marker({element,anchor:symbol==='mark'?'bottom':'center'}).setLngLat([lon,lat]).addTo(mapView));
   }
   const sharedCount=renderSharedTrackMarkers();if(sharedCount)el('map-counts').textContent+=' · '+sharedCount+tr(' shared location track')+(sharedCount===1?'':'s');

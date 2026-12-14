@@ -72,7 +72,8 @@ final class MapLocationHistory {
             db.delete("map_positions","CASE WHEN gps_time>0 THEN gps_time WHEN position_time>0 THEN position_time ELSE reported_at END<CAST(? AS INTEGER)",new String[]{cutoff});
             db.delete("map_heard","heard_at<?",new String[]{cutoff});
             db.delete("map_alerts","time<?",new String[]{cutoff});
-            db.delete("map_items","kind='mark' AND radio<>'' AND edited<?",new String[]{cutoff});
+            // Location-sharing marks go with their positions; shared marks (tactical data) stay until they expire or are deleted.
+            db.delete("map_items","kind='mark' AND radio<>'' AND edited<? AND (title='Location' OR id LIKE 'tak-%')",new String[]{cutoff});
             // Retain identities, but remove stale coordinates and stale fence transition state.
             String stale="CASE WHEN gps_time>0 THEN gps_time WHEN position_time>0 THEN position_time WHEN position_received>0 THEN position_received ELSE position_at END<"+cutoff;
             db.execSQL("DELETE FROM map_geofence_state WHERE EXISTS(SELECT 1 FROM map_nodes n WHERE n.radio=map_geofence_state.radio AND n.device=map_geofence_state.device AND n.id=map_geofence_state.node AND "+stale+")");

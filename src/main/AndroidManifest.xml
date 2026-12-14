@@ -28,7 +28,11 @@
         <provider android:name="androidx.core.content.FileProvider" android:authorities="org.overmesh.android.updates" android:exported="false" android:grantUriPermissions="true">
             <meta-data android:name="android.support.FILE_PROVIDER_PATHS" android:resource="@xml/update_paths" />
         </provider>
-        <activity android:name=".MainActivity" android:exported="true">
+        <!-- Radios, persistent jobs and the web page live in this Activity. Without configChanges,
+             rotating the phone, dark mode, split screen or a system language change would recreate it
+             and disconnect every radio. The WebView re-lays itself out for these changes. -->
+        <activity android:name=".MainActivity" android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density|fontScale|locale|layoutDirection">
             <intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter>
         </activity>
     </application>

@@ -50,6 +50,8 @@ async function conformance(){
   assert.match(await cards.nth(1).innerText(),t(/ETA: 45 min/,/Άφιξη σε: 45 λεπ\./));
   assert.match(await cards.nth(2).innerText(),t(/Unknown code Q42/,/Άγνωστος κωδικός Q42/));
   if(shots)await page.screenshot({path:path.join(shots,`mecp-chat-${language}-${width}.png`)});
+  // ATAK chat over Meshtastic arrives as "CALLSIGN: text".
+  assert.match(await page.evaluate(()=>{const d=document.createElement('div');appendMecpCard(d,{name:'!a1',text:'ALPHA-1: MECP/2/T05 #base-camp'});return d.innerText;}),t(/SAFETY · MECP · ALPHA-1/,/ΑΣΦΑΛΕΙΑ · MECP · ALPHA-1/));
   // The MECP window: typed text becomes the short text; choose codes, people and time, then put it in the box.
   await page.locator('#chat-input').fill('near the bridge');
   await page.evaluate(()=>openMecpWindow('chat-input'));
@@ -73,6 +75,21 @@ async function conformance(){
   // Nothing in the window overflows the screen.
   const wide=await page.evaluate(()=>{openMecpWindow('chat-input');if(el('mecp-free').value)throw new Error('An MECP message is not reused as short text');return [...document.querySelectorAll('#settings-window-mecp *')].filter(e=>e.getBoundingClientRect().right>innerWidth+0.5).map(e=>e.id||e.tagName);});
   assert.deepEqual(wide,[]);
+  // A received MECP message with a position is a map mark: triangle in the priority colour, text in the app's language.
+  await page.evaluate(()=>{closeSettingsWindow('mecp');const now=Date.now();mapMode='offline';switchTab('map');onMapData({nodes:[],items:[{id:'mecp-1',kind:'mark',title:'MECP',description:'MECP/0/M01 M07 2pax 37.98500,23.72700 trapped',
+    mecp:'MECP/0/M01 M07 2pax 37.98500,23.72700 trapped',from:'Alice · MeshCore',sender:'Alice',radio:'mc',device:'mcown',channel:2,enabled:true,expires:now+86400000,created:now,edited:now,
+    geometry:{type:'Point',coordinates:[23.727,37.985]}}]});});
+  await page.waitForFunction(()=>mapStyleReady);
+  await page.evaluate(()=>{mapView.jumpTo({center:[23.727,37.985],zoom:14});renderMap();});
+  const mark=page.locator('.map-mark-mecp-0');
+  assert.equal(await mark.count(),1);
+  assert.match(await mark.locator('.map-mark-label').innerText(),t(/MAYDAY · Injury\s+Fracture \/ immobile · People: 2 · «trapped»/,/MAYDAY · Τραυματισμός\s+Κάταγμα \/ ακινησία · Άτομα: 2/));
+  assert.equal(await mark.locator('path').first().getAttribute('fill'),'#f85149');
+  await mark.locator('.map-mark-label').click();
+  assert.match(await page.locator('.map-mark-details').innerText(),t(/MECP · MAYDAY \/ Life-threatening · Shared by Alice · MeshCore/,/MECP · MAYDAY \/ Απειλή κατά ζωής · Κοινοποιήθηκε από Alice/));
+  if(shots)await page.screenshot({path:path.join(shots,`mecp-map-${language}-${width}.png`)});
+  await page.locator('.maplibregl-popup-close-button').click();
+  await page.evaluate(()=>{switchTab('chat');openMecpWindow('chat-input');});
   // Code texts downloaded from the MECP repository take the place of the built-in ones.
   assert.match(await page.locator('#mecp-source').innerText(),t(/Codes: MECP 1\.5\.0 · built into the app/,/Κωδικοί: MECP 1\.5\.0 · ενσωματωμένοι στην εφαρμογή/));
   await page.getByRole('button',{name:t('Check for new MECP codes','Έλεγχος για νέους κωδικούς MECP')}).click();

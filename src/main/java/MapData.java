@@ -129,9 +129,9 @@ final class MapData {
     /**
      * Extra item fields kept in the meta column: mark symbol, who shared it over radio,
      * whether it was sent, its share id (same id on every phone, so a resend updates it),
-     * when it expires, and where it was sent (so a delete can follow).
+     * when it expires, where it was sent (so a delete can follow), and an MECP message's text.
      */
-    static final String[] META_KEYS={"symbol","from","sender","sent","share","expires","sentTo","style","circle"};
+    static final String[] META_KEYS={"symbol","from","sender","sent","share","expires","sentTo","style","circle","mecp"};
     static JSONObject meta(JSONObject item) throws JSONException {
         JSONObject meta=new JSONObject();
         String symbol=item.optString("symbol","");
@@ -140,6 +140,9 @@ final class MapData {
         if(!from.isEmpty())meta.put("from",from.substring(0,Math.min(200,from.length())));
         String sender=item.optString("sender","").trim();
         if(!sender.isEmpty())meta.put("sender",sender.substring(0,Math.min(160,sender.length())));
+        // An MECP message shown as a map mark keeps its text, so the page can show it in the app's language.
+        String mecp=item.optString("mecp","");
+        if(!mecp.isEmpty()&&mecp.startsWith("MECP/"))meta.put("mecp",mecp.substring(0,Math.min(400,mecp.length())));
         if(item.optBoolean("sent",false))meta.put("sent",true);
         String share=item.optString("share","");
         if(!share.isEmpty()){if(!share.matches("[0-9a-z]{3}"))throw new JSONException("Invalid share id");meta.put("share",share);}

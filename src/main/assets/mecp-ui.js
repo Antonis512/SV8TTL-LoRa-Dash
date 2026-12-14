@@ -27,14 +27,29 @@ function mecpDurationText(minutes){
   const d=Math.floor(minutes/1440),h=Math.floor(minutes%1440/60),m=minutes%60;
   return [d?trTemplate('${count} d',[d]):'',h?trTemplate('${count} h',[h]):'',m?trTemplate('${count} min',[m]):''].filter(Boolean).join(' ');
 }
+// A received MECP message with a position on the map (MainActivity.saveIncomingMecp): a warning
+// triangle in the priority's colour, the first code as title, the rest as text.
+const MECP_COLOURS=['#f85149','#f0883e','#d29922','#58a6ff'];
+function mecpMarkView(item){
+  const message=mecpDecode(item.mecp);if(!message)return null;
+  const pack=mecpPack(),v=message.values;
+  const rest=[...message.codes.slice(1).map(mecpCodeText),v.pax?trTemplate('People: ${count}',[v.pax]):'',v.timestamp?tr('Time:')+' '+v.timestamp:'',message.freetext?'«'+message.freetext+'»':''];
+  return {severity:message.severity,title:(pack.severities[message.severity]?.local||'MECP')+' · '+mecpCodeText(message.codes[0]),
+    description:rest.filter(Boolean).join(' · '),label:'MECP · '+(pack.severities[message.severity]?.label||''),
+    svg:`<svg viewBox="0 0 30 28" width="30" height="28" aria-hidden="true"><path d="M15 2L28 26H2z" fill="${MECP_COLOURS[message.severity]}" stroke="#101820" stroke-width="2" stroke-linejoin="round"/><path d="M15 10v8M15 21.5v.5" stroke="#101820" stroke-width="2.6" stroke-linecap="round"/></svg>`};
+}
+// "CALLSIGN: MECP/…" as ATAK chat arrives over Meshtastic.
+const MECP_NAMED=/^([^:\n]{1,40}): (MECP\/[\s\S]*)$/;
 // Chat bubble body for an MECP message; false when the text is not MECP.
 function appendMecpCard(body,identity){
-  const message=typeof mecpDecode==='function'?mecpDecode(identity.text):null;
+  if(typeof mecpDecode!=='function')return false;
+  let message=mecpDecode(identity.text),named='';
+  if(!message){const m=MECP_NAMED.exec(identity.text||'');if(m){message=mecpDecode(m[2]);named=m[1];}}
   if(!message)return false;
   const pack=mecpPack(),v=message.values;
   body.classList.add('mecp-card','mecp-severity-'+message.severity);
   const head=node('div','mecp-head');
-  head.append(node('strong','',pack.severities[message.severity]?.local||''),document.createTextNode(' · MECP'));
+  head.append(node('strong','',pack.severities[message.severity]?.local||''),document.createTextNode(' · MECP'+(named?' · '+named:'')));
   body.append(head,node('div','mecp-codes',message.codes.map(mecpCodeText).join(' · ')));
   const facts=[];
   if(v.pax)facts.push(trTemplate('People: ${count}',[v.pax]));

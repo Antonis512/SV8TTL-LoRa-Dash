@@ -70,13 +70,39 @@ const shots=process.env.TACTICAL_SHOTS||'';
       // The exit button returns to the normal screen.
       await page.locator('#tactical-exit').click();
       assert.equal(await page.locator('.tactical-screen').count(),0);
-      // MECP opens the chat screen with the MECP window.
+      // Messages: the chat screen as a half-sheet; the map stays on top and the screen stays open.
       await page.locator('#map-tactical-button').click();
+      await page.locator('.tactical-dock-chat').click();
+      assert.equal(await page.evaluate(()=>activeTab),'map');
+      assert.equal(await page.locator('#tab-chat').isVisible(),true);
+      assert.equal(await page.locator('#tactical-chat-bar').isVisible(),true);
+      const sheet=await page.locator('#tab-chat').boundingBox(),dock=await page.locator('.tactical-dock').boundingBox();
+      assert.ok(sheet.y>height*0.35&&Math.abs(sheet.y+sheet.height-dock.y)<2,JSON.stringify({sheet,dock}));
+      assert.ok(await page.locator('#chat-input:visible, #dm-input:visible, #tab-chat button:visible').count()>0,'chat controls shown');
+      assert.ok(await page.evaluate(()=>{const c=el('tab-chat');return c.scrollWidth<=c.clientWidth+1;}),'chat sheet fits');
+      if(shots)await page.screenshot({path:path.join(shots,`tactical-chat-${language}-${width}.png`)});
+      // MECP opens the same sheet with the MECP window; Back closes the window, then the sheet.
       await page.locator('.tactical-dock-mecp').click();
-      assert.equal(await page.evaluate(()=>activeTab),'chat');
       assert.equal(await page.locator('#settings-window-mecp').isVisible(),true);
+      await page.evaluate(()=>navigateBack());
+      assert.equal(await page.locator('#settings-window-mecp').isVisible(),false);
+      await page.evaluate(()=>navigateBack());
+      assert.equal(await page.locator('#tab-chat').isVisible(),false);
+      assert.equal(await page.locator('.tactical-screen').count(),1);
+      // Measure: tap points; total distance and the last leg's bearing; Undo; Back stops.
+      await page.evaluate(()=>mapView.jumpTo({center:[23.7,38.0],zoom:13}));
+      await page.locator('#tactical-measure-button').click();
+      assert.match(await page.locator('#tactical-measure').innerText(),t(/Tap points on the map/,/Πατήστε σημεία/));
+      await page.evaluate(()=>{for(const [lon,lat] of [[23.7,38.0],[23.7,38.009],[23.7114,38.009]])tacticalMeasureClick({lngLat:{lng:lon,lat}});});
+      assert.match(await page.locator('.tactical-measure-text').innerText(),t(/^2 km · 090° \(E\)$/,/^2 km · 090° \(Α\)$/));
+      await page.locator('.tactical-measure-undo').click();
+      assert.match(await page.locator('.tactical-measure-text').innerText(),/^1 km · 000°/);
+      if(shots)await page.screenshot({path:path.join(shots,`tactical-measure-${language}-${width}.png`)});
+      await page.evaluate(()=>navigateBack());
+      assert.equal(await page.locator('#tactical-measure').count(),0);
+      assert.equal(await page.locator('.tactical-screen').count(),1);
       // Turning Tactical mode off closes the screen.
-      await page.evaluate(()=>{closeSettingsWindow('mecp');switchTab('map');openTacticalScreen();state.tacticalMode=false;syncTacticalMode(false);});
+      await page.evaluate(()=>{state.tacticalMode=false;syncTacticalMode(false);});
       assert.equal(await page.locator('.tactical-screen').count(),0);
       assert.equal(await page.locator('#map-tactical-button').isVisible(),false);
       assert.deepEqual(errors,[]);

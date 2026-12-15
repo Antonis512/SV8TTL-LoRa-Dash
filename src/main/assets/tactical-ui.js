@@ -22,7 +22,7 @@ function tacticalScreenOpen(){return !!document.querySelector('.map-canvas-wrap.
 function tacticalButton(host,icon,label,action,className=''){
   const button=document.createElement('button');button.type='button';button.className=className;
   button.innerHTML=tacticalIcon(icon);button.setAttribute('aria-label',label);
-  if(className.includes('tactical-dock-button')||className.includes('tactical-team-button')){const text=document.createElement('span');text.textContent=label;button.appendChild(text);button.removeAttribute('aria-label');}
+  if(className.includes('tactical-dock-button')||className.includes('tactical-team-button')){const text=document.createElement('span');text.textContent=label;button.appendChild(text);if(!className.includes('tactical-team-button'))button.removeAttribute('aria-label');}
   button.onclick=action;host.appendChild(button);return button;
 }
 function buildTacticalScreen(){
@@ -39,13 +39,14 @@ function buildTacticalScreen(){
   tacticalButton(side,'north',tr('North up'),()=>mapView?.easeTo({bearing:0,pitch:0}));
   tacticalButton(side,'plus',tr('Zoom in'),()=>mapView?.zoomIn());
   tacticalButton(side,'minus',tr('Zoom out'),()=>mapView?.zoomOut());
+  tacticalButton(side,'ruler',tr('Measure distance'),()=>toggleTacticalMeasure()).id='tactical-measure-button';
   const cross=node('div','tactical-chrome tactical-cross');cross.setAttribute('aria-hidden','true');
   const coords=node('div','tactical-chrome tactical-coords');coords.id='tactical-coords';coords.setAttribute('aria-live','off');
   coords.append(node('span','tactical-latlon'),node('span','tactical-mgrs'));
   const dock=node('nav','tactical-chrome tactical-dock');dock.setAttribute('aria-label',tr('Quick actions'));
   for(const [icon,label,action] of [
     ['mark','Mark',()=>tacticalTool('mark')],['draw','Draw',()=>tacticalTool('overlay')],['geofence','Geofence',()=>tacticalTool('geofence')],
-    ['position','Position',()=>tacticalLocate()],['mecp','MECP',()=>tacticalChat(true)],['chat','Messages',()=>tacticalChat(false)]
+    ['position','Position',()=>tacticalLocate()],['mecp','MECP',()=>openTacticalChat(true)],['chat','Messages',()=>tacticalChatOpen()&&!document.querySelector('.tactical-dock-mecp.active')?closeTacticalChat():openTacticalChat(false)]
   // "Geofence" stays in English in the dock (as in the approved design): the Greek word is too long for six buttons on a 320 px screen.
   ])tacticalButton(dock,icon,label==='Geofence'?label:tr(label),action,'tactical-dock-button tactical-dock-'+icon);
   wrap.append(top,side,cross,coords,dock);
@@ -67,7 +68,7 @@ function openTacticalScreen(){
 function closeTacticalScreen(){
   const wrap=el('map-size').parentElement;
   if(!wrap.classList.contains('tactical-screen'))return;
-  closeTacticalSheet();closeTacticalTarget();tacticalPressCancel();
+  closeTacticalSheet();closeTacticalTarget();tacticalPressCancel();closeTacticalChat();stopTacticalMeasure();
   const canvas=mapView?.getCanvasContainer();
   if(canvas){canvas.removeEventListener('pointerdown',tacticalPressStart);canvas.removeEventListener('pointermove',tacticalPressMove);for(const type of ['pointerup','pointercancel','pointerleave'])canvas.removeEventListener(type,tacticalPressCancel);canvas.removeEventListener('contextmenu',tacticalContextMenu);}
   wrap.classList.remove('tactical-screen');el('tab-map').classList.remove('tactical-tab');
@@ -79,6 +80,8 @@ function closeTacticalScreen(){
 // Back closes an open action sheet first, then the Tactical screen.
 function tacticalBack(){
   if(!tacticalScreenOpen()||document.querySelector('dialog[open]'))return false;
+  if(tacticalChatOpen()){closeTacticalChat();return true;}
+  if(tacticalMeasurePoints){stopTacticalMeasure();return true;}
   if(el('tactical-team')){el('tactical-team').remove();return true;}
   if(el('tactical-target')){closeTacticalTarget();return true;}
   if(el('map-tool-panel').classList.contains('tactical-sheet')){closeTacticalSheet();return true;}
@@ -108,7 +111,7 @@ function renderTacticalCoords(){
 function tacticalTool(name){
   const panel=el('map-tool-panel');
   if(panel.classList.contains('tactical-sheet')&&mapToolName===name){closeTacticalSheet();return;}
-  closeTacticalTarget();el('tactical-team')?.remove();
+  closeTacticalTarget();el('tactical-team')?.remove();closeTacticalChat();stopTacticalMeasure();
   mapTool(name);
   panel.classList.add('tactical-sheet');
   let close=panel.querySelector('.tactical-sheet-close');
@@ -139,12 +142,6 @@ function tacticalPositionFix(token,latitude,longitude,message){
     mapView.flyTo({center:[longitude,latitude],zoom:Math.max(mapView.getZoom(),15)});
   }
   return true;
-}
-// Messages and MECP open the chat screen; Back there returns to the normal map.
-function tacticalChat(mecp){
-  closeTacticalScreen();
-  switchTab('chat');
-  if(mecp)openMecpWindow('chat-input');
 }
 
 // ---- Phase 2: long-press mark, team list, target card ----
@@ -222,7 +219,7 @@ function toggleTacticalTeam(){
 }
 // Tapping a mark's label on the Tactical screen opens its target card instead of the popup.
 function tacticalTarget(item){
-  if(!tacticalScreenOpen())return false;
+  if(!tacticalScreenOpen()||tacticalMeasurePoints)return false;
   closeTacticalSheet();el('tactical-team')?.remove();closeTacticalTarget();
   const [lon,lat]=item.geometry.coordinates,target={lat,lon},range=tacticalRange(target);
   const card=node('section','tactical-chrome tactical-target');card.id='tactical-target';card.setAttribute('aria-label',tr('Target'));
@@ -259,7 +256,7 @@ function tacticalTargetLine(from,to){
 }
 // Long press (or right click) on the map: a new mark at that point.
 function tacticalPressStart(event){
-  if(!tacticalScreenOpen()||mapDrawing||event.button>0||!event.isPrimary)return;
+  if(!tacticalScreenOpen()||mapDrawing||tacticalMeasurePoints||event.button>0||!event.isPrimary)return;
   const x=event.clientX,y=event.clientY;
   tacticalPress={x,y,timer:setTimeout(()=>{tacticalPress=null;tacticalMarkAt(x,y);},600)};
 }
@@ -274,3 +271,78 @@ function tacticalMarkAt(x,y){
   el('map-tool-panel').scrollTop=0;
 }
 function tacticalContextMenu(event){if(!tacticalScreenOpen())return;event.preventDefault();tacticalPressCancel();tacticalMarkAt(event.clientX,event.clientY);}
+
+// ---- Phase 3: chat as a half-sheet over the map, distance measuring ----
+TACTICAL_ICONS.ruler='<path d="M3 17L17 3l4 4L7 21z"/><path d="M7 13l2 2M10 10l2 2M13 7l2 2"/>';
+let tacticalMeasurePoints=null;
+function tacticalChatOpen(){return document.body.classList.contains('tactical-chat');}
+// The chat screen itself, in the lower half: the map stays visible above it.
+function openTacticalChat(mecp){
+  closeTacticalSheet();closeTacticalTarget();el('tactical-team')?.remove();
+  if(!tacticalChatOpen()){
+    document.body.classList.add('tactical-chat');el('tab-chat').hidden=false;
+    const bar=node('div','tactical-chrome tactical-chat-bar');bar.id='tactical-chat-bar';
+    bar.append(node('strong','',tr('Messages')),node('span','',tr('The map stays visible')));
+    const close=document.createElement('button');close.type='button';close.className='tactical-team-close';close.textContent='×';close.setAttribute('aria-label',tr('Close'));close.onclick=closeTacticalChat;
+    bar.append(close);el('map-size').parentElement.append(bar);
+    if(!state?.memberConfig?.enabled)AndroidBridge.markRead(network);
+    renderChat();
+  }
+  for(const b of document.querySelectorAll('.tactical-dock-button'))b.classList.toggle('active',b.classList.contains(mecp?'tactical-dock-mecp':'tactical-dock-chat'));
+  if(mecp)openMecpWindow(dmMode?'dm-input':'chat-input');
+}
+function closeTacticalChat(){
+  if(!tacticalChatOpen())return;
+  document.body.classList.remove('tactical-chat');el('tab-chat').hidden=activeTab!=='chat';
+  el('tactical-chat-bar')?.remove();
+  for(const b of document.querySelectorAll('.tactical-dock-button'))b.classList.remove('active');
+}
+// Measure: tap points on the map; the bar shows the total and the last leg's bearing.
+function toggleTacticalMeasure(){
+  if(tacticalMeasurePoints){stopTacticalMeasure();return;}
+  closeTacticalSheet();closeTacticalTarget();el('tactical-team')?.remove();
+  tacticalMeasurePoints=[];
+  mapView?.on('click',tacticalMeasureClick);
+  el('tactical-measure-button')?.classList.add('active');
+  renderTacticalMeasure();
+}
+function stopTacticalMeasure(){
+  if(!tacticalMeasurePoints)return;
+  tacticalMeasurePoints=null;mapView?.off('click',tacticalMeasureClick);
+  el('tactical-measure-button')?.classList.remove('active');el('tactical-measure')?.remove();
+  renderTacticalMeasureLine([]);
+}
+function tacticalMeasureClick(event){
+  if(!tacticalMeasurePoints)return;
+  tacticalMeasurePoints.push({lat:event.lngLat.lat,lon:event.lngLat.lng});renderTacticalMeasure();
+}
+function renderTacticalMeasure(){
+  const points=tacticalMeasurePoints;if(!points)return;
+  let bar=el('tactical-measure');
+  if(!bar){
+    bar=node('div','tactical-chrome tactical-measure');bar.id='tactical-measure';bar.setAttribute('role','status');
+    bar.append(node('span','tactical-measure-text'));
+    const undo=document.createElement('button');undo.type='button';undo.className='tactical-measure-undo';undo.textContent=tr('Undo');undo.onclick=()=>{tacticalMeasurePoints?.pop();renderTacticalMeasure();};
+    const close=document.createElement('button');close.type='button';close.className='tactical-team-close';close.textContent='×';close.setAttribute('aria-label',tr('Stop measuring'));close.onclick=stopTacticalMeasure;
+    bar.append(undo,close);el('map-size').parentElement.append(bar);
+  }
+  let total=0;for(let i=1;i<points.length;i++)total+=mapDistanceMeters(points[i-1],points[i]);
+  const last=points.length>1?tacticalBearing(points.at(-2),points.at(-1)):null;
+  bar.querySelector('.tactical-measure-text').textContent=points.length<2?tr('Tap points on the map to measure.'):
+    tacticalDistance(total)+' · '+String(Math.round(last)%360).padStart(3,'0')+'° ('+tacticalCardinal(last)+')';
+  bar.querySelector('.tactical-measure-undo').disabled=!points.length;
+  renderTacticalMeasureLine(points);
+}
+function renderTacticalMeasureLine(points){
+  if(!mapView||!mapView.isStyleLoaded?.())return;
+  const coords=points.map(p=>[p.lon,p.lat]);
+  const data={type:'FeatureCollection',features:[
+    ...(coords.length>1?[{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:coords}}]:[]),
+    ...coords.map(c=>({type:'Feature',properties:{},geometry:{type:'Point',coordinates:c}}))]};
+  const source=mapView.getSource('tactical-measure');
+  if(source){source.setData(data);return;}
+  if(!data.features.length)return;
+  mapView.addSource('tactical-measure',{type:'geojson',data});
+  mapView.addLayer({id:'tactical-measure-line',type:'line',source:'tactical-measure',filter:['==','$type','LineString'],paint:{'line-color':'#e8b04f','line-width':3}});
+  mapView.addLayer({id:'tactical-measure-points',type:'circle',source:'tactical-measure',filter:['==','$type','Point'],paint:{'circle-radius':5,'circle-color':'#e8b04f','circle-stroke-color':'#0d1117','circle-stroke-width':2}});
+}

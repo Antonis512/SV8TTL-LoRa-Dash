@@ -1,5 +1,9 @@
 # Licensing and provenance for SV8TTL LoRa Dash
 
+## 15 December 2026 — 0.11.1 publication authorized
+
+The user authorized building and publishing 0.11.1 with the Tactical screen changes, MECP label and Map filter alignment (pull requests 43 to 46), together with the debug APK and updater manifest. This release adds no third-party dependencies and retains the existing provenance, notices and signing configuration.
+
 ## 15 December 2026 — 0.11.0 publication authorized
 
 The user authorized building and publishing 0.11.0, which packages the changes merged since 0.10.56 (map sharing, Tactical mode and screen, ATAK exchange, MECP, Bluetooth prompt, rotation and chat memory fixes), together with the debug APK and updater manifest. Third-party material added in this period is recorded below: milsymbol-generated symbols (MIT) and MECP language packs (CC BY 4.0). Existing MIT attribution, dependency notices, application ID and debug signing configuration are preserved. This remains an independent Android adaptation based on OverMesh Lite, not an official release. Replacement licensing and production signing remain undecided. Physical radio and phone checks remain pending.

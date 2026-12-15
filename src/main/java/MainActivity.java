@@ -577,11 +577,17 @@ public final class MainActivity extends Activity {
             }).show();
     }
     private boolean visible;
+    /** True while the app was on screen when the phone was locked; it is still the app the user is using. */
+    private boolean lockedWhileOpen;
     @Override protected void onStart() {
-        super.onStart();visible=true;MessageNotifications.cancel(this);
+        super.onStart();visible=true;lockedWhileOpen=false;MessageNotifications.cancel(this);
     }
     @Override protected void onStop() {
         visible=false;
+        // Locking the screen stops the activity too; keep in-app sounds playing in that case.
+        android.os.PowerManager power=getSystemService(android.os.PowerManager.class);
+        android.app.KeyguardManager keyguard=getSystemService(android.app.KeyguardManager.class);
+        lockedWhileOpen=(power!=null&&!power.isInteractive())||(keyguard!=null&&keyguard.isKeyguardLocked());
         if(markLocationListener!=null)finishMarkLocation(null,"Phone position request stopped.");
         super.onStop();
     }
@@ -3234,8 +3240,8 @@ public final class MainActivity extends Activity {
         if (closing || notificationsSilenced("","")) return false;
         if ("disconnect".equals(kind)) return getPreferences(0).getBoolean("disconnect_audio",true);
         if ("geofence".equals(kind)) return getPreferences(0).getBoolean("geofence_audio",false)
-                && (visible || MessageNotifications.allowed(this));
-        return getPreferences(0).getBoolean("message_audio",true) && (visible || backgroundMessagesAllowed());
+                && (visible || lockedWhileOpen || MessageNotifications.allowed(this));
+        return getPreferences(0).getBoolean("message_audio",true) && (visible || lockedWhileOpen || backgroundMessagesAllowed());
     }
     private void enqueueSound(String kind) { enqueueSound(kind,false); }
     private void enqueueSound(String kind,boolean once) {
@@ -4024,7 +4030,7 @@ public final class MainActivity extends Activity {
                 String message=(name.isEmpty()?id:name)+" "+ui(alert.getString("event"))+" "+alert.getString("title")+ui(" · Heard by: ")+receiver;
                 Runnable notify=()->{if(closing||notificationsSilenced(radio,id)||mapData.geofenceNodeExcluded(radio,id))return;
                     if(pageReady&&visible)web.evaluateJavascript("window.onMapAlert("+JSONObject.quote(message)+","+JSONObject.quote(radio)+","+JSONObject.quote(id)+")",null);
-                    if(visible||MessageNotifications.allowed(this))enqueueSound("geofence");
+                    if(visible||lockedWhileOpen||MessageNotifications.allowed(this))enqueueSound("geofence");
                     MessageNotifications.showGeofence(this,message,radio,id);
                 };
                 List<Runnable> committed=radioCommitCallbacks.get();

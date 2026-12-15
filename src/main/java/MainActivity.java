@@ -2871,6 +2871,10 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void setTacticalNight(boolean on) {
             main.post(() -> {getPreferences(0).edit().putBoolean("tactical_night",on).apply();publish();});
         }
+        /** Tactical screen shared-location lines: off shows only each person's latest point. */
+        @JavascriptInterface public void setTacticalTracks(boolean on) {
+            main.post(() -> {getPreferences(0).edit().putBoolean("tactical_tracks",on).apply();publish();});
+        }
         /** Language of MECP code texts in chat and on the map: "" follows the app language. */
         @JavascriptInterface public void setMecpLanguage(String language) {
             String value=language==null?"":language.trim();
@@ -4426,7 +4430,7 @@ public final class MainActivity extends Activity {
             data.put("myNodes",myNodes).put("audioEnabled",getPreferences(0).getBoolean("message_audio",true));
             data.put("notificationSilences",notificationSilences());
             data.put("newNodeAlerts",getPreferences(0).getBoolean("new_node_alerts",true));
-            data.put("bluetoothEnableChoice",bluetoothEnableChoice()).put("tacticalMode",tacticalMode()).put("tacticalMutes",tacticalMutes()).put("tacticalNight",getPreferences(0).getBoolean("tactical_night",false))
+            data.put("bluetoothEnableChoice",bluetoothEnableChoice()).put("tacticalMode",tacticalMode()).put("tacticalMutes",tacticalMutes()).put("tacticalNight",getPreferences(0).getBoolean("tactical_night",false)).put("tacticalTracks",getPreferences(0).getBoolean("tactical_tracks",true))
                 .put("mecpLanguage",getPreferences(0).getString("mecp_language",""));
             data.put("backgroundMessageNotifications",getPreferences(0).getBoolean("background_message_notifications",false))
                     .put("messageNotificationsAllowed",MessageNotifications.allowed(this));

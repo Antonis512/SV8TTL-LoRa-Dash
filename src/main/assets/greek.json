@@ -2364,5 +2364,9 @@
   "Stop measuring": "Τέλος μέτρησης",
   "Tap points on the map to measure.": "Πατήστε σημεία στον χάρτη για μέτρηση.",
   "Undo": "Αναίρεση",
-  "Night colours": "Νυχτερινά χρώματα"
+  "Night colours": "Νυχτερινά χρώματα",
+  "MECP language": "Γλώσσα MECP",
+  "Same as the app": "Ίδια με την εφαρμογή",
+  "Close MECP language": "Κλείσιμο Γλώσσας MECP",
+  "MECP messages carry codes, not words. Choose the language in which this phone shows them in Chat, on the Map and in the MECP window.": "Τα μηνύματα MECP μεταφέρουν κωδικούς, όχι λέξεις. Διαλέξτε τη γλώσσα στην οποία αυτό το κινητό τα δείχνει στη Συνομιλία, στον Χάρτη και στο παράθυρο MECP."
 }

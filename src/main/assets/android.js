@@ -1188,6 +1188,7 @@ window.onRadioState = function (next) {
    }
   }
   applyAppLanguage(next.appLanguage??next.memberLanguage??'en');
+  window.renderMecpLanguageButton?.();
   if(newNodeTarget && state.mt.ownId===newNodeTarget.device){
     const target=newNodeTarget;newNodeTarget=null;
     showMessageNodeActions('mt',target.id);

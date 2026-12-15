@@ -233,6 +233,7 @@
       <button type="button" onclick="showSettingsPage('channel-backup')"><strong>Channel backup</strong><span>Export channel chat as CSV</span></button>
       <button type="button" onclick="AndroidBridge.exportDebugLog()"><strong>Export debug log</strong><span>App diagnostics · up to 10 MB · excludes message bodies and keys</span></button>
       <fieldset id="language-frame" data-language-fixed><legend>Language (Γλώσσα)</legend><button type="button" id="select-language" onclick="openLanguagePicker()"><strong>Select Language (Επιλογή γλώσσας)</strong><span id="current-language">English</span></button></fieldset>
+      <button type="button" id="mecp-language-button" onclick="openMecpLanguageWindow()"><strong>MECP language</strong><span id="current-mecp-language">Same as the app</span></button>
       <button type="button" onclick="checkForUpdates()"><strong>Check for Updates</strong><span>Get the latest SV8TTL LoRa Dash from GitHub</span></button>
       <button type="button" onclick="showSettingsPage('about')"><strong>About</strong><span>Beta edition, credits and licenses</span></button>
     </div>
@@ -453,6 +454,11 @@
     <button class="silence-action" type="button" onclick="checkMecpCodes()">Check for new MECP codes</button>
   </div>
   <div class="settings-window-footer"><button id="mecp-insert" type="button" onclick="insertMecpMessage()">Put in message box</button><button type="button" onclick="closeSettingsWindow('mecp')">Cancel</button></div>
+</dialog>
+<dialog id="settings-window-mecp-language" class="settings-window" aria-labelledby="settings-window-mecp-language-title">
+  <div class="settings-window-header"><h2 id="settings-window-mecp-language-title">MECP language</h2><button type="button" class="window-x" aria-label="Close MECP language" onclick="closeSettingsWindow('mecp-language')">×</button></div>
+  <div class="settings-window-body"><p class="help">MECP messages carry codes, not words. Choose the language in which this phone shows them in Chat, on the Map and in the MECP window.</p><div id="mecp-language-list" class="mecp-code-list"></div></div>
+  <div class="settings-window-footer"><button type="button" onclick="closeSettingsWindow('mecp-language')">Close</button></div>
 </dialog>
 <dialog id="settings-window-presets" class="settings-window" aria-labelledby="settings-window-presets-title">
   <div class="settings-window-header"><h2 id="settings-window-presets-title">Message Templates</h2><button type="button" class="window-x" aria-label="Close Message Templates" onclick="closeSettingsWindow('presets')">×</button></div>

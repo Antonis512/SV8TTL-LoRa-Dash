@@ -1133,6 +1133,7 @@ function repeaterStatusName(prefix) {
 }
 window.onNodeActionResult = function (message,key=null) {
   pendingCompose=null;
+  if(typeof mapSendResult==='function'&&mapSendResult(message))return;
   if(/^Direct message sent to radio/.test(message)) return;
   const status=/^Repeater status: ([0-9a-f]+)\n/.exec(message);
   if(status) {

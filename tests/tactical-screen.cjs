@@ -84,18 +84,24 @@ const shots=process.env.TACTICAL_SHOTS||'';
       // The exit button returns to the normal screen.
       await page.locator('#tactical-exit').click();
       assert.equal(await page.locator('.tactical-screen').count(),0);
-      // Messages: the chat screen as a half-sheet; the map stays on top and the screen stays open.
+      // Messages: the chat screen over the whole Tactical screen, which stays open underneath.
       await page.locator('#map-tactical-button').click();
       await page.locator('.tactical-dock-chat').click();
       assert.equal(await page.evaluate(()=>activeTab),'map');
       assert.equal(await page.locator('#tab-chat').isVisible(),true);
       assert.equal(await page.locator('#tactical-chat-bar').isVisible(),true);
-      const sheet=await page.locator('#tab-chat').boundingBox(),dock=await page.locator('.tactical-dock').boundingBox();
-      assert.ok(sheet.y>height*0.35&&Math.abs(sheet.y+sheet.height-dock.y)<2,JSON.stringify({sheet,dock}));
+      // The chat takes the whole screen under its title bar, whose × returns to the map.
+      const sheet=await page.locator('#tab-chat').boundingBox(),bar=await page.locator('#tactical-chat-bar').boundingBox();
+      assert.ok(bar.y<=1&&bar.width>=width-1&&Math.abs(sheet.y-(bar.y+bar.height))<2&&sheet.y+sheet.height>=height-1&&sheet.width>=width-1,JSON.stringify({sheet,bar}));
+      assert.equal(await page.locator('#tactical-chat-bar button').getAttribute('aria-label'),t('Back to the map','Επιστροφή στον χάρτη'));
       assert.ok(await page.locator('#chat-input:visible, #dm-input:visible, #tab-chat button:visible').count()>0,'chat controls shown');
       assert.ok(await page.evaluate(()=>{const c=el('tab-chat');return c.scrollWidth<=c.clientWidth+1;}),'chat sheet fits');
       if(shots)await page.screenshot({path:path.join(shots,`tactical-chat-${language}-${width}.png`)});
-      // MECP opens the same sheet with the MECP window; Back closes the window, then the sheet.
+      // × closes the chat and shows the Tactical map again.
+      await page.locator('#tactical-chat-bar button').click();
+      assert.equal(await page.locator('#tab-chat').isVisible(),false);
+      assert.equal(await page.locator('.tactical-dock').isVisible(),true);
+      // MECP opens the same chat with the MECP window; Back closes the window, then the chat.
       await page.locator('.tactical-dock-mecp').click();
       assert.equal(await page.locator('#settings-window-mecp').isVisible(),true);
       await page.evaluate(()=>navigateBack());

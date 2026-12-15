@@ -15,7 +15,7 @@ import java.util.Locale;
 /**
  * Newer MECP code texts, straight from the MECP repository's releases
  * (https://github.com/mecp-org/MECP): the latest release tag, its
- * freetext/manifest.json, then languages/en.json and el.json from the same tag,
+ * freetext/manifest.json, then every languages/<code>.json it lists from the same tag,
  * each checked against the manifest's SHA-256. Only a release with the same
  * major protocol version as mecp.js is taken. The packs are CC BY 4.0 (MECP
  * contributors); the app keeps only the fields it shows.
@@ -24,7 +24,8 @@ final class MecpPacks {
     static final String LATEST_PAGE = "https://github.com/mecp-org/MECP/releases/latest";
     static final String LATEST = "https://api.github.com/repos/mecp-org/MECP/releases/latest";
     static final String RAW = "https://raw.githubusercontent.com/mecp-org/MECP/";
-    static final String[] LANGUAGES = {"en", "el"};
+    /** At most this many language packs are taken from one release. */
+    static final int MAX_LANGUAGES = 60;
     /** The protocol major version that mecp.js decodes. */
     static final int MAJOR = 1;
     /** The version of the packs built into the app (mecp-codes.js). */
@@ -91,13 +92,19 @@ final class MecpPacks {
         if (!version.equals(manifest.optString("protocolVersion")))
             throw new IllegalStateException("Manifest version does not match the release");
         JSONObject hashes = manifest.getJSONObject("languagePacks"), packs = new JSONObject();
-        for (String language : LANGUAGES) {
+        int count = 0;
+        for (Iterator<String> it = hashes.keys(); it.hasNext(); ) {
+            String name = it.next();
+            if (!name.matches("[a-z]{2,3}(-[a-z0-9]{2,4})?\\.json")) continue;
+            if (++count > MAX_LANGUAGES) throw new IllegalStateException("Too many MECP languages");
+            String language = name.substring(0, name.length() - 5);
             byte[] raw = bytes(RAW + tag + "/languages/" + language + ".json", MAX_JSON);
             String hash = sha256(raw);
             if (!hash.equals(hashes.optString(language + ".json")))
                 throw new IllegalStateException(language + ".json does not match the manifest");
             packs.put(language, slim(new JSONObject(new String(raw, StandardCharsets.UTF_8)), hash));
         }
+        if (packs.optJSONObject("en") == null) throw new IllegalStateException("The MECP release has no English codes");
         return new JSONObject().put("version", version).put("tag", tag).put("packs", packs);
     }
 
@@ -122,7 +129,11 @@ final class MecpPacks {
         }
         if (outCodes.length() < 1 || outCodes.length() > 1300) throw new IllegalStateException("Invalid MECP code list");
         JSONObject ui = pack.optJSONObject("ui");
-        return new JSONObject().put("language", clean(pack.getString("language"), 16)).put("severities", outSeverities)
+        String name = pack.optString("language_name", "").trim(), nameEn = pack.optString("language_name_en", "").trim();
+        String language = clean(pack.getString("language"), 16);
+        return new JSONObject().put("language", language)
+                .put("name", name.isEmpty() ? language : clean(name, 40)).put("nameEn", nameEn.isEmpty() ? language : clean(nameEn, 40))
+                .put("direction", "rtl".equals(pack.optString("text_direction")) ? "rtl" : "ltr").put("severities", outSeverities)
                 .put("categories", outCategories).put("codes", outCodes)
                 .put("ui", new JSONObject().put("unknown_code", clean(ui == null ? "Unknown code" : ui.optString("unknown_code", "Unknown code"), 60)))
                 .put("sha256", hash);
@@ -134,7 +145,7 @@ final class MecpPacks {
         String version = stored.optString("version", "");
         JSONObject packs = stored.optJSONObject("packs");
         return version.matches("[0-9]{1,3}\\.[0-9]{1,3}\\.[0-9]{1,3}") && sameMajor(version) && packs != null
-                && packs.optJSONObject("en") != null && packs.optJSONObject("el") != null;
+                && packs.optJSONObject("en") != null;
     }
 
     private static String clean(String value, int max) {

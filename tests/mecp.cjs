@@ -101,7 +101,31 @@ async function conformance(){
   await page.evaluate(()=>window.onMecpPacks(null,{status:'error',detail:'GitHub returned 503'}));
   assert.match(await page.locator('#mecp-source').innerText(),t(/built into the app\nCould not check the MECP repository: GitHub returned 503/,/Δεν ήταν δυνατός ο έλεγχος του αποθετηρίου MECP: GitHub returned 503/));
   if(shots){await page.locator('#mecp-source').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(shots,`mecp-source-${language}-${width}.png`)});}
+  // Config -> MECP language: every language of the MECP release; the cards follow it, not the app language.
+  await page.evaluate(()=>{window.onMecpPacks(null,{});closeSettingsWindow('mecp');switchTab('settings');});
+  assert.equal(await page.locator('#current-mecp-language').innerText(),t('Same as the app','Ίδια με την εφαρμογή'));
+  await page.locator('#mecp-language-button').click();
+  const choices=page.locator('#mecp-language-list label');
+  assert.equal(await choices.count(),22);
+  assert.equal(await choices.first().innerText(),t('Same as the app','Ίδια με την εφαρμογή'));
+  assert.ok((await choices.allInnerTexts()).some(s=>s.trim()==='Deutsch · German'),'German listed');
+  assert.ok(await page.evaluate(()=>{const b=el('settings-window-mecp-language');return [...b.querySelectorAll('*')].every(e=>e.getBoundingClientRect().right<=innerWidth+0.5);}),'language list fits');
+  if(shots)await page.screenshot({path:path.join(shots,`mecp-language-${language}-${width}.png`)});
+  await choices.filter({hasText:'Deutsch'}).locator('input').check();
+  assert.deepEqual(await page.evaluate(()=>calls.filter(c=>c[0]==='setMecpLanguage').map(c=>c[1])),['de']);
+  assert.equal(await page.locator('#settings-window-mecp-language').isVisible(),false);
+  assert.equal(await page.locator('#current-mecp-language').innerText(),'Deutsch · German');
+  await page.evaluate(()=>{switchTab('chat');selectChannel('left',2);});
+  assert.match(await cards.nth(0).innerText(),/Verletzung · Fraktur \/ nicht gehfähig/);
+  assert.match(await cards.nth(0).innerText(),t(/People: 2/,/Άτομα: 2/),'the rest of the card stays in the app language');
+  // Farsi reads right to left inside the card.
+  await page.evaluate(()=>{state.mecpLanguage='fa';renderActiveRadioViews();});
+  assert.match(await cards.nth(0).locator('.mecp-codes').innerText(),/آسیب‌دیدگی/);
+  assert.equal(await cards.nth(0).locator('.mecp-codes').getAttribute('dir'),'auto');
+  // A language missing from the packs falls back to the app language.
+  await page.evaluate(()=>{state.mecpLanguage='xx';renderActiveRadioViews();});
+  assert.match(await cards.nth(0).innerText(),t(/Injury · Fracture/,/Τραυματισμός · /));
   assert.deepEqual(errors,[]);await page.close();
  }
- console.log('MECP chat cards and MECP window passed (EN 390, EL 320)');
+ console.log('MECP chat cards, MECP window and MECP language passed (EN 390, EL 320)');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

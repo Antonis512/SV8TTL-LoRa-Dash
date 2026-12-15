@@ -1,9 +1,9 @@
 'use strict';
-// MECP in Chat: received and sent MECP messages are shown in the app's language,
+// MECP in Chat: received and sent MECP messages are shown in the MECP language (Config, default the app's),
 // and the MECP window writes a message into the composer. See mecp.js.
 // Newer code texts the app downloaded from the MECP repository (MecpPacks.java), else the built-in ones.
 let mecpDownloaded=null,mecpCheck={};
-window.onMecpPacks=(packs,status)=>{mecpDownloaded=packs?.packs?.en&&packs?.packs?.el?packs:null;mecpCheck=status||{};renderMecpSource();};
+window.onMecpPacks=(packs,status)=>{mecpDownloaded=packs?.packs?.en?packs:null;mecpCheck=status||{};renderMecpSource();renderMecpLanguageButton();};
 function mecpPacks(){return mecpDownloaded||MECP_BUNDLED;}
 function renderMecpSource(){
   const line=el('mecp-source');if(!line)return;
@@ -17,11 +17,48 @@ function renderMecpSource(){
   line.textContent=lines.join('\n');
 }
 function checkMecpCodes(){mecpCheck={status:'checking'};renderMecpSource();AndroidBridge.checkMecpCodes();}
-function mecpPack(){const p=mecpPacks();return p.packs[appLanguage]||p.packs.en;}
+// Every language of the downloaded release, plus any built-in one it lacks.
+function mecpLanguagePack(language){return mecpDownloaded?.packs?.[language]||MECP_BUNDLED.packs[language]||null;}
+function mecpLanguages(){
+  return [...new Set([...Object.keys(MECP_BUNDLED.packs),...Object.keys(mecpDownloaded?.packs||{})])]
+    .map(code=>({code,pack:mecpLanguagePack(code)})).sort((a,b)=>(a.pack.nameEn||a.code).localeCompare(b.pack.nameEn||b.code));
+}
+function mecpPack(){return mecpLanguagePack(state?.mecpLanguage||'')||mecpLanguagePack(appLanguage)||mecpPacks().packs.en;}
+// Text in a right-to-left language (Farsi) keeps its direction inside the left-to-right app.
+function mecpDir(element){element.dir='auto';return element;}
+function renderMecpLanguageButton(){
+  const line=el('current-mecp-language');if(!line)return;
+  const code=state?.mecpLanguage||'',pack=code&&mecpLanguagePack(code);
+  clear(line);if(!pack){line.textContent=tr('Same as the app');return;}
+  line.appendChild(node('bdi','',pack.name||code));if(pack.nameEn&&pack.nameEn!==pack.name)line.append(' · '+pack.nameEn);
+}
+function openMecpLanguageWindow(){
+  const list=el('mecp-language-list');clear(list);
+  const current=mecpLanguagePack(state?.mecpLanguage||'')?state.mecpLanguage:'';
+  const choice=(code,name,english)=>{
+    const label=node('label','config-switch'),radio=node('input');
+    radio.type='radio';radio.name='mecp-language';radio.value=code;radio.checked=code===current;
+    radio.onchange=()=>setMecpLanguage(code);
+    // The language's own name in <bdi>, so Farsi stays right to left without turning the line around.
+    const text=node('span');text.append(' ',node('bdi','',name));
+    if(english&&english!==name)text.append(' · '+english);
+    label.append(radio,text);
+    list.appendChild(label);
+  };
+  choice('',tr('Same as the app'));
+  for(const {code,pack} of mecpLanguages())choice(code,pack.name||code,pack.nameEn||code);
+  openSettingsWindow('mecp-language');
+}
+function setMecpLanguage(code){
+  if(state)state.mecpLanguage=code;
+  AndroidBridge.setMecpLanguage(code);
+  renderMecpLanguageButton();closeSettingsWindow('mecp-language');
+  if(typeof renderMap==='function'&&typeof mapView!=='undefined'&&mapView)renderMap();
+}
 function mecpCodeText(code){
   if(code[0]==='U')return tr('Private use')+' '+code;
   const pack=mecpPack();
-  return pack.codes[code]||mecpPacks().packs.en.codes[code]||(pack.ui?.unknown_code||'Unknown code')+' '+code;
+  return pack.codes[code]||mecpLanguagePack('en').codes[code]||(pack.ui?.unknown_code||'Unknown code')+' '+code;
 }
 function mecpDurationText(minutes){
   const d=Math.floor(minutes/1440),h=Math.floor(minutes%1440/60),m=minutes%60;
@@ -50,7 +87,7 @@ function appendMecpCard(body,identity){
   body.classList.add('mecp-card','mecp-severity-'+message.severity);
   const head=node('div','mecp-head');
   head.append(node('strong','',pack.severities[message.severity]?.local||''),document.createTextNode(' · MECP'+(named?' · '+named:'')));
-  body.append(head,node('div','mecp-codes',message.codes.map(mecpCodeText).join(' · ')));
+  body.append(mecpDir(head),mecpDir(node('div','mecp-codes',message.codes.map(mecpCodeText).join(' · '))));
   const facts=[];
   if(v.pax)facts.push(trTemplate('People: ${count}',[v.pax]));
   if(v.timestamp)facts.push(tr('Time:')+' '+v.timestamp);
@@ -95,7 +132,7 @@ function renderMecpCodes(){
     const label=node('label','config-switch');
     const box=node('input');box.type='checkbox';box.checked=mecpSelected.has(code);
     box.onchange=()=>{if(box.checked)mecpSelected.add(code);else mecpSelected.delete(code);renderMecpPreview();};
-    label.append(box,document.createTextNode(' '+code+' · '+text));
+    label.append(box,mecpDir(node('span','',' '+code+' · '+text)));
     list.appendChild(label);
   }
 }

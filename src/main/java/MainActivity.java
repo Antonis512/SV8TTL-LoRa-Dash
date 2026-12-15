@@ -2852,6 +2852,12 @@ public final class MainActivity extends Activity {
         @JavascriptInterface public void setTacticalNight(boolean on) {
             main.post(() -> {getPreferences(0).edit().putBoolean("tactical_night",on).apply();publish();});
         }
+        /** Language of MECP code texts in chat and on the map: "" follows the app language. */
+        @JavascriptInterface public void setMecpLanguage(String language) {
+            String value=language==null?"":language.trim();
+            if(!value.isEmpty()&&!value.matches("[a-z]{2,3}(-[a-z0-9]{2,4})?"))return;
+            main.post(() -> {getPreferences(0).edit().putString("mecp_language",value).apply();publish();});
+        }
         @JavascriptInterface public void setTacticalMode(boolean enabled) {
             main.post(() -> {getPreferences(0).edit().putBoolean("tactical_mode",enabled).apply();publish();sendMapData();});
         }
@@ -4377,7 +4383,8 @@ public final class MainActivity extends Activity {
             data.put("myNodes",myNodes).put("audioEnabled",getPreferences(0).getBoolean("message_audio",true));
             data.put("notificationSilences",notificationSilences());
             data.put("newNodeAlerts",getPreferences(0).getBoolean("new_node_alerts",true));
-            data.put("bluetoothEnableChoice",bluetoothEnableChoice()).put("tacticalMode",tacticalMode()).put("tacticalMutes",tacticalMutes()).put("tacticalNight",getPreferences(0).getBoolean("tactical_night",false));
+            data.put("bluetoothEnableChoice",bluetoothEnableChoice()).put("tacticalMode",tacticalMode()).put("tacticalMutes",tacticalMutes()).put("tacticalNight",getPreferences(0).getBoolean("tactical_night",false))
+                .put("mecpLanguage",getPreferences(0).getString("mecp_language",""));
             data.put("backgroundMessageNotifications",getPreferences(0).getBoolean("background_message_notifications",false))
                     .put("messageNotificationsAllowed",MessageNotifications.allowed(this));
             JSONObject sound=new JSONObject().put("mode",getPreferences(0).getString("sound_mode","separate"));

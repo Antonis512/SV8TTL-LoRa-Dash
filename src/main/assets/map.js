@@ -288,9 +288,11 @@ function renderMap(){
   for(const m of mapMarkers)m.remove();mapMarkers=[];
   const rows=mapFilterRows(),placed=rows.filter(mapHasPosition);
   const groups=mapPositionGroups(placed);
+  const team=typeof tacticalTeamNodeKeys==='function'?tacticalTeamNodeKeys():null;
   for(const members of groups){
     const n=members.find(item=>mapSelected&&sameMapNode(item,mapSelected))||members.find(item=>item.id===item.device)||members[0];
-    const dot=mapText('span','',`map-node-dot ${n.radio}${members.length>1?' map-node-stack':''}${!mapPositionTime(n)?' undated':Date.now()-mapPositionTime(n)>86400000?' old':''}`);
+    const onTeam=team&&members.some(m=>team.has(m.radio+':'+geofenceNodeKey(m.radio,m.id)));
+    const dot=mapText('span','',`map-node-dot ${n.radio}${onTeam?' team':''}${members.length>1?' map-node-stack':''}${!mapPositionTime(n)?' undated':Date.now()-mapPositionTime(n)>86400000?' old':''}`);
     dot.setAttribute('aria-label',members.length>1?members.length+' nodes at this location':n.name||n.id);
     if(members.length>1){
       const label=mapText('span',Array.from(n.shortName||n.name||n.id).slice(0,4).join(''),'map-node-stack-label');

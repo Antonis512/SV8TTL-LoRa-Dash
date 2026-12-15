@@ -60,6 +60,7 @@ function openTacticalScreen(){
   buildTacticalScreen();
   el('map-size').parentElement.classList.add('tactical-screen');el('tab-map').classList.add('tactical-tab');
   renderTacticalScreen();setTacticalNight(tacticalNight(),false);
+  renderMap();
   clearInterval(tacticalTimer);tacticalTimer=setInterval(renderTacticalStatus,15000);
   mapView?.on('move',renderTacticalCoords);
   const canvas=mapView?.getCanvasContainer();
@@ -77,6 +78,7 @@ function closeTacticalScreen(){
   clearInterval(tacticalTimer);mapView?.off('move',renderTacticalCoords);
   if(tacticalPositionToken){AndroidBridge.cancelMarkPosition(tacticalPositionToken);tacticalPositionToken=0;}
   setMapMaximized(false);
+  renderMap();
 }
 // Back closes an open action sheet first, then the Tactical screen.
 function tacticalBack(){
@@ -196,6 +198,17 @@ function tacticalAgo(ms){
   const hours=Math.round(minutes/60);return hours<48?hours+' '+tr('h ago'):mapDate(ms);
 }
 // Team: people in Contacts with a radio node that has a position (the map's Groups/Contacts filter narrows it).
+// On the Tactical screen, nodes of the people in the Team list (narrowed by Groups/Contacts) get a blue ring;
+// the fill still says MeshCore (amber) or Meshtastic (green). Null off the Tactical screen.
+function tacticalTeamNodeKeys(){
+  if(!tacticalScreenOpen())return null;
+  const keys=new Set(),people=typeof contactPeople==='function'?contactPeople():[];
+  for(const person of people){
+    if((mapContacts.length||mapContactGroups.length)&&!(mapContacts.includes(person.id)||mapContactGroups.some(g=>(person.categories||[]).includes(g))))continue;
+    for(const a of person.nodes||[])keys.add(a.radio+':'+geofenceNodeKey(a.radio,a.id));
+  }
+  return keys;
+}
 function tacticalTeam(){
   const people=typeof contactPeople==='function'?contactPeople():[];
   const rows=[];

@@ -125,3 +125,38 @@
 #map-tool-panel #map-mark-budget.map-budget-over{color:var(--red)}
 #map-tool-panel label[hidden]{display:none}
 #map-delete-dialog{margin:auto;width:min(90vw,24rem);box-sizing:border-box}#map-delete-dialog p{line-height:1.45;color:var(--muted)}
+
+/* Tactical screen (tactical-ui.js): full-screen map with status strip, side controls, coordinate bar and action dock. */
+.map-canvas-wrap.tactical-screen{--tactical-dock:62px}
+.tactical-screen #map-size{display:none}
+.tactical-chrome{position:absolute;z-index:7;box-sizing:border-box}
+.tactical-top{top:8px;left:8px;right:8px;display:flex;align-items:center;gap:6px;min-height:44px;padding:5px 8px;background:var(--bg2);border:1px solid var(--border);border-radius:10px;opacity:.96}
+.tactical-radios{display:flex;gap:6px;min-width:0;overflow:hidden}
+.tactical-chip{display:inline-flex;align-items:center;gap:5px;flex:0 0 auto;min-height:30px;box-sizing:border-box;padding:3px 9px;border:1px solid var(--border);border-radius:999px;background:var(--bg3);color:var(--text);font:inherit;font-size:12px;font-weight:700;white-space:nowrap}
+span.tactical-chip::before{content:"";width:8px;height:8px;border-radius:50%;background:#3fb950}
+span.tactical-chip.tactical-loading::before{background:var(--accent)}
+span.tactical-chip.tactical-off::before{background:var(--muted)}
+button.tactical-chip{color:var(--accent);cursor:pointer}
+button.tactical-chip svg{width:16px;height:16px}
+.tactical-clock{margin-left:auto;flex:0 0 auto;color:var(--text);font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
+.tactical-side{top:62px;right:8px;display:flex;flex-direction:column;gap:8px}
+.tactical-side button{display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:1px solid var(--border);border-radius:10px;background:var(--bg2);color:var(--text);cursor:pointer}
+.tactical-side button.tactical-exit{color:var(--accent);border-color:var(--accent)}
+.tactical-side button:active{background:var(--accent-dim);border-color:var(--accent)}
+.tactical-dock button:active{background:var(--accent-dim)}
+.tactical-cross{top:50%;left:50%;width:22px;height:22px;margin:-11px 0 0 -11px;pointer-events:none}
+.tactical-cross::before,.tactical-cross::after{content:"";position:absolute;background:var(--accent);opacity:.85}
+.tactical-cross::before{left:10px;top:0;width:2px;height:22px}
+.tactical-cross::after{top:10px;left:0;width:22px;height:2px}
+.tactical-coords{left:8px;right:8px;bottom:calc(var(--tactical-dock) + 8px);display:flex;justify-content:space-between;gap:10px;padding:6px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:ui-monospace,monospace;font-size:12px;white-space:nowrap;opacity:.96}
+.tactical-mgrs{color:var(--accent);overflow:hidden;text-overflow:ellipsis}
+.tactical-dock{left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(6,1fr);height:var(--tactical-dock);padding:4px 2px;background:var(--bg2);border-top:1px solid var(--border)}
+.tactical-dock button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;padding:2px 0;border:0;border-radius:8px;background:transparent;color:var(--text);font:inherit;font-size:11px;font-weight:600;cursor:pointer}
+.tactical-dock button span{max-width:100%;overflow:hidden;white-space:nowrap}
+.tactical-dock button.active{color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+@media (max-width:360px){.tactical-dock button{font-size:10px}}
+.tactical-screen #map-empty-pack{bottom:calc(var(--tactical-dock) + 48px)}
+.tactical-dock .tactical-dock-mecp{color:var(--red)}
+#tab-map.tactical-tab > #map-tool-panel.tactical-sheet{display:block;position:fixed;left:0;right:0;bottom:62px;z-index:2003;max-height:50%;overflow:auto;margin:0;padding:12px 12px 14px;border-radius:12px 12px 0 0;background:var(--bg2);box-shadow:0 -4px 14px rgba(0,0,0,.45)}
+#tab-map #map-tool-panel .tactical-sheet-close{float:right;min-width:44px;min-height:40px;margin:-6px -4px 0 8px;font-size:20px;line-height:1}
+.tactical-you{width:16px;height:16px;border:3px solid #fff;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--bg)}

@@ -48,6 +48,9 @@ function markShownSymbol(item){return tacticalMode()?markSymbol(item):'mark';}
 window.syncTacticalMode=()=>{
   document.getElementById('map-mark-symbol')?.onchange?.();
   if(typeof renderTacticalWindow==='function')renderTacticalWindow();
+  // The Tactical screen is offered only while Tactical mode is on.
+  for(const id of ['map-tactical-button','tactical-screen-button']){const b=document.getElementById(id);if(b)b.hidden=!tacticalMode();}
+  if(typeof renderTacticalStatus==='function')renderTacticalStatus();
 };
 function markUsesSymbol(item){return !!(item.radio||item.sent||markSymbol(item)!=='mark');}
 

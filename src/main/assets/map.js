@@ -565,6 +565,7 @@ function cancelMarkPosition(){
 window.onMarkPhonePosition=(token,latitude,longitude,message)=>{
   if(typeof memberLocationFix==='function'&&memberLocationFix(token,latitude,longitude,message))return;
   if(typeof mecpPositionFix==='function'&&mecpPositionFix(token,latitude,longitude,message))return;
+  if(typeof tacticalPositionFix==='function'&&tacticalPositionFix(token,latitude,longitude,message))return;
   if(token!==markPhonePending)return;
   markPhonePending=0;
   const form=el('map-mark-position');

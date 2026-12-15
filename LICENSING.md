@@ -1,5 +1,9 @@
 # Licensing and provenance for SV8TTL LoRa Dash
 
+## 15 December 2026 — 0.11.2 publication authorized
+
+The user authorized building and publishing 0.11.2 with the map filter, Tactical team ring, mark expiry and chat line, and locked-screen sound changes (pull requests 47 to 50), together with the debug APK and updater manifest. This release adds no third-party dependencies and retains the existing provenance, notices and signing configuration.
+
 ## 15 December 2026 — 0.11.1 publication authorized
 
 The user authorized building and publishing 0.11.1 with the Tactical screen changes, MECP label and Map filter alignment (pull requests 43 to 46), together with the debug APK and updater manifest. This release adds no third-party dependencies and retains the existing provenance, notices and signing configuration.

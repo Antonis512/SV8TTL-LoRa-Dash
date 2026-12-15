@@ -1,7 +1,7 @@
 # SV8TTL LoRa Dash
 
 **Beta · User manual**  
-Current source manual · 15 December 2026 · application version **0.11.1 (85)**
+Current source manual · 15 December 2026 · application version **0.11.2 (86)**
 
 Language: **English** · [Ελληνικά](USER-MANUAL-el.md)
 
@@ -14,6 +14,14 @@ SV8TTL LoRa Dash is a standalone Android app for connecting to MeshCore and Mesh
 This is an independent Android adaptation based on OverMesh Lite, incorporating original OverMesh assets. It is not an official OverMesh release. Credits and notices are available in **Config → About** and [LICENSE](LICENSE).
 
 The pictures show the app interface rendered at phone size with fictional names, IDs, messages and readings. Physical radio and phone checks are tracked in [PHONE-TESTS.md](PHONE-TESTS.md).
+
+## Changes in 0.11.2
+
+15 December 2026. Full list: [release notes](docs/notes/BUILD-0.11.2.md).
+
+- **Map filters**: the Channels filter lists every channel of your connected radios. The filters are now called **Team members – Groups**, **Team members – Contacts** and **Map items – Channels**. On the Tactical screen, team members' nodes have a blue ring.
+- **Marks**: your marks stay on your map, dimmed, after they expire for the recipients. Meshtastic marks add a 📍 line in the chat with **View on map**.
+- **Sound**: message sounds keep playing when you lock the phone with the app open.
 
 ## Changes in 0.11.1
 

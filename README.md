@@ -6,7 +6,7 @@
 
 Built for field teams, search and rescue, emergency communications (EMCOMM), hikers and ham radio operators who run LoRa mesh networks. The interface is in **English and Greek**.
 
-> **Status: beta.** The latest installable build is **0.10.56**. The map sharing, Tactical screen, ATAK and MECP features below are in the source on `main` and arrive with the next release. Checks on real phones and radios are listed in [PHONE-TESTS.md](PHONE-TESTS.md).
+> **Status: beta.** The latest installable build is **0.11.0** ([what's new](docs/notes/BUILD-0.11.0.md)), with map sharing, the Tactical screen, ATAK and MECP. Checks on real phones and radios are listed in [PHONE-TESTS.md](PHONE-TESTS.md).
 
 <p align="center">
   <img src="docs/manual/chat.png" width="200" alt="Chat screen">

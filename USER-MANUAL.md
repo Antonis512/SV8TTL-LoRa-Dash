@@ -1,7 +1,7 @@
 # SV8TTL LoRa Dash
 
 **Beta · User manual**  
-Current source manual · 28 November 2026 · application version **0.10.37 (64)**
+Current source manual · 15 December 2026 · application version **0.11.0 (84)**
 
 Language: **English** · [Ελληνικά](USER-MANUAL-el.md)
 
@@ -14,6 +14,18 @@ SV8TTL LoRa Dash is a standalone Android app for connecting to MeshCore and Mesh
 This is an independent Android adaptation based on OverMesh Lite, incorporating original OverMesh assets. It is not an official OverMesh release. Credits and notices are available in **Config → About** and [LICENSE](LICENSE).
 
 The pictures show the app interface rendered at phone size with fictional names, IDs, messages and readings. Physical radio and phone checks are tracked in [PHONE-TESTS.md](PHONE-TESTS.md).
+
+## Changes in 0.11.0
+
+15 December 2026. Full list: [release notes](docs/notes/BUILD-0.11.0.md).
+
+- **Map sharing over LoRa.** Send marks, overlays (lines, areas, rectangles, circles) and geofences to private channels and contacts. Update them, delete them for everyone or let them expire. Marks can carry a tactical symbol and type, including fire, wildfire and smoke. See the [map sharing guide](docs/guides/SV8TTL-LoRa-Dash-map-sharing-guide.pdf).
+- **Tactical mode and Tactical screen.** Turn on in **Config → Tactical mode**. The Tactical screen is a full-screen map with MGRS coordinates, Team list, target card, ruler, chat over the map and night colours.
+- **ATAK.** Positions, chat and marks are exchanged with ATAK users over Meshtastic (compatible with ATAK).
+- **MECP emergency messages.** Write and read MECP coded messages; choose their language in **Config → MECP language**. See the [MECP guide](docs/guides/SV8TTL-LoRa-Dash-MECP-guide.pdf).
+- **Bluetooth off.** The question now offers Yes, YES and do not ask again, No, and NO and do not ask again. Change the remembered answer in **Config → Add Radio Connections → When Bluetooth is off**.
+- **Rotation.** Turning the phone no longer disconnects the radios.
+- **Busy chats.** Each chat keeps its newest 500 messages in memory; older ones are still saved and **Load older** reads them back.
 
 ## Language and recent features
 

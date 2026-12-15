@@ -448,8 +448,12 @@ body.member-mode #tab-chat > :not(#member-chat),body.member-mode #bottom-nav but
 #member-result{grid-row:5}
 #member-composer .member-input-wrap{grid-column:1/-1;grid-row:2;min-width:0}
 #member-template{grid-row:3}
+.member-template-row{grid-row:3;grid-column:1;display:flex;gap:6px;min-width:0}
+.member-template-row #member-template{flex:1 1 auto}
+#member-chat #member-mecp{flex:0 0 auto;min-height:0;padding-top:0;padding-bottom:0}
 .member-location-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 #member-chat #member-location{color:var(--accent);border-color:var(--accent)}
+#member-chat #member-mecp{color:var(--red);border-color:var(--red)}
 #member-map-body #offline-map{height:55vh}
 #member-composer select{min-width:0}
 #member-composer #member-send{grid-column:2;grid-row:3/5;min-width:80px}

@@ -92,6 +92,15 @@ const path=require('node:path');
     await page.locator('#member-location-confirm').click();
     assert.deepEqual(await page.evaluate(()=>shared),['!11111111',38,24]);
     assert.equal(await page.locator('#member-input').inputValue(),'Keep my draft');
+    // MECP works in Untrained Member Mode too: the window opens and its message goes into the box.
+    await page.locator('#member-mecp').click();
+    assert.equal(await page.locator('#settings-window-mecp').isVisible(),true);
+    await page.locator('#mecp-severity').selectOption('0');
+    await page.locator('#mecp-category').selectOption('M');
+    await page.locator('#mecp-codes input').first().check();
+    await page.locator('#mecp-insert').click();
+    assert.match(await page.locator('#member-input').inputValue(),/^MECP\/0\/M01/);
+    await page.locator('#member-input').fill('Keep my draft');
     await page.locator('#member-template').selectOption('0');
     await page.locator('#member-send').click();
     assert.deepEqual(await page.evaluate(()=>sent.map(t=>[t.nodeId,t.peer])),[['self1','!11111111']]);
@@ -158,7 +167,7 @@ const path=require('node:path');
         return {overflow:el('member-chat').scrollWidth>el('member-chat').clientWidth,
           history:el('member-history').clientHeight,
           controls:el('member-controls').scrollHeight<=el('member-controls').clientHeight,
-          fits:[...buttons,el('member-input'),el('member-template'),el('member-send')].every(e=>{
+          fits:[...buttons,el('member-location'),el('member-mecp'),el('member-input'),el('member-template'),el('member-send')].every(e=>{
             const r=e.getBoundingClientRect();return r.left>=chat.left&&r.right<=chat.right&&r.top>=chat.top&&r.bottom<=nav.top&&e.scrollWidth<=e.clientWidth;
           })};
       });

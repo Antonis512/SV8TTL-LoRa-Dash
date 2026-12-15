@@ -337,7 +337,8 @@ function insertPreset(text) {
 }
 let pendingSavedView=null;
 function openSettingsWindow(name) {
-  if(state?.memberConfig?.enabled)return;
+  // Untrained Member Mode opens no settings, except the MECP emergency message window.
+  if(state?.memberConfig?.enabled&&name!=='mecp')return;
   const dialog=el('settings-window-'+name);
   if(dialog&&!dialog.open){
     dialog.showModal();

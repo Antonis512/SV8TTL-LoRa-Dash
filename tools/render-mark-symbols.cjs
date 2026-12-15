@@ -10,8 +10,19 @@ const ms=require('milsymbol');
 const AFFILIATIONS={friendly:'F',hostile:'H',neutral:'N',unknown:'U'};
 const FUNCTIONS={'':'S?GPU-----',infantry:'S?GPUCI---',armour:'S?GPUCA---',recon:'S?GPUCR---',engineer:'S?GPUCE---',medical:'S?GPUSM---',
   supply:'S?GPUSS---',signal:'S?GPUUS---',vehicle:'S?GPEV----',helicopter:'S?APMH----',aircraft:'S?APMF----',drone:'S?APMFQ---',boat:'S?SPN-----',police:'S?GPUULC--',
-  // Emergency management incidents (MIL-STD-2525C): fire, wildfire, smoke.
-  fire:'E?IPC-----',wildfire:'E?IPCH----',smoke:'E?IPCF----'};
+  // Firefighting set, from the MIL-STD-2525C emergency management symbols (incidents E?I, operations E?O,
+  // infrastructure E?F) and ground equipment. To add one: a line here, an entry in MARK_FUNCTIONS
+  // (map-marks.js) and in MeshCoreMarker.FUNCTIONS/NAMES/LABELS (at the end), and its Greek name.
+  fire:'E?IPC-----',wildfire:'E?IPCH----',smoke:'E?IPCF----',hotspot:'E?IPCA----',origin:'E?IPCC----',
+  waterpoint:'E?OPCD----',hydrant:'E?OPCC----',watertank:'E?FPMG----',tanker:'S?GPEVUR--',engine:'S?GPEVUF--',
+  firecrew:'E?OPC-----',staging:'E?OPBI----',evacuation:'E?OPBD----',command:'E?OPBE----',ambulance:'E?OPAE----'};
+// 2525C has no fire engine: this one is its utility vehicle (as used for the water tanker) with the
+// standard's fire protection sign inside, under a code that the standard leaves unused.
+function fireEngine(sId,bbox,icn){
+  sId['S-G-EVUF--']=[icn['GR.EQ.UTILITY VEHICLE'],ms._scale(0.7,icn['GR.IC.FIRE PROTECTION']),
+    {type:'circle',cx:75,cy:135,r:5,fill:false},{type:'circle',cx:125,cy:135,r:5,fill:false}];
+}
+ms.addIcons({type:'letter',icons:fireEngine});
 function render(){
   const out={};
   for(const [affiliation,letter] of Object.entries(AFFILIATIONS))for(const [fn,sidc] of Object.entries(FUNCTIONS)){

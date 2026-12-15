@@ -20,12 +20,17 @@ final class MeshCoreMarker {
     static final String[] SYMBOL_NAMES = {"mark", "friendly", "hostile", "neutral", "unknown"};
     /**
      * What a symbol stands for, after the affiliation: code {@code fmd} is
-     * symbol {@code friendly-medical}. Same list as MARK_FUNCTIONS in map-marks.js.
+     * symbol {@code friendly-medical}. Same list and order as MARK_FUNCTIONS in map-marks.js.
+     * New types go at the end: CotMarker counts on these positions. From "fire" on, the
+     * firefighting set (fire and incidents, water, vehicles, places).
      */
-    static final String[] FUNCTIONS = {"in", "ar", "rc", "en", "md", "sp", "sg", "ve", "he", "ac", "uv", "bt", "lc", "fi", "wf", "sm"};
-    static final String[] FUNCTION_NAMES = {"infantry", "armour", "recon", "engineer", "medical", "supply", "signal", "vehicle", "helicopter", "aircraft", "drone", "boat", "police", "fire", "wildfire", "smoke"};
-    static final String[] FUNCTION_LABELS = {"Infantry", "Armour", "Reconnaissance", "Engineer", "Medical", "Supply", "Signal", "Vehicle", "Helicopter", "Aircraft", "Drone", "Boat", "Police", "Fire", "Wildfire", "Smoke"};
-    private static final Pattern WAYPOINT_TAG = Pattern.compile("\\[([A-Za-z]{2,20})\\] ?(.*)", Pattern.DOTALL);
+    static final String[] FUNCTIONS = {"in", "ar", "rc", "en", "md", "sp", "sg", "ve", "he", "ac", "uv", "bt", "lc", "fi", "wf", "sm",
+            "hs", "fo", "wp", "hy", "wt", "tk", "fe", "fc", "sa", "ev", "cp", "am"};
+    static final String[] FUNCTION_NAMES = {"infantry", "armour", "recon", "engineer", "medical", "supply", "signal", "vehicle", "helicopter", "aircraft", "drone", "boat", "police", "fire", "wildfire", "smoke",
+            "hotspot", "origin", "waterpoint", "hydrant", "watertank", "tanker", "engine", "firecrew", "staging", "evacuation", "command", "ambulance"};
+    static final String[] FUNCTION_LABELS = {"Infantry", "Armour", "Reconnaissance", "Engineer", "Medical", "Supply", "Signal", "Vehicle", "Helicopter", "Aircraft", "Drone", "Boat", "Police", "Fire", "Wildfire", "Smoke",
+            "Hot spot", "Fire origin", "Water point", "Fire hydrant", "Water tank", "Water tanker", "Fire engine", "Fire crew", "Staging area", "Evacuation point", "Command post", "Ambulance"};
+    private static final Pattern WAYPOINT_TAG = Pattern.compile("\\[([A-Za-z][A-Za-z ]{1,19})\\] ?(.*)", Pattern.DOTALL);
     final String sender, title, symbol, note, share;
     final double latitude, longitude;
     /** Expiry in milliseconds since 1970, or 0. */
@@ -125,7 +130,7 @@ final class MeshCoreMarker {
         Matcher tag = WAYPOINT_TAG.matcher(text);
         if (indexOf(SYMBOL_NAMES, affiliation) > 0 && tag.matches()) {
             for (int i = 0; i < FUNCTION_LABELS.length; i++)
-                if (FUNCTION_LABELS[i].equalsIgnoreCase(tag.group(1))) return new String[]{affiliation + "-" + FUNCTION_NAMES[i], tag.group(2).trim()};
+                if (FUNCTION_LABELS[i].equalsIgnoreCase(tag.group(1).trim())) return new String[]{affiliation + "-" + FUNCTION_NAMES[i], tag.group(2).trim()};
         }
         return new String[]{affiliation, text};
     }

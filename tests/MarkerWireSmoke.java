@@ -46,6 +46,11 @@ public class MarkerWireSmoke {
   check(java.util.Arrays.toString(delete).contains("32, 1,"),"delete waypoint carries expire=1");
   // Symbol types: affiliation letter + 2-letter type; older codes unchanged.
   check(MeshCoreMarker.symbolCode("unknown-wildfire").equals("uwf")&&MeshCoreMarker.symbolName("hfi").equals("hostile-fire")&&MeshCoreMarker.waypointDescription("unknown-smoke","Valley").equals("[Smoke] Valley"),"fire types");
+  check(MeshCoreMarker.FUNCTIONS.length==MeshCoreMarker.FUNCTION_NAMES.length&&MeshCoreMarker.FUNCTIONS.length==MeshCoreMarker.FUNCTION_LABELS.length&&new java.util.HashSet<>(java.util.Arrays.asList(MeshCoreMarker.FUNCTIONS)).size()==MeshCoreMarker.FUNCTIONS.length,"type lists line up, codes unique");
+  check(MeshCoreMarker.symbolCode("friendly-waterpoint").equals("fwp")&&MeshCoreMarker.symbolName("ftk").equals("friendly-tanker")&&MeshCoreMarker.symbolName("hfe").equals("hostile-engine"),"firefighting codes");
+  String[] wp=MeshCoreMarker.fromWaypoint("friendly",MeshCoreMarker.waypointDescription("friendly-evacuation","North gate"));
+  check(wp[0].equals("friendly-evacuation")&&wp[1].equals("North gate"),"two-word type tag round trip");
+  check(MeshCoreMarker.fromWaypoint("friendly","[Not a type] x")[0].equals("friendly"),"unknown tag kept as text");
   check(MeshCoreMarker.symbolCode("friendly-medical").equals("fmd")&&MeshCoreMarker.symbolName("fmd").equals("friendly-medical"),"typed symbol code");
   check(MeshCoreMarker.symbolName("hlc").equals("hostile-police")&&MeshCoreMarker.symbolName("f").equals("friendly"),"typed and plain codes");
   check(MeshCoreMarker.symbolName("fzz").equals("mark")&&MeshCoreMarker.symbolCode("mark-medical").isEmpty()&&MeshCoreMarker.symbolCode("friendly-cat").isEmpty(),"unknown types");

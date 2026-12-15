@@ -140,7 +140,6 @@ span.tactical-chip.tactical-off::before{background:var(--muted)}
 button.tactical-chip{color:var(--accent);cursor:pointer}
 .tactical-chip[hidden]{display:none}
 button.tactical-chip svg{width:16px;height:16px}
-.tactical-clock{margin-left:auto;flex:0 0 auto;color:var(--text);font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
 .tactical-side{top:62px;right:8px;display:flex;flex-direction:column;gap:8px}
 .tactical-side button{display:flex;align-items:center;justify-content:center;width:44px;height:44px;padding:0;border:1px solid var(--border);border-radius:10px;background:var(--bg2);color:var(--text);cursor:pointer}
 .tactical-side button.tactical-exit{color:var(--accent);border-color:var(--accent)}
@@ -152,6 +151,11 @@ button.tactical-chip svg{width:16px;height:16px}
 .tactical-cross::after{top:10px;left:0;width:22px;height:2px}
 .tactical-coords{left:8px;right:8px;bottom:calc(var(--tactical-dock) + 8px);display:flex;justify-content:space-between;gap:10px;padding:6px 10px;background:var(--bg2);border:1px solid var(--border);border-radius:8px;color:var(--text);font-family:ui-monospace,monospace;font-size:12px;white-space:nowrap;opacity:.96}
 .tactical-mgrs{color:var(--accent);overflow:hidden;text-overflow:ellipsis}
+.tactical-coords span{margin:-3px -5px;padding:3px 5px;border-radius:5px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;cursor:copy}
+.tactical-coords span.pressing{background:var(--accent-dim)}
+.tactical-notice{left:50%;bottom:calc(var(--tactical-dock) + 48px);transform:translateX(-50%);z-index:8;max-width:calc(100% - 16px);padding:6px 12px;background:var(--bg2);border:1px solid var(--accent);border-radius:8px;color:var(--text);font-size:13px;white-space:nowrap;pointer-events:none}
+/* The normal map's zoom buttons: the Tactical screen has its own in the right column. */
+.tactical-screen .maplibregl-ctrl-top-right{display:none}
 .tactical-dock{left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(6,1fr);height:var(--tactical-dock);padding:4px 2px;background:var(--bg2);border-top:1px solid var(--border)}
 .tactical-dock button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;padding:2px 0;border:0;border-radius:8px;background:transparent;color:var(--text);font:inherit;font-size:11px;font-weight:600;cursor:pointer}
 .tactical-dock button span{max-width:100%;overflow:hidden;white-space:nowrap}

@@ -20,6 +20,8 @@ final class CotMarker {
 
     static final int PORT = 257;
     static final int MAX_BYTES = 233;
+    /** Index of "fire" in MeshCoreMarker.FUNCTION_NAMES: fire, wildfire and smoke are incidents, not units. */
+    private static final int FIRST_INCIDENT = 13;
     private static final long YEAR = 365L * 24 * 3600 * 1000;
 
     /** CoT type for a symbol name from MeshCoreMarker (friendly-medical -> a-f-G-U-S-M). */
@@ -28,7 +30,7 @@ final class CotMarker {
         int index = java.util.Arrays.asList(MeshCoreMarker.SYMBOL_NAMES).indexOf(affiliation);
         if (index <= 0) return "b-m-p-s-m";
         String a = MeshCoreMarker.SYMBOLS[index];
-        String[] dimension = {"G-U-C-I", "G-U-C-A", "G-U-C-R", "G-U-C-E", "G-U-S-M", "G-U-S-S", "G-U-U-S", "G-E-V", "A-M-H", "A-M-F", "A-M-F-Q", "S", "G-U-U-L-C"};
+        String[] dimension = {"G-U-C-I", "G-U-C-A", "G-U-C-R", "G-U-C-E", "G-U-S-M", "G-U-S-S", "G-U-U-S", "G-E-V", "A-M-H", "A-M-F", "A-M-F-Q", "S", "G-U-U-L-C", "G", "G", "G"};
         int function = MeshCoreMarker.function(symbol);
         return "a-" + a + "-" + (function < 0 ? "G" : dimension[function]);
     }
@@ -43,6 +45,9 @@ final class CotMarker {
         head(xml, uid, type(symbol), now, expires > now ? expires : now + YEAR);
         xml.append(String.format(Locale.ROOT, "<point lat=\"%.6f\" lon=\"%.6f\" hae=\"9999999\" ce=\"9999999\" le=\"9999999\"/>", lat, lon));
         xml.append("<detail><contact callsign=\"").append(escape(title)).append("\"/>");
+        // ATAK has no unit type for fire or smoke: the remarks start with the type instead.
+        int function = MeshCoreMarker.function(symbol);
+        if (function >= FIRST_INCIDENT) note = ("[" + MeshCoreMarker.FUNCTION_LABELS[function] + "] " + (note == null ? "" : note)).trim();
         if (note != null && !note.trim().isEmpty()) xml.append("<remarks>").append(escape(note.trim())).append("</remarks>");
         return xml.append("</detail></event>").toString();
     }
@@ -146,6 +151,14 @@ final class CotMarker {
         if (remarks.find()) event.note = unescape(remarks.group(1)).trim();
         if (event.title.isEmpty()) event.title = event.uid;
         return event;
+    }
+
+    /** Symbol and note of a received CoT mark: a plain frame whose remarks start with [Fire], [Wildfire] or [Smoke] gets that type back. */
+    static String[] symbol(String type, String note) {
+        String symbol = symbol(type);
+        if (symbol == null || symbol.contains("-") || "mark".equals(symbol) || !type.matches("a-.-G")) return new String[]{symbol, note};
+        String[] typed = MeshCoreMarker.fromWaypoint(symbol, note);
+        return MeshCoreMarker.function(typed[0]) >= FIRST_INCIDENT ? typed : new String[]{symbol, note};
     }
 
     /** This app's symbol for a CoT type, or null when the type is not a map mark. */

@@ -8,7 +8,8 @@ const MARK_SYMBOL_CODES={mark:'',friendly:'f',hostile:'h',neutral:'n',unknown:'u
 // What a symbol stands for: [name in map items, 2-letter wire code, label]. Same list as MeshCoreMarker.FUNCTIONS.
 const MARK_FUNCTIONS=[['infantry','in','Infantry'],['armour','ar','Armour'],['recon','rc','Reconnaissance'],['engineer','en','Engineer'],
   ['medical','md','Medical'],['supply','sp','Supply'],['signal','sg','Signal'],['vehicle','ve','Vehicle'],['helicopter','he','Helicopter'],
-  ['aircraft','ac','Aircraft'],['drone','uv','Drone'],['boat','bt','Boat'],['police','lc','Police']];
+  ['aircraft','ac','Aircraft'],['drone','uv','Drone'],['boat','bt','Boat'],['police','lc','Police'],
+  ['fire','fi','Fire'],['wildfire','wf','Wildfire'],['smoke','sm','Smoke']];
 // Frame fills follow the common tactical colour convention: blue friendly,
 // red hostile, green neutral, yellow unknown. Shapes are simple geometry.
 const MARK_SVG={

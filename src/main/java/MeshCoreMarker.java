@@ -22,9 +22,9 @@ final class MeshCoreMarker {
      * What a symbol stands for, after the affiliation: code {@code fmd} is
      * symbol {@code friendly-medical}. Same list as MARK_FUNCTIONS in map-marks.js.
      */
-    static final String[] FUNCTIONS = {"in", "ar", "rc", "en", "md", "sp", "sg", "ve", "he", "ac", "uv", "bt", "lc"};
-    static final String[] FUNCTION_NAMES = {"infantry", "armour", "recon", "engineer", "medical", "supply", "signal", "vehicle", "helicopter", "aircraft", "drone", "boat", "police"};
-    static final String[] FUNCTION_LABELS = {"Infantry", "Armour", "Reconnaissance", "Engineer", "Medical", "Supply", "Signal", "Vehicle", "Helicopter", "Aircraft", "Drone", "Boat", "Police"};
+    static final String[] FUNCTIONS = {"in", "ar", "rc", "en", "md", "sp", "sg", "ve", "he", "ac", "uv", "bt", "lc", "fi", "wf", "sm"};
+    static final String[] FUNCTION_NAMES = {"infantry", "armour", "recon", "engineer", "medical", "supply", "signal", "vehicle", "helicopter", "aircraft", "drone", "boat", "police", "fire", "wildfire", "smoke"};
+    static final String[] FUNCTION_LABELS = {"Infantry", "Armour", "Reconnaissance", "Engineer", "Medical", "Supply", "Signal", "Vehicle", "Helicopter", "Aircraft", "Drone", "Boat", "Police", "Fire", "Wildfire", "Smoke"};
     private static final Pattern WAYPOINT_TAG = Pattern.compile("\\[([A-Za-z]{2,20})\\] ?(.*)", Pattern.DOTALL);
     final String sender, title, symbol, note, share;
     final double latitude, longitude;

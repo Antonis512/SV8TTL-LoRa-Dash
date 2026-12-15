@@ -5,10 +5,14 @@ public class CotMarkerSmoke {
  static void check(boolean b,String m){if(!b)throw new AssertionError(m);}
  public static void main(String[] args){
   check(CotMarker.type("friendly-medical").equals("a-f-G-U-S-M"),"medical type");
+  check(CotMarker.type("hostile-wildfire").equals("a-h-G")&&CotMarker.event("u","hostile-wildfire",38,23,"Fire","Ridge",0,0).contains("<remarks>[Wildfire] Ridge</remarks>"),"wildfire to ATAK");
   check(CotMarker.type("hostile-drone").equals("a-h-A-M-F-Q")&&CotMarker.type("unknown").equals("a-u-G")&&CotMarker.type("mark").equals("b-m-p-s-m"),"types");
   for(String a:new String[]{"friendly","hostile","neutral","unknown"}){
    check(CotMarker.symbol(CotMarker.type(a)).equals(a),"plain round trip "+a);
-   for(String f:MeshCoreMarker.FUNCTION_NAMES)check(CotMarker.symbol(CotMarker.type(a+"-"+f)).equals(a+"-"+f),"round trip "+a+"-"+f);}
+   for(String f:MeshCoreMarker.FUNCTION_NAMES){
+    String[] back=CotMarker.symbol(CotMarker.type(a+"-"+f),f.matches("fire|wildfire|smoke")?"["+MeshCoreMarker.FUNCTION_LABELS[java.util.Arrays.asList(MeshCoreMarker.FUNCTION_NAMES).indexOf(f)]+"] Ridge":"Ridge");
+    check(back[0].equals(a+"-"+f)&&back[1].equals("Ridge"),"round trip "+a+"-"+f);}}
+  check(CotMarker.symbol("a-f-G-U-S-M","[Fire] x")[0].equals("friendly-medical")&&CotMarker.symbol("a-f-G","[Medical] x")[0].equals("friendly"),"only incidents from remarks");
   long now=1_797_000_000_000L;
   String uid=CotMarker.uid("!a1b2c3d4","k3z");
   String xml=CotMarker.event(uid,"friendly-medical",37.9822,23.7215,"Aid tent","Water and first aid",now,now+6*3600000L);

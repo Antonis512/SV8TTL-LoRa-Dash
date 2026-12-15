@@ -7,6 +7,17 @@ function tacticalChannels(){
     out.push({radio:d.radio,device:d.ownId||d.id,channel:Number(c.index),label:d.radio.toUpperCase()+' · '+(d.name||d.id)+' · '+(c.name||tr('Channel')+' '+c.index)});
   return out;
 }
+// Channels whose received map data is muted now.
+function activeTacticalMutes(){return Object.entries(state?.tacticalMutes||{}).filter(([,rule])=>rule.until===-1||rule.until>Date.now());}
+// Turning Tactical mode on tells the user which channels are still muted, so they can unmute them.
+function setTacticalModeFromWindow(enabled){
+  AndroidBridge.setTacticalMode(enabled);
+  const muted=activeTacticalMutes();
+  if(!enabled||!muted.length)return;
+  const names=muted.map(([,rule])=>rule.label).join('\n');
+  if(confirm(tr('These channels are muted:')+'\n'+names+'\n\n'+tr('Unmute them now?')))for(const [key] of muted)AndroidBridge.clearTacticalMute(key);
+  else el('tactical-mutes').scrollIntoView({block:'nearest'});
+}
 function tacticalMuteDuration(){const forever=el('tactical-mute-forever').checked;el('tactical-mute-hours-label').hidden=forever;el('tactical-mute-minutes-label').hidden=forever;}
 function applyTacticalMute(){
   const status=el('tactical-mute-status'),choice=tacticalChannels().find(c=>c.radio+':'+c.device+':'+c.channel===el('tactical-mute-channel').value);

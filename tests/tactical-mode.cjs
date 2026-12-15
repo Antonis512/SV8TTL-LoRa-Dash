@@ -10,7 +10,7 @@ const shots=process.env.TACTICAL_SHOTS||'';
     for(const [language,width,height] of [['en',390,780],['el',320,640]]){
       const page=await browser.newPage({viewport:{width,height}}),errors=[];
       page.on('pageerror',error=>errors.push(error.message));
-      page.on('dialog',dialog=>dialog.accept());
+      const dialogs=[];page.on('dialog',dialog=>{dialogs.push(dialog.message());dialog.accept();});
       await page.addInitScript(()=>{window.calls=[];window.AndroidBridge=new Proxy({},{get:(target,key)=>(...args)=>calls.push([key,...args])});});
       await page.goto(pathToFileURL(path.resolve('src/main/assets/index.html')).href);
       const day=86400000,now=Date.now();
@@ -58,6 +58,14 @@ const shots=process.env.TACTICAL_SHOTS||'';
       assert.deepEqual(await page.evaluate(()=>calls.find(c=>c[0]==='clearTacticalMute').slice(1)),['mt:!0000aaaa:1']);
       await page.getByRole('button',{name:t('Unmute','Άρση σίγασης'),exact:true}).click();
       assert.deepEqual(await page.evaluate(()=>calls.filter(c=>c[0]==='clearTacticalMute').at(-1).slice(1)),['mt:!0000aaaa:0']);
+      // Turning Tactical mode on lists the muted channels and offers to unmute them.
+      await page.evaluate(now=>{state.tacticalMutes={'mt:!0000aaaa:1':{label:'MT · Base · Alpha',until:-1},'mt:!0000aaaa:0':{label:'MT · Base · LongFast',until:now-1}};calls.length=0;},now);
+      await page.locator('#tactical-mode-enabled').uncheck();
+      assert.equal(dialogs.length,1,'no notice when turning off');
+      await page.locator('#tactical-mode-enabled').check();
+      assert.match(dialogs.at(-1),t(/These channels are muted:\nMT · Base · Alpha\n\nUnmute them now\?/,/Αυτά τα κανάλια είναι σε σίγαση:\nMT · Base · Alpha/));
+      assert.ok(!dialogs.at(-1).includes('LongFast'),'expired mute not listed');
+      assert.deepEqual(await page.evaluate(()=>calls.filter(c=>c[0]==='clearTacticalMute').map(c=>c[1])),['mt:!0000aaaa:1']);
       assert.ok(await page.evaluate(()=>{const b=el('settings-window-tactical');return b.scrollWidth<=b.clientWidth+1;}),'no sideways scroll');
       assert.deepEqual(errors,[]);
       await page.close();

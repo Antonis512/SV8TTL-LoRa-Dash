@@ -10,8 +10,10 @@ public class CotMarkerSmoke {
   for(String a:new String[]{"friendly","hostile","neutral","unknown"}){
    check(CotMarker.symbol(CotMarker.type(a)).equals(a),"plain round trip "+a);
    for(String f:MeshCoreMarker.FUNCTION_NAMES){
-    String[] back=CotMarker.symbol(CotMarker.type(a+"-"+f),f.matches("fire|wildfire|smoke")?"["+MeshCoreMarker.FUNCTION_LABELS[java.util.Arrays.asList(MeshCoreMarker.FUNCTION_NAMES).indexOf(f)]+"] Ridge":"Ridge");
+    String[] back=CotMarker.symbol(CotMarker.type(a+"-"+f),java.util.Arrays.asList(MeshCoreMarker.FUNCTION_NAMES).indexOf(f)>=13?"["+MeshCoreMarker.FUNCTION_LABELS[java.util.Arrays.asList(MeshCoreMarker.FUNCTION_NAMES).indexOf(f)]+"] Ridge":"Ridge");
     check(back[0].equals(a+"-"+f)&&back[1].equals("Ridge"),"round trip "+a+"-"+f);}}
+  check(CotMarker.type("friendly-tanker").equals("a-f-G")&&CotMarker.event("u","friendly-tanker",38,23,"T1","5 t",0,0).contains("<remarks>[Water tanker] 5 t</remarks>"),"tanker to ATAK");
+  check(CotMarker.symbol("a-f-G","[Fire hydrant] Square")[0].equals("friendly-hydrant")&&CotMarker.symbol("a-f-G","[Fire hydrant] Square")[1].equals("Square"),"hydrant from ATAK");
   check(CotMarker.symbol("a-f-G-U-S-M","[Fire] x")[0].equals("friendly-medical")&&CotMarker.symbol("a-f-G","[Medical] x")[0].equals("friendly"),"only incidents from remarks");
   long now=1_797_000_000_000L;
   String uid=CotMarker.uid("!a1b2c3d4","k3z");

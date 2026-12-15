@@ -2379,5 +2379,19 @@
   "Team members – Contacts": "Μέλη ομάδας – Επαφές",
   "Map items – Channels": "Στοιχεία χάρτη – Κανάλια",
   "Expired for recipients on": "Έληξε για τους παραλήπτες στις",
-  "Tracks": "Διαδρομές"
+  "Firefighting": "Πυρόσβεση",
+  "Hot spot": "Θερμή εστία",
+  "Fire origin": "Σημείο έναρξης πυρκαγιάς",
+  "Water point": "Υδροληψία",
+  "Fire hydrant": "Πυροσβεστικός κρουνός",
+  "Water tank": "Δεξαμενή νερού",
+  "Water tanker": "Υδροφόρα",
+  "Fire engine": "Πυροσβεστικό όχημα",
+  "Fire crew": "Ομάδα πυρόσβεσης",
+  "Staging area": "Σημείο συγκέντρωσης",
+  "Evacuation point": "Σημείο εκκένωσης",
+  "Command post": "Κέντρο συντονισμού",
+  "Ambulance": "Ασθενοφόρο",
+  "Tracks": "Διαδρομές",
+  "Other": "Άλλα"
 }

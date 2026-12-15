@@ -665,7 +665,7 @@ function mapTool(name){
     instruction('The description is sent with the mark and shown in a label next to its pin. Tap the pin to hide or show the label.');
     const title=markInput(host,'Name','text'),desc=markInput(host,'Description','text');
     const affiliation=mapSelect(host,'Symbol',MARK_SYMBOLS.map(([value,label])=>[value,tr(label)]));affiliation.id='map-mark-symbol';
-    const type=mapSelect(host,'Type',[['',tr('None')],...MARK_FUNCTIONS.map(([value,,label])=>[value,tr(label)])]);type.id='map-mark-type';
+    const type=mapSelect(host,'Type',[['',tr('None')]]);type.id='map-mark-type';fillMarkTypeSelect(type);
     // Without Tactical Mode the symbol fields are hidden and a mark keeps the symbol it already has.
     let keptSymbol='mark';
     const symbolValue=()=>!tacticalMode()?keptSymbol:affiliation.value==='mark'||!type.value?affiliation.value:affiliation.value+'-'+type.value;

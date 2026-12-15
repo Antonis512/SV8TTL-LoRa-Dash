@@ -41,12 +41,21 @@ const shots=process.env.MAP_MARK_SHOTS||'';
       assert.equal(await page.evaluate(()=>markWaypointDescription(items[0])),'[Medical] Water');
       await page.locator('#map-send-mark').selectOption('a');
       assert.match(await page.locator('#map-mark-budget').innerText(),t(/description 15\/100/,/15\/100/));
-      // Type field: hidden for the plain pin, 16 types + None otherwise.
+      // Type field: hidden for the plain pin, 28 types + None otherwise; the firefighting set together under its heading.
       const type=page.locator('#map-mark-type');
       assert.equal(await type.isVisible(),false);
       await page.locator('#map-mark-symbol').selectOption('hostile');
       assert.equal(await type.isVisible(),true);
-      assert.equal(await type.locator('option').count(),17);
+      assert.equal(await type.locator('option').count(),29);
+      assert.deepEqual(await type.locator('optgroup').evaluateAll(g=>g.map(x=>x.label)),[t('Firefighting','Πυρόσβεση'),t('Other','Άλλα')]);
+      assert.deepEqual(await type.locator('optgroup').first().locator('option').evaluateAll(o=>o.map(x=>x.value)),
+        ['fire','wildfire','smoke','hotspot','origin','waterpoint','hydrant','watertank','tanker','engine','firecrew','staging','evacuation','command','ambulance']);
+      // Infantry and Armour come last (Antonis), under their own heading so they don't read as firefighting.
+      assert.deepEqual((await type.locator('option').evaluateAll(o=>o.map(x=>x.value))).slice(-2),['infantry','armour']);
+      assert.equal(await type.locator('optgroup option[value=waterpoint]').innerText(),t('Water point','Υδροληψία'));
+      assert.equal(await type.locator('optgroup option[value=tanker]').innerText(),t('Water tanker','Υδροφόρα'));
+      assert.equal(await page.evaluate(()=>markWireText(37.9,23.7,'H1','friendly-hydrant','')),'m:37.900000,23.700000|H1|poi|fhy|');
+      assert.equal(await page.evaluate(()=>markWaypointDescription({symbol:'friendly-tanker',description:'5 t'})),'[Water tanker] 5 t');
       await type.selectOption('drone');
       await page.locator('#map-tool-panel input').nth(0).fill('Drone 2');
       await page.locator('#map-tool-panel input[type=number]').nth(0).fill('37.99');

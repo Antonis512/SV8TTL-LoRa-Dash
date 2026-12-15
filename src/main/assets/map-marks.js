@@ -5,11 +5,27 @@
 
 const MARK_SYMBOLS=[['mark','Mark (pin)'],['friendly','Friendly'],['hostile','Hostile'],['neutral','Neutral'],['unknown','Unknown']];
 const MARK_SYMBOL_CODES={mark:'',friendly:'f',hostile:'h',neutral:'n',unknown:'u'};
-// What a symbol stands for: [name in map items, 2-letter wire code, label]. Same list as MeshCoreMarker.FUNCTIONS.
-const MARK_FUNCTIONS=[['infantry','in','Infantry'],['armour','ar','Armour'],['recon','rc','Reconnaissance'],['engineer','en','Engineer'],
+// What a symbol stands for: [name in map items, 2-letter wire code, label, group in the Type list].
+// Same types as MeshCoreMarker.FUNCTIONS; the order here is only the order of the Type list.
+const MARK_FUNCTIONS=[['recon','rc','Reconnaissance'],['engineer','en','Engineer'],
   ['medical','md','Medical'],['supply','sp','Supply'],['signal','sg','Signal'],['vehicle','ve','Vehicle'],['helicopter','he','Helicopter'],
   ['aircraft','ac','Aircraft'],['drone','uv','Drone'],['boat','bt','Boat'],['police','lc','Police'],
-  ['fire','fi','Fire'],['wildfire','wf','Wildfire'],['smoke','sm','Smoke']];
+  ['fire','fi','Fire','Firefighting'],['wildfire','wf','Wildfire','Firefighting'],['smoke','sm','Smoke','Firefighting'],
+  ['hotspot','hs','Hot spot','Firefighting'],['origin','fo','Fire origin','Firefighting'],['waterpoint','wp','Water point','Firefighting'],
+  ['hydrant','hy','Fire hydrant','Firefighting'],['watertank','wt','Water tank','Firefighting'],['tanker','tk','Water tanker','Firefighting'],
+  ['engine','fe','Fire engine','Firefighting'],['firecrew','fc','Fire crew','Firefighting'],['staging','sa','Staging area','Firefighting'],
+  ['evacuation','ev','Evacuation point','Firefighting'],['command','cp','Command post','Firefighting'],['ambulance','am','Ambulance','Firefighting'],
+  ['infantry','in','Infantry','Other'],['armour','ar','Armour','Other']];
+// The Type list: ungrouped types first, then each group under its heading.
+function fillMarkTypeSelect(select){
+  const groups=new Map();
+  for(const [value,,label,group] of MARK_FUNCTIONS){
+    let parent=select;
+    if(group){if(!groups.has(group)){const g=document.createElement('optgroup');g.label=tr(group);groups.set(group,g);}parent=groups.get(group);}
+    const option=document.createElement('option');option.value=value;option.textContent=tr(label);parent.appendChild(option);
+  }
+  for(const g of groups.values())select.appendChild(g);
+}
 // Frame fills follow the common tactical colour convention: blue friendly,
 // red hostile, green neutral, yellow unknown. Shapes are simple geometry.
 const MARK_SVG={

@@ -1,0 +1,163 @@
+name: Release
+
+# Builds the APK signed with the project's own signing key (kept as the
+# encrypted repository secret RELEASE_KEYSTORE_BASE64), checks that the APK
+# carries exactly that certificate, and - only when "publish" is ticked -
+# commits the APK and updates/latest.json to main for the in-app updater.
+#
+# Before publishing, main must already hold the new versionCode/versionName
+# in build.gradle and the release notes docs/notes/BUILD-<version>.md.
+# Without "publish" this is a dry run: nothing is committed; the APK is
+# attached to the run for download.
+#
+# The key is never printed, cached or uploaded: it is written to the
+# runner's debug keystore location for the build and deleted afterwards.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release, must match versionName in build.gradle (e.g. 0.11.3)'
+        required: true
+        type: string
+      publish:
+        description: 'Publish to main (leave unticked for a dry run)'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  # SHA-256 of the signing certificate every released APK must carry
+  # (same as 0.11.2 and earlier). Android refuses updates signed otherwise.
+  EXPECTED_CERT_SHA256: 5f5f9e0071e32ff2702567aa27940645dadda37df9183b1ceb16b8e09d6041b0
+  APK_NAME: SV8TTL-LoRa-Dash-debug.apk
+
+jobs:
+  release:
+    name: Build, verify signer${{ inputs.publish && ', publish' || ' (dry run)' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: github.ref == 'refs/heads/main'
+    env:
+      ANDROID_USER_HOME: ${{ github.workspace }}/../android-user
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+
+      - name: Check version
+        env:
+          VERSION: ${{ inputs.version }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          name=$(sed -n "s/^ *versionName '\(.*\)'.*/\1/p" build.gradle)
+          code=$(sed -n "s/^ *versionCode \([0-9]*\).*/\1/p" build.gradle)
+          last=$(python3 -c "import json;print(json.load(open('updates/latest.json'))['versionCode'])")
+          echo "build.gradle: $name ($code); published now: versionCode $last"
+          if [ "$name" != "$VERSION" ]; then
+            echo "::error::You asked for $VERSION but build.gradle says $name."; exit 1
+          fi
+          if [ "$PUBLISH" = "true" ]; then
+            if [ "$code" -le "$last" ]; then
+              echo "::error::versionCode $code is not higher than the published $last. Raise it in build.gradle first."; exit 1
+            fi
+            if [ ! -f "docs/notes/BUILD-$VERSION.md" ]; then
+              echo "::error::docs/notes/BUILD-$VERSION.md is missing. Add the release notes first."; exit 1
+            fi
+          fi
+          echo "VERSION_CODE=$code" >> "$GITHUB_ENV"
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: true
+
+      - name: Put the signing key in place
+        env:
+          KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::The repository secret RELEASE_KEYSTORE_BASE64 is not set."; exit 1
+          fi
+          mkdir -p "$ANDROID_USER_HOME"
+          umask 077
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '\r\n ' | base64 -d > "$ANDROID_USER_HOME/debug.keystore"
+          # Gradle uses ANDROID_USER_HOME; keep ~/.android in step in case.
+          mkdir -p ~/.android
+          cp "$ANDROID_USER_HOME/debug.keystore" ~/.android/debug.keystore
+          echo "Signing key in place ($(stat -c %s "$ANDROID_USER_HOME/debug.keystore") bytes)."
+
+      - name: Build
+        run: ./gradlew assembleDebug --stacktrace
+
+      - name: Remove the signing key
+        if: always()
+        run: rm -f "$ANDROID_USER_HOME/debug.keystore" ~/.android/debug.keystore
+
+      - name: Verify the APK signer
+        env:
+          VERSION: ${{ inputs.version }}
+          PUBLISH: ${{ inputs.publish }}
+        run: |
+          apk="build/outputs/apk/debug/$APK_NAME"
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          out=$("$apksigner" verify --print-certs "$apk")
+          echo "$out" | grep -E 'Signer|SHA-256' || true
+          signers=$(echo "$out" | grep -c 'certificate SHA-256 digest' || true)
+          got=$(echo "$out" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p')
+          if [ "$signers" != "1" ] || [ "$got" != "$EXPECTED_CERT_SHA256" ]; then
+            echo "::error::APK is not signed with the release key (got '$got', expected '$EXPECTED_CERT_SHA256'). Nothing published."
+            exit 1
+          fi
+          size=$(stat -c %s "$apk")
+          sha=$(sha256sum "$apk" | cut -d' ' -f1)
+          echo "APK_SIZE=$size" >> "$GITHUB_ENV"
+          echo "APK_SHA256=$sha" >> "$GITHUB_ENV"
+          {
+            echo "### SV8TTL LoRa Dash $VERSION ($VERSION_CODE)"
+            echo "- Signer certificate matches the release key ✅"
+            echo "- Size: $size bytes"
+            echo "- SHA-256: \`$sha\`"
+            if [ "$PUBLISH" = "true" ]; then echo "- Published: yes"; else echo "- Published: no (dry run)"; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Attach APK to this run
+        uses: actions/upload-artifact@v5
+        with:
+          name: SV8TTL-LoRa-Dash-${{ inputs.version }}-apk
+          path: build/outputs/apk/debug/${{ env.APK_NAME }}
+          retention-days: 14
+
+      - name: Publish to main
+        if: inputs.publish
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          cp "build/outputs/apk/debug/$APK_NAME" "updates/$APK_NAME"
+          python3 - <<'PY'
+          import json, os
+          data = {
+              "versionCode": int(os.environ["VERSION_CODE"]),
+              "versionName": os.environ["VERSION"],
+              "size": int(os.environ["APK_SIZE"]),
+              "sha256": os.environ["APK_SHA256"],
+          }
+          with open("updates/latest.json", "w") as f:
+              json.dump(data, f, indent=2)
+              f.write("\n")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add "updates/$APK_NAME" updates/latest.json
+          git commit -m "Publish APK $VERSION ($VERSION_CODE)" -m "Built and signed by the Release workflow; signer certificate verified."
+          git push origin HEAD:main

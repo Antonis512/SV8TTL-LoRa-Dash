@@ -65,9 +65,11 @@ function mapShapeSendControls(host,kind){
     const cost=mapShapeBudget(mapData.items.find(i=>i.id===shape.value),[state?.mt,state?.mc].find(r=>r?.key===radio.value),mode.value==='direct',mapExpiryAt(expiry));
     if(!cost.fits)return;
     const direct=mode.value==='direct';
+    mapSendStarted(sendResult);
     AndroidBridge.sendMapShape(shape.value,radio.value,direct?-1:Number(channel.value),direct?peer.value:'',Number(expiry.value));
   });
   host.appendChild(budget);
+  const sendResult=mapSendResultLine(host);sendResult.id='map-shape-send-result';
   function update(){
     const radios=[state?.mt,state?.mc].filter(r=>r?.connected&&!r.loading);
     mapChoices(shape,mapData.items.filter(i=>i.kind===kind).map(i=>[i.id,i.title]));

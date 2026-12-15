@@ -20,6 +20,18 @@ const mapAsset=path=>location.origin+'/assets/'+path;
 const mapDate=t=>t?new Date(t).toLocaleString(undefined,{hourCycle:'h23'}):'Unknown';
 const mapMoment=value=>value?new Date(value).getTime():0;
 const mapText=(tag,content,cls='')=>{const e=document.createElement(tag);e.textContent=content;if(cls)e.className=cls;return e;};
+// What the phone answered after Send (sent, queued, or why not), shown right under the Send button,
+// so it is seen on the normal Map and on the Tactical screen alike.
+let mapSendWaiting=null;
+function mapSendResultLine(host){const line=mapText('p','','map-send-result');line.setAttribute('role','status');line.hidden=true;host.appendChild(line);return line;}
+function mapSendStarted(line){mapSendWaiting={line,until:Date.now()+15000};line.hidden=false;line.classList.remove('map-error');line.textContent=tr('Sending…');}
+function mapSendResult(message){
+  if(!mapSendWaiting||Date.now()>mapSendWaiting.until||!mapSendWaiting.line.isConnected){mapSendWaiting=null;return false;}
+  const {line}=mapSendWaiting;mapSendWaiting=null;
+  line.hidden=false;line.textContent=tr(message);
+  line.classList.toggle('map-error',/^(Could not|Choose|Δεν ήταν δυνατή|Επιλέξτε)/.test(message));
+  return true;
+}
 function mapButton(parent,label,action){const b=mapText('button',label);b.type='button';b.onclick=action;parent.appendChild(b);return b;}
 function mapLabel(parent,title,control){const l=mapText('label',tr(title));l.appendChild(control);parent.appendChild(l);return control;}
 function mapInput(parent,title,value='',type='text'){const e=document.createElement('input');e.className='form-input';e.type=type;e.value=value;return mapLabel(parent,title,e);}
@@ -141,6 +153,7 @@ window.onMapData=data=>{
   const cutoff=Date.now()-mapHistoryAge;
   if(mapAlertPin&&mapAlertTime<cutoff){mapAlertPin.remove();mapAlertPin=null;}
   mapData={routeBreaks:data.routeBreaks||[],nodes:data.nodes||[],positions:(data.positions||[]).filter(p=>p.time>=cutoff),sharedPositions:(data.sharedPositions||[]).filter(p=>p.time>=cutoff),heard:(data.heard||[]).filter(p=>p.time>=cutoff),items:(data.items||[]).filter(i=>i.kind!=='mark'||!i.radio||i.edited>=cutoff||!(i.title==='Location'||String(i.id).startsWith('tak-'))),packs:data.packs||[],alerts:(data.alerts||[]).filter(a=>a.time>=cutoff),geofenceNodes:data.geofenceNodes||[]};
+  const target=el('tactical-target');if(target?.dataset.item&&!mapData.items.some(i=>i.id===target.dataset.item))closeTacticalTarget();
   if(mapSelected&&!mapData.nodes.some(n=>sameMapNode(n,mapSelected)&&mapHasPosition(n))){singleNodePopup?.remove();singleNodePopup=null;mapSelected=null;el('map-node-dialog').close();}
   if(!mapData.packs.some(p=>p.id===mapPackId)){
     const saved=mapData.packs.find(p=>p.id===data.selectedPackId);
@@ -695,9 +708,12 @@ function mapTool(name){
     const expiry=mapExpirySelect(host);
     const button=mapButton(host,tr('Send mark'),()=>{
       const direct=mode.value==='direct';
+      mapSendStarted(sendResult);
       AndroidBridge.sendMapMark(mark.value,radio.value,direct?-1:Number(channel.value),direct?peer.value:'',Number(expiry.value));
     });
+    button.id='map-mark-send';
     const budget=mapText('p','');budget.id='map-mark-budget';budget.setAttribute('role','status');host.appendChild(budget);
+    const sendResult=mapSendResultLine(host);sendResult.id='map-mark-send-result';
     function updateTargets(){
       const radios=[state?.mt,state?.mc].filter(r=>r?.connected&&!r.loading);
       mapChoices(mark,mapData.items.filter(i=>i.kind==='mark').map(i=>[i.id,i.title]));

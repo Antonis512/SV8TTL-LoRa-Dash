@@ -124,6 +124,9 @@
 .map-mark-details{display:flex;flex-direction:column;gap:4px;font-size:13px;line-height:1.4}
 .map-mark-details small{color:#b8c4ce}
 #map-tool-panel #map-mark-budget.map-budget-over{color:var(--red)}
+#map-tool-panel p.map-send-result{margin:8px 0 0;color:var(--accent);font-size:13px;overflow-wrap:break-word}
+#map-tool-panel p.map-send-result.map-error{color:var(--red)}
+#map-tool-panel p.map-send-result[hidden]{display:none}
 #map-tool-panel label[hidden]{display:none}
 #map-delete-dialog{margin:auto;width:min(90vw,24rem);box-sizing:border-box}#map-delete-dialog p{line-height:1.45;color:var(--muted)}
 
@@ -172,6 +175,10 @@ button.tactical-team-button span{font-size:12px}
 .tactical-team-head,.tactical-target-head{display:flex;align-items:flex-start;gap:10px}
 .tactical-team-head h3{flex:1;margin:4px 0;font-size:16px;color:var(--text)}
 .tactical-team-close{flex:0 0 auto;min-width:44px;min-height:40px;margin-left:auto;padding:0;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:var(--accent);font:inherit;font-size:20px;line-height:1;cursor:pointer}
+.tactical-team-filters{margin:4px 0 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg3)}
+.tactical-team-filters summary{min-height:40px;padding:10px 12px;box-sizing:border-box;color:var(--accent);font-size:13px;font-weight:600;cursor:pointer}
+.tactical-team-filters .tactical-filters{margin:0;border:0;border-top:1px solid var(--border);border-radius:0 0 8px 8px}
+.tactical-filters .map-group-filter{flex:1 1 100%;min-width:0}
 .tactical-team-help{margin:4px 0 10px;color:var(--muted);font-size:12px;line-height:1.4}
 .tactical-team-row{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;margin:0 0 8px;padding:9px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:var(--text);font:inherit;text-align:left;cursor:pointer}
 .tactical-team-row:disabled{opacity:.55;cursor:default}
@@ -193,11 +200,10 @@ button.tactical-team-button span{font-size:12px}
 .tactical-tile strong{color:var(--text);font-family:ui-monospace,monospace;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tactical-target-actions{display:flex;gap:6px}
 .tactical-target-actions button{flex:1;min-height:40px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:var(--accent);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
-/* Chat half-sheet: the chat screen in the lower part, above the dock. */
-body.tactical-chat #tab-chat{top:38%;bottom:62px;z-index:3005;background:var(--bg);border-top:1px solid var(--border)}
-.tactical-chat-bar{left:0;right:0;top:calc(38% - 48px);z-index:9;display:flex;align-items:center;gap:8px;min-height:48px;padding:4px 8px 4px 12px;background:var(--bg2);border:1px solid var(--border);border-bottom:0;border-radius:12px 12px 0 0}
+/* Chat on the Tactical screen: the whole screen under a title bar whose × returns to the map. */
+body.tactical-chat #tab-chat{top:48px;bottom:0;z-index:3005;background:var(--bg)}
+.tactical-chat-bar{left:0;right:0;top:0;z-index:9;display:flex;align-items:center;gap:8px;min-height:48px;padding:4px 8px 4px 12px;background:var(--bg2);border-bottom:1px solid var(--border)}
 .tactical-chat-bar strong{color:var(--text);font-size:15px}
-.tactical-chat-bar span{min-width:0;overflow:hidden;color:var(--muted);font-size:12px;text-overflow:ellipsis;white-space:nowrap}
 .tactical-measure{left:8px;right:60px;top:62px;z-index:8;display:flex;align-items:center;gap:6px;min-height:44px;padding:4px 6px 4px 10px;background:var(--bg2);border:1px solid var(--accent);border-radius:10px}
 .tactical-measure-text{flex:1;min-width:0;color:var(--accent);font-family:ui-monospace,monospace;font-size:12px;overflow-wrap:anywhere}
 .tactical-measure-undo{flex:0 0 auto;min-height:40px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:var(--accent);font:inherit;font-size:12px;font-weight:600}
@@ -208,8 +214,6 @@ body.tactical-night .map-canvas-wrap.tactical-screen,body.tactical-night #map-to
 @media (min-width:700px){
   #tab-map.tactical-tab > #map-tool-panel.tactical-sheet{left:auto;top:0;width:min(420px,45%);max-height:none;border-radius:12px 0 0 12px;box-shadow:-4px 0 14px rgba(0,0,0,.45)}
   .tactical-target{left:auto;width:min(440px,50%);border-radius:12px 0 0 0}
-  body.tactical-chat #tab-chat{top:48px;left:auto;width:min(520px,55%);border-left:1px solid var(--border)}
-  .tactical-chat-bar{top:0;left:auto;width:min(520px,55%);border-radius:0}
 }
 /* Landscape phones and tablets: the dock becomes a rail on the left. */
 @media (orientation:landscape) and (min-width:560px){
@@ -220,5 +224,4 @@ body.tactical-night .map-canvas-wrap.tactical-screen,body.tactical-night #map-to
   .tactical-side{top:8px;bottom:8px;overflow:auto}
   .tactical-measure{top:62px;right:60px}
   #tab-map.tactical-tab > #map-tool-panel.tactical-sheet{bottom:0}
-  body.tactical-chat #tab-chat{bottom:0}
 }

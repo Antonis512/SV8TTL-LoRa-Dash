@@ -4153,6 +4153,7 @@ public final class MainActivity extends Activity {
                     if(direct)nodeAction(s,peer,"dm",marker);
                     else sendMessage(s,channel,marker);
                     markSent(mark,s,target,direct?peer:"",share,expires);
+                    nodeActionResult(ui("Mark sent to the MeshCore radio. Mesh delivery is not guaranteed."));
                     return;
                 }
                 // A long mark goes in parts, like a shape; only this app joins them back into a mark.

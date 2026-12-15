@@ -128,6 +128,8 @@ function addHistoryLoader(host,radio,peer,ch,entries){
  host.appendChild(button);
  host.onscroll=()=>{if(host.scrollTop<24&&!button.disabled)button.click();};
 }
+// The app dropped the oldest messages of this chat from memory; they can be loaded again.
+window.onHistoryTrimmed=(key,peer,ch)=>{const id=JSON.stringify([key,peer,ch]);if(historyPages.get(id)?.done)historyPages.delete(id);};
 window.onHistoryPage=(key,peer,ch,count)=>{
  const id=JSON.stringify([key,peer,ch]),saved=historyPages.get(id);
  const done=count>=0&&count<100;historyPages.set(id,{done});

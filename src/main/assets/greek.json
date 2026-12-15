@@ -2304,7 +2304,7 @@
   "MECP (Mesh Emergency Communication Protocol) sends short codes that every MECP app shows in its own language. Choose a priority and one or more codes. The message goes into the message box; send it as usual.": "Το MECP (Mesh Emergency Communication Protocol) στέλνει σύντομους κωδικούς που κάθε εφαρμογή MECP δείχνει στη δική της γλώσσα. Επιλέξτε προτεραιότητα και έναν ή περισσότερους κωδικούς. Το μήνυμα μπαίνει στο πλαίσιο μηνύματος· στείλτε το όπως συνήθως.",
   "Priority": "Προτεραιότητα",
   "Category": "Κατηγορία",
-  "People": "Άτομα",
+  "Number of people affected (Pax)": "Αριθμός επηρεαζόμενων ατόμων (Pax)",
   "Add my position": "Προσθήκη της θέσης μου",
   "Add the current time": "Προσθήκη της τρέχουσας ώρας",
   "Short text": "Σύντομο κείμενο",

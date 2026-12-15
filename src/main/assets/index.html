@@ -444,7 +444,7 @@
     <label>Category<select id="mecp-category" class="form-input" onchange="renderMecpCodes()"></select></label>
     <div id="mecp-codes" class="mecp-code-list"></div>
     <p id="mecp-selected" class="help" role="status"></p>
-    <label>People<input id="mecp-pax" class="form-input" type="number" min="0" max="9999" oninput="renderMecpPreview()"></label>
+    <label>Number of people affected (Pax)<input id="mecp-pax" class="form-input" type="number" min="0" max="9999" oninput="renderMecpPreview()"></label>
     <p class="help"><span id="mecp-position-text"></span> <button id="mecp-position-remove" type="button" onclick="removeMecpPosition()">Remove</button></p>
     <button class="silence-action" type="button" onclick="addMecpPosition()">Add my position</button>
     <label class="config-switch"><input id="mecp-time" type="checkbox" onchange="renderMecpPreview()"> Add the current time</label>

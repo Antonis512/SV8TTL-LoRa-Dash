@@ -33,10 +33,24 @@ const shots=process.env.TACTICAL_SHOTS||'';
       await page.evaluate(()=>{const keep=state.tacticalMutes;state.tacticalMutes={};renderTacticalStatus();window.keptMutes=keep;});
       assert.equal(await page.locator('#tactical-muted').isVisible(),false,'no muted chip without mutes');
       await page.evaluate(()=>{state.tacticalMutes=keptMutes;renderTacticalStatus();});
-      assert.match(await page.locator('#tactical-clock').innerText(),/^\d\d:\d\d$/);
+      // No clock in the strip (the phone shows the time), and nothing from the normal map peeks out behind the strip.
+      assert.equal(await page.locator('.tactical-top').getByText(/\d\d:\d\d/).count(),0,'no clock');
+      assert.equal(await page.locator('.maplibregl-ctrl-top-right').isVisible(),false,'normal zoom buttons hidden');
+      const corner=await page.evaluate(()=>{const s=el('tactical-exit').getBoundingClientRect(),t=el('tactical-top').getBoundingClientRect();const x=s.left+s.width/2,y=(t.bottom+s.top)/2;return document.elementFromPoint(x,y)?.className;});
+      assert.match(String(corner),/maplibregl-canvas/,'gap between strip and exit shows only the map');
       await page.evaluate(()=>{mapView.jumpTo({center:[23.7257,37.9715],zoom:14});});
       assert.equal(await page.locator('.tactical-latlon').innerText(),'37.97150, 23.72570');
       assert.match(await page.locator('.tactical-mgrs').innerText(),/^34S GH 3942[23] 0615[78]$/);
+      // Holding a finger on either part of the bar copies that part, with a short notice; a short tap copies nothing.
+      for(const [part,notice] of [['.tactical-latlon',t('Coordinates copied','Οι συντεταγμένες αντιγράφηκαν')],['.tactical-mgrs',t('MGRS copied','Το MGRS αντιγράφηκε')]]){
+        const b=await page.locator(part).boundingBox(),shown=await page.locator(part).innerText();
+        await page.evaluate(()=>{calls=calls.filter(c=>c[0]!=='copyText');});
+        await page.mouse.move(b.x+b.width/2,b.y+b.height/2);await page.mouse.down();await page.mouse.up();await page.waitForTimeout(700);
+        assert.equal(await page.evaluate(()=>calls.filter(c=>c[0]==='copyText').length),0,'tap does not copy');
+        await page.mouse.down();await page.waitForTimeout(700);await page.mouse.up();
+        assert.deepEqual(await page.evaluate(()=>calls.filter(c=>c[0]==='copyText').map(c=>c[1])),[shown]);
+        assert.equal(await page.locator('#tactical-notice').innerText(),notice);
+      }
       const labels=await page.locator('.tactical-dock button span').allInnerTexts();
       assert.deepEqual(labels,t(['Mark','Draw','Geofence','Position','MECP','Messages'],['Σημείο','Σχέδιο','Geofence','Θέση','MECP','Μηνύματα']));
       // Dock labels and the coordinate bar fit; nothing scrolls sideways.

@@ -16,7 +16,7 @@ const TACTICAL_ICONS={
   chat:'<path d="M4 5h16v11H9l-5 4z"/>',
   muted:'<path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9l5 6M21 9l-5 6"/>'
 };
-let tacticalClock=0,tacticalPositionToken=0,tacticalYou=null;
+let tacticalTimer=0,tacticalPositionToken=0,tacticalYou=null;
 const tacticalIcon=name=>'<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+TACTICAL_ICONS[name]+'</svg>';
 function tacticalScreenOpen(){return !!document.querySelector('.map-canvas-wrap.tactical-screen');}
 function tacticalButton(host,icon,label,action,className=''){
@@ -32,8 +32,7 @@ function buildTacticalScreen(){
   const radios=node('div','tactical-radios');radios.id='tactical-radios';
   const muted=tacticalButton(top,'muted',tr('Muted channels'),()=>openTacticalWindow(),'tactical-chip tactical-muted');muted.id='tactical-muted';
   const team=tacticalButton(top,'team',tr('Team'),()=>toggleTacticalTeam(),'tactical-chip tactical-team-button');team.id='tactical-team-button';
-  const clock=node('span','tactical-clock');clock.id='tactical-clock';
-  top.prepend(radios);top.append(clock);
+  top.prepend(radios);
   const side=node('div','tactical-chrome tactical-side');
   tacticalButton(side,'exit',tr('Back to the normal screen'),()=>closeTacticalScreen(),'tactical-exit').id='tactical-exit';
   tacticalButton(side,'north',tr('North up'),()=>mapView?.easeTo({bearing:0,pitch:0}));
@@ -44,6 +43,7 @@ function buildTacticalScreen(){
   const cross=node('div','tactical-chrome tactical-cross');cross.setAttribute('aria-hidden','true');
   const coords=node('div','tactical-chrome tactical-coords');coords.id='tactical-coords';coords.setAttribute('aria-live','off');
   coords.append(node('span','tactical-latlon'),node('span','tactical-mgrs'));
+  tacticalCopyOnHold(coords.firstChild,'Coordinates copied');tacticalCopyOnHold(coords.lastChild,'MGRS copied');
   const dock=node('nav','tactical-chrome tactical-dock');dock.setAttribute('aria-label',tr('Quick actions'));
   for(const [icon,label,action] of [
     ['mark','Mark',()=>tacticalTool('mark')],['draw','Draw',()=>tacticalTool('overlay')],['geofence','Geofence',()=>tacticalTool('geofence')],
@@ -60,7 +60,7 @@ function openTacticalScreen(){
   buildTacticalScreen();
   el('map-size').parentElement.classList.add('tactical-screen');el('tab-map').classList.add('tactical-tab');
   renderTacticalScreen();setTacticalNight(tacticalNight(),false);
-  clearInterval(tacticalClock);tacticalClock=setInterval(renderTacticalStatus,15000);
+  clearInterval(tacticalTimer);tacticalTimer=setInterval(renderTacticalStatus,15000);
   mapView?.on('move',renderTacticalCoords);
   const canvas=mapView?.getCanvasContainer();
   if(canvas){canvas.addEventListener('pointerdown',tacticalPressStart);canvas.addEventListener('pointermove',tacticalPressMove);for(const type of ['pointerup','pointercancel','pointerleave'])canvas.addEventListener(type,tacticalPressCancel);canvas.addEventListener('contextmenu',tacticalContextMenu);}
@@ -74,7 +74,7 @@ function closeTacticalScreen(){
   if(canvas){canvas.removeEventListener('pointerdown',tacticalPressStart);canvas.removeEventListener('pointermove',tacticalPressMove);for(const type of ['pointerup','pointercancel','pointerleave'])canvas.removeEventListener(type,tacticalPressCancel);canvas.removeEventListener('contextmenu',tacticalContextMenu);}
   wrap.classList.remove('tactical-screen');el('tab-map').classList.remove('tactical-tab');document.body.classList.remove('tactical-night');
   wrap.querySelectorAll('.tactical-chrome').forEach(n=>n.remove());
-  clearInterval(tacticalClock);mapView?.off('move',renderTacticalCoords);
+  clearInterval(tacticalTimer);mapView?.off('move',renderTacticalCoords);
   if(tacticalPositionToken){AndroidBridge.cancelMarkPosition(tacticalPositionToken);tacticalPositionToken=0;}
   setMapMaximized(false);
 }
@@ -101,7 +101,26 @@ function renderTacticalStatus(){
   if(!radios.children.length)radios.appendChild(node('span','tactical-chip tactical-off',tr('No radio')));
   const count=typeof activeTacticalMutes==='function'?activeTacticalMutes().length:0,muted=el('tactical-muted');
   muted.hidden=!count;muted.querySelector('b')?.remove();muted.appendChild(node('b','',String(count)));
-  el('tactical-clock').textContent=new Date().toLocaleTimeString(appLanguage==='el'?'el-GR':'en-GB',{hour:'2-digit',minute:'2-digit',hour12:false});
+}
+// Holding a finger on the latitude/longitude or on the MGRS part of the bar copies that part, as shown.
+function tacticalCopyOnHold(part,notice){
+  let timer=0,start=null;
+  const cancel=()=>{clearTimeout(timer);timer=0;part.classList.remove('pressing');};
+  part.addEventListener('pointerdown',event=>{
+    if(event.button>0||!event.isPrimary)return;
+    cancel();start={x:event.clientX,y:event.clientY};part.classList.add('pressing');
+    timer=setTimeout(()=>{timer=0;part.classList.remove('pressing');const text=part.textContent.trim();if(!text||text==='—')return;AndroidBridge.copyText(text);showTacticalNotice(tr(notice));},600);
+  });
+  part.addEventListener('pointermove',event=>{if(timer&&Math.hypot(event.clientX-start.x,event.clientY-start.y)>10)cancel();});
+  for(const type of ['pointerup','pointercancel','pointerleave'])part.addEventListener(type,cancel);
+  part.addEventListener('contextmenu',event=>event.preventDefault());
+}
+function showTacticalNotice(text){
+  const wrap=el('map-size').parentElement;
+  let notice=el('tactical-notice');
+  if(!notice){notice=node('div','tactical-chrome tactical-notice');notice.id='tactical-notice';notice.setAttribute('role','status');wrap.appendChild(notice);}
+  notice.textContent=text;clearTimeout(showTacticalNotice.timer);
+  showTacticalNotice.timer=setTimeout(()=>notice.remove(),2000);
 }
 function renderTacticalCoords(){
   const host=el('tactical-coords');if(!host||!mapView)return;

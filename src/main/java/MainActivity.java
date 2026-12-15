@@ -694,6 +694,8 @@ public final class MainActivity extends Activity {
         final Map<String, List<ChatEntry>> directs = new TreeMap<>();
         int historyRevision;
         final java.util.Set<String> historyRequests=new java.util.HashSet<>();
+        // Older messages the user loaded per chat ("c:<channel>" / "d:<peer>"); they are kept on top of ChatMemory.LIMIT.
+        final Map<String,Integer> loadedOlder=new java.util.HashMap<>();
         final Map<String,Long> readThrough=new java.util.HashMap<>();
         final Map<String, NodeEntry> knownNodes = new TreeMap<>();
         final Map<String,Boolean> radioFavorites=new TreeMap<>();
@@ -2414,7 +2416,7 @@ public final class MainActivity extends Activity {
                         main.post(()->{
                             s.historyRequests.remove(request);
                             if(closing||revision!=s.historyRevision||!identity.equals(s.ownId))return;
-                            mergeHistory(s,rows);publish();
+                            mergeHistory(s,rows);s.loadedOlder.merge(peer.isEmpty()?"c:"+channel:"d:"+peer,rows.size(),Integer::sum);publish();
                             if(pageReady)web.evaluateJavascript("window.onHistoryPage("+JSONObject.quote(key)+","+JSONObject.quote(peer)+","+channel+","+rows.size()+")",null);
                         });
                     } catch(RuntimeException error) {main.post(()->{s.historyRequests.remove(request);nodeActionResult(ui("Could not load older messages"));if(pageReady&&!closing)web.evaluateJavascript("window.onHistoryPage("+JSONObject.quote(key)+","+JSONObject.quote(peer)+","+channel+",-1)",null);});}
@@ -3393,7 +3395,7 @@ public final class MainActivity extends Activity {
 
     private void loadSessionHistory(RadioSession s) {
         s.chats.clear(); s.directs.clear();
-        s.historyRequests.clear();
+        s.historyRequests.clear(); s.loadedOlder.clear();
         int revision=++s.historyRevision;String identity=s.ownId;
         historyWorker.execute(()->{
             try {
@@ -3401,6 +3403,20 @@ public final class MainActivity extends Activity {
                 main.post(()->{if(!closing&&revision==s.historyRevision&&identity.equals(s.ownId)){mergeHistory(s,rows);publish();}});
             } catch(RuntimeException error){main.post(()->nodeActionResult(ui("Could not load message history")));}
         });
+    }
+    // Long sessions on busy channels would otherwise keep every message in memory and resend it
+    // to the page on each update. The oldest beyond the cap stay in the database only.
+    private void trimChatMemory(RadioSession s) {
+        java.util.Comparator<ChatEntry> order=java.util.Comparator.comparingLong((ChatEntry e)->e.receivedAt).thenComparingLong(e->e.id);
+        java.util.function.Predicate<ChatEntry> keep=e->s.trackedMessages.containsValue(e);
+        for(Map.Entry<Integer,List<ChatEntry>> chat:s.chats.entrySet())
+            if(ChatMemory.trim(chat.getValue(),ChatMemory.cap(s.loadedOlder,"c:"+chat.getKey()),order,keep)>0)historyTrimmed(s,"",chat.getKey());
+        for(Map.Entry<String,List<ChatEntry>> chat:s.directs.entrySet())
+            if(ChatMemory.trim(chat.getValue(),ChatMemory.cap(s.loadedOlder,"d:"+chat.getKey()),order,keep)>0)historyTrimmed(s,chat.getKey(),-1);
+    }
+    private void historyTrimmed(RadioSession s,String peer,int channel) {
+        // The page may have hidden "Load older" after reaching the start; trimmed messages make it useful again.
+        if(pageReady&&web!=null)web.evaluateJavascript("window.onHistoryTrimmed&&window.onHistoryTrimmed("+JSONObject.quote(s.key)+","+JSONObject.quote(peer)+","+channel+")",null);
     }
     private void mergeHistory(RadioSession s,List<ChatStore.Message> rows) {
         for(ChatStore.Message saved:rows) {
@@ -4322,6 +4338,7 @@ public final class MainActivity extends Activity {
         reconcileBleState();
         updateRunningNotification();
         if (!pageReady || web == null) return;
+        for(RadioSession s:sessions.values())trimChatMemory(s);
         sendContactNodes();
         try {
             selectedMc=restoreNodeDevice(selectedMc,"mc");selectedMt=restoreNodeDevice(selectedMt,"mt");

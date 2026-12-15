@@ -122,6 +122,7 @@
 .map-mark-label strong{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .map-mark-label span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;color:var(--muted);overflow-wrap:anywhere}
 .map-mark.closed .map-mark-label{display:none}
+.map-mark.expired{opacity:.45}
 .map-mark:hover,.map-mark:focus-within{z-index:2}
 .map-mark-details{display:flex;flex-direction:column;gap:4px;font-size:13px;line-height:1.4}
 .map-mark-details small{color:#b8c4ce}

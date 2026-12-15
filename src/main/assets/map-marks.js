@@ -69,14 +69,16 @@ function markDetails(item){
   const [lon,lat]=item.geometry.coordinates;
   const source=item.from?tr('Shared by')+' '+item.from:item.sent?tr('Sent by radio'):tr('Saved mark');
   box.appendChild(mapText('small',[mecp?mecp.label:markSymbolLabel(markSymbol(item)),source,lat.toFixed(5)+', '+lon.toFixed(5)].join(' · ')));
-  if(item.expires)box.appendChild(mapText('small',tr('Removed on')+' '+mapDate(item.expires)));
+  // Expiry removes the receivers' copies; the sender keeps theirs, dimmed, until they delete it.
+  if(item.expires)box.appendChild(mapText('small',(markExpired(item)?tr('Expired for recipients on'):tr('Removed on'))+' '+mapDate(item.expires)));
   return box;
 }
+function markExpired(item){return !item.radio&&Number(item.expires)>0&&Number(item.expires)<=Date.now();}
 function markElement(item,symbol=markSymbol(item)){
   const mecp=markMecp(item),title=mecp?mecp.title:item.title,description=mecp?mecp.description:item.description;
   const host=mapText('div','',mecp?`map-mark map-mark-mecp map-mark-mecp-${mecp.severity}`:`map-mark map-mark-${markAffiliation(symbol)}`);host.dataset.symbol=mecp?'mecp':symbol;
   const open=!markClosedLabels().has(item.id);
-  host.classList.toggle('closed',!open);
+  host.classList.toggle('closed',!open);host.classList.toggle('expired',markExpired(item));
   const pin=document.createElement('button');pin.type='button';pin.className='map-mark-pin';
   pin.innerHTML=mecp?mecp.svg:MARK_SVG[symbol];
   pin.setAttribute('aria-label',title);pin.setAttribute('aria-expanded',String(open));

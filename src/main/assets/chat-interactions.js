@@ -73,7 +73,7 @@ function appendLocationPreview(body,identity){
   // Optional |symbol|text after poi: see MeshCoreMarker.java.
   const marker=/^m:(-?\d{1,3}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)\|([^|\r\n]+)\|poi(?:\|[a-z0-9]{0,8}\|([^|\r\n]*)(?:\|[0-9a-z]{3}(?:\|[0-9a-z]{1,7})?)?)?$/u.exec(identity.text);
   if(!marker||Math.abs(Number(marker[1]))>90||Math.abs(Number(marker[2]))>180)return false;
-  body.textContent=marker[3]+(marker[4]?.trim()?' · '+marker[4].trim():'')+' · '+marker[1]+', '+marker[2]+' ';
+  body.textContent='📍 '+marker[3]+(marker[4]?.trim()?' · '+marker[4].trim():'')+' · '+marker[1]+', '+marker[2]+' ';
   const view=node('button','',state?.memberConfig?.enabled?mtWord('viewLocation'):tr('View on map'));
   view.type='button';
   view.onclick=event=>{

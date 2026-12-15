@@ -1811,6 +1811,12 @@ public final class MainActivity extends Activity {
                             .put("radio","mt").put("device",ownId).put("channel",direct?-1:channel).put("enabled",true)
                             .put("created",time).put("edited",time);
                     mapData.put(item,true);sendMapData();
+                    // The mark also shows as a line in that channel's (or contact's) chat; shared locations do not.
+                    if(!name.trim().equals("Location")){
+                        String[] parts=MeshCoreMarker.fromWaypoint(MeshtasticProtocol.waypointSymbol(icon),description);
+                        String line=MeshCoreMarker.encode(latitude,longitude,(name.trim().isEmpty()?"Waypoint":name.trim()).replace('|',' '),parts[0],parts[1].trim().replace('|',' '));
+                        saveMtIncoming(direct?-1:channel,sender,direct?sender:"",line,receivedAt,-1,0,0,false);
+                    }
                 }catch(JSONException error){debug("Invalid radio waypoint ignored");}
             });
         }
@@ -2239,7 +2245,12 @@ public final class MainActivity extends Activity {
         if(MeshCoreMarker.deleted(text,true)!=null)return ui("Removed a shared map item");
         MapShapeShare.Part part=MapShapeShare.parse(body);
         if(part==null&&prefix>0){body=text.substring(prefix+2);part=MapShapeShare.parse(body);}
-        if(part==null)return text;
+        if(part==null){
+            // A mark (MeshCore text, or the chat line of a Meshtastic waypoint) reads as its name.
+            java.util.regex.Matcher mark=java.util.regex.Pattern.compile("^(?:(.+?): )?m:-?[0-9.]+,-?[0-9.]+\\|([^|\\r\\n]+)\\|poi").matcher(text);
+            if(mark.find())return (mark.group(1)==null?"":mark.group(1)+": ")+"📍 "+ui("Mark")+" «"+mark.group(2)+"»";
+            return text;
+        }
         return (body==text?"":text.substring(0,prefix+2))+ui("Map shape")+" · "+part.index+"/"+part.count;
     }
 
@@ -4176,7 +4187,15 @@ public final class MainActivity extends Activity {
                 return;
             }
             byte[] packet=((MeshtasticProtocol)s.protocol).waypointCommand(id,name,MeshCoreMarker.waypointDescription(symbol,description),lat,lon,channel,peer,MeshtasticProtocol.waypointIcon(symbol),expires/1000);
-            s.sendTracked(packet);markSent(mark,s,target,direct?peer:"",share,expires);
+            // A Meshtastic waypoint is not a chat message: the chat gets a mark line (as MeshCore marks have),
+            // with its delivery tick, so the sender sees it went out on that channel or to that contact.
+            long token=s.protocol.lastRequestId();
+            ChatEntry line=new ChatEntry("You",MeshCoreMarker.encode(lat,lon,name.replace('|',' '),symbol,description.replace('|',' '),share,expires),true);
+            line.id=chatStore.save("mt",s.ownId,direct?-1:channel,line.sender,line.text,line.time,line.receivedAt,true,line.delivery,direct?peer:"");
+            line.packetId=token;chatStore.setReferences(line.id,token,0);
+            if(direct)s.directs.computeIfAbsent(peer,k->new ArrayList<>()).add(line);else s.chats.computeIfAbsent(channel,k->new ArrayList<>()).add(line);
+            s.track(line,token);
+            s.sendTracked(packet);markSent(mark,s,target,direct?peer:"",share,expires);publish();
             // Also as a CoT event, so ATAK users with the Meshtastic plugin see it; a long one goes in parts.
             byte[] cot=CotMarker.compress(CotMarker.event(CotMarker.uid(s.ownId,share),symbol,lat,lon,name,description,System.currentTimeMillis(),expires));
             String atak="";

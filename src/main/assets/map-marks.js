@@ -91,6 +91,7 @@ function markElement(item,symbol=markSymbol(item)){
   };
   label.onclick=event=>{
     event.stopPropagation();if(mapDrawing)return;
+    if(typeof tacticalTarget==='function'&&tacticalTarget(item))return;
     const [lon,lat]=item.geometry.coordinates;
     new maplibregl.Popup({offset:symbol==='mark'?[0,-30]:[0,-14]}).setLngLat([lon,lat]).setDOMContent(markDetails(item)).addTo(mapView);
   };

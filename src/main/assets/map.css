@@ -161,3 +161,29 @@ button.tactical-chip svg{width:16px;height:16px}
 #tab-map.tactical-tab > #map-tool-panel.tactical-sheet{display:block;position:fixed;left:0;right:0;bottom:62px;z-index:2003;max-height:50%;overflow:auto;margin:0;padding:12px 12px 14px;border-radius:12px 12px 0 0;background:var(--bg2);box-shadow:0 -4px 14px rgba(0,0,0,.45)}
 #tab-map #map-tool-panel .tactical-sheet-close{float:right;min-width:44px;min-height:40px;margin:-6px -4px 0 8px;font-size:20px;line-height:1}
 .tactical-you{width:16px;height:16px;border:3px solid #fff;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--bg)}
+button.tactical-team-button span{font-size:12px}
+.tactical-team{top:0;right:0;bottom:var(--tactical-dock);width:min(340px,88%);z-index:9;overflow:auto;padding:12px;background:var(--bg2);border-left:1px solid var(--border);box-shadow:-4px 0 14px rgba(0,0,0,.45)}
+.tactical-team-head,.tactical-target-head{display:flex;align-items:flex-start;gap:10px}
+.tactical-team-head h3{flex:1;margin:4px 0;font-size:16px;color:var(--text)}
+.tactical-team-close{flex:0 0 auto;min-width:44px;min-height:40px;margin-left:auto;padding:0;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:var(--accent);font:inherit;font-size:20px;line-height:1;cursor:pointer}
+.tactical-team-help{margin:4px 0 10px;color:var(--muted);font-size:12px;line-height:1.4}
+.tactical-team-row{display:flex;justify-content:space-between;align-items:center;gap:8px;width:100%;margin:0 0 8px;padding:9px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:var(--text);font:inherit;text-align:left;cursor:pointer}
+.tactical-team-row:disabled{opacity:.55;cursor:default}
+.tactical-team-main{display:flex;align-items:center;gap:6px;min-width:0}
+.tactical-team-main strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+.tactical-team-main .tactical-chip{min-height:22px;padding:1px 7px;font-size:11px}
+.tactical-team-main .tactical-chip::before{display:none}
+.tactical-team-side{display:flex;flex-direction:column;align-items:flex-end;flex:0 0 auto;text-align:right}
+.tactical-team-range{color:var(--accent);font-family:ui-monospace,monospace;font-size:12px;white-space:nowrap}
+.tactical-team-side small{color:var(--muted);font-size:11px;white-space:nowrap}
+.tactical-target{left:0;right:0;bottom:var(--tactical-dock);z-index:9;padding:12px;background:var(--bg2);border-top:1px solid var(--border);border-radius:12px 12px 0 0;box-shadow:0 -4px 14px rgba(0,0,0,.45)}
+.tactical-target-icon{flex:0 0 auto;display:flex;align-items:center;justify-content:center;width:40px;min-height:40px}
+.tactical-target-text{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;color:var(--text);font-size:13px;overflow-wrap:anywhere}
+.tactical-target-text strong{font-size:15px}
+.tactical-target-text small{color:var(--muted);font-size:11px}
+.tactical-tiles{display:grid;grid-template-columns:minmax(0,.85fr) minmax(0,1fr) minmax(0,1.3fr);gap:6px;margin:10px 0}
+.tactical-tile{display:flex;flex-direction:column;gap:2px;min-width:0;padding:6px 8px;border:1px solid var(--border);border-radius:8px;background:var(--bg3)}
+.tactical-tile small{color:var(--muted);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tactical-tile strong{color:var(--text);font-family:ui-monospace,monospace;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tactical-target-actions{display:flex;gap:6px}
+.tactical-target-actions button{flex:1;min-height:40px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:var(--accent);font:inherit;font-size:13px;font-weight:600;cursor:pointer}

@@ -2347,5 +2347,16 @@
   "Position": "Θέση",
   "No radio": "Χωρίς ασύρματο",
   "Your position": "Η θέση σας",
-  "Phone location is unavailable.": "Η θέση του τηλεφώνου δεν είναι διαθέσιμη."
+  "Phone location is unavailable.": "Η θέση του τηλεφώνου δεν είναι διαθέσιμη.",
+  "Team": "Ομάδα",
+  "Target": "Στόχος",
+  "Bearing": "Αζιμούθιο",
+  "Centre": "Κέντρο",
+  "min ago": "λεπτά πριν",
+  "h ago": "ώρες πριν",
+  "No position": "Χωρίς θέση",
+  "From map centre": "Από το κέντρο χάρτη",
+  "Nearest first, from your position. Tap to centre.": "Πρώτα οι πιο κοντινοί, από τη θέση σας. Πατήστε για κέντρο.",
+  "Nearest first, from the map centre. Tap to centre.": "Πρώτα οι πιο κοντινοί, από το κέντρο του χάρτη. Πατήστε για κέντρο.",
+  "No contacts with radio nodes. Link nodes to people in Contacts.": "Δεν υπάρχουν επαφές με κόμβους. Συνδέστε κόμβους με άτομα στις Επαφές."
 }

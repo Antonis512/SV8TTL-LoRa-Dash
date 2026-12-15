@@ -915,6 +915,9 @@ function mapChannelLabel(key){return key==='dm'?tr('Direct messages'):key.slice(
 function mapChannelShown(entry){if(!mapChannels.length)return true;const keys=mapChannelKeys(entry);return !keys.length||keys.some(k=>mapChannels.includes(k));}
 function renderMapChannelFilters(){
   const keys=new Set();for(const entry of [...mapData.items,...(mapData.sharedPositions||[])])for(const k of mapChannelKeys(entry))keys.add(k);
+  // Every named channel of the connected radios too (MeshCore and Meshtastic), so a team's channel can be
+  // hidden before anything has been sent on it. The name is the key: same-named channels are one entry.
+  for(const d of state?.devices||[]){for(const c of d.channels||[])if(String(c.name||'').trim())keys.add('c:'+c.name);keys.add('dm');}
   const order=k=>k==='dm'?1:0,known=[...keys].sort((a,b)=>order(a)-order(b)||mapChannelLabel(a).localeCompare(mapChannelLabel(b)));
   const select=el('map-channel');mapChoices(select,[['all',tr('All channels')],...(mapChannels.length?[['',tr('Add another channel…')]]:[]),...known.filter(k=>!mapChannels.includes(k)).map(k=>[k,mapChannelLabel(k)])]);select.value=mapChannels.length?'':'all';
   const selected=el('map-selected-channels');selected.replaceChildren();

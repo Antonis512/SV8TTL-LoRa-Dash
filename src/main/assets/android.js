@@ -1326,6 +1326,7 @@ function navigateBack() {
   if(locationDialog){locationDialog.close();return;}
   const dialog=document.querySelector('dialog.settings-window[open]');
   if(dialog){closeSettingsWindow(dialog.id.replace('settings-window-',''));return;}
+  if(activeTab==='map'&&window.tacticalBack?.())return;
   if(activeTab==='map' && !document.querySelector('dialog[open]') && el('map-size').getAttribute('aria-pressed')==='true'){setMapMaximized(false);return;}
   const focused=document.activeElement;
   if(focused&&focused.matches('input,textarea')) { focused.blur(); return; }

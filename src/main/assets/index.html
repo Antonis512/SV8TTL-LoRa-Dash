@@ -124,7 +124,7 @@
 </main>
 
 <main id="tab-map" class="tab-panel" hidden>
-  <div class="map-top"><strong>Map</strong><button id="map-source-switch" class="map-source-switch" type="button" onclick="toggleMapMode()" aria-label="Switch to offline map">Online ⇄</button><button type="button" onclick="openOfflineMaps()">Offline maps</button><button type="button" onclick="mapFitVisible()">Fit visible</button></div>
+  <div class="map-top"><strong>Map</strong><button id="map-source-switch" class="map-source-switch" type="button" onclick="toggleMapMode()" aria-label="Switch to offline map">Online ⇄</button><button type="button" onclick="openOfflineMaps()">Offline maps</button><button type="button" onclick="mapFitVisible()">Fit visible</button><button id="map-tactical-button" type="button" onclick="openTacticalScreen()" hidden>Tactical</button></div>
   <div class="map-filters">
     <label>Network<select id="map-network" class="form-input" onchange="renderMap()"><option value="all">All</option><option value="mc">MC</option><option value="mt">MT</option></select></label>
     <div class="map-group-filter"><label>Groups<select id="map-group" class="form-input" onchange="selectMapGroup(this.value)"><option value="all">All groups / all nodes</option></select></label><div id="map-selected-groups" class="contact-group-list"></div></div>
@@ -376,6 +376,7 @@
   <div class="settings-window-header"><h2 id="settings-window-tactical-title">Tactical mode</h2><button type="button" class="window-x" aria-label="Close Tactical mode" onclick="closeSettingsWindow('tactical')">×</button></div>
   <div class="settings-window-body">    <label class="config-switch"><input id="tactical-mode-enabled" type="checkbox" onchange="setTacticalModeFromWindow(this.checked)"> Enable Tactical mode</label>
     <button type="button" class="info-toggle" aria-label="Information about Tactical mode" aria-expanded="false" aria-controls="tactical-mode-help" onclick="toggleInformation(this)">i</button><p id="tactical-mode-help" class="help" hidden>On: marks get a symbol and a type, and marks sent over Meshtastic also go to ATAK. Off: marks are sent as plain pins. Received symbols and ATAK data are always shown.</p>
+    <button id="tactical-screen-button" class="silence-action" type="button" onclick="openTacticalScreen()" hidden>Open Tactical screen</button>
     <fieldset class="sound-frame"><legend>Mute channel</legend>
       <p class="help">While a channel is muted, marks, overlays, geofences and ATAK data received on it are ignored. Chat messages still arrive.</p>
       <label>Channel<select id="tactical-mute-channel" class="form-input"></select></label>
@@ -519,6 +520,8 @@
 <script src="mecp.js"></script>
 <script src="mecp-codes.js"></script>
 <script src="mecp-ui.js"></script>
+<script src="mgrs.js"></script>
+<script src="tactical-ui.js"></script>
 <script src="map-tracks.js"></script>
 <script src="persistent.js"></script>
 <script src="lora-settings.js"></script>

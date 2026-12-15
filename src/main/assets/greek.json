@@ -2334,5 +2334,18 @@
   "Wildfire": "Δασική πυρκαγιά",
   "Smoke": "Καπνός",
   "These channels are muted:": "Αυτά τα κανάλια είναι σε σίγαση:",
-  "Unmute them now?": "Να καταργηθεί η σίγαση τώρα;"
+  "Unmute them now?": "Να καταργηθεί η σίγαση τώρα;",
+  "Tactical": "Tactical",
+  "Open Tactical screen": "Άνοιγμα οθόνης Tactical",
+  "Muted channels": "Κανάλια σε σίγαση",
+  "Back to the normal screen": "Επιστροφή στην κανονική οθόνη",
+  "North up": "Βορράς επάνω",
+  "Zoom in": "Μεγέθυνση",
+  "Zoom out": "Σμίκρυνση",
+  "Quick actions": "Γρήγορες ενέργειες",
+  "Draw": "Σχέδιο",
+  "Position": "Θέση",
+  "No radio": "Χωρίς ασύρματο",
+  "Your position": "Η θέση σας",
+  "Phone location is unavailable.": "Η θέση του τηλεφώνου δεν είναι διαθέσιμη."
 }

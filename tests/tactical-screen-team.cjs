@@ -100,6 +100,7 @@ const shots=process.env.TACTICAL_SHOTS||'';
       assert.equal(await page.locator('#map-tool-panel.tactical-sheet').isVisible(),true);
       assert.equal(await page.locator('#map-tool-panel input').first().inputValue(),'Rally point');
       await page.evaluate(()=>navigateBack());
+      await page.evaluate(()=>mapView.jumpTo({center:[23.714,38.0]}));
       await page.locator('.map-mark-label',{hasText:'Smoke seen'}).click();
       assert.equal(await page.locator('#map-tool-panel').isVisible(),false);
       assert.equal(await card.getByRole('button',{name:t('Edit','Επεξεργασία')}).count(),0);
@@ -159,6 +160,7 @@ const shots=process.env.TACTICAL_SHOTS||'';
       await page.evaluate(()=>onMapData({...mapData,items:mapData.items.filter(i=>i.id!=='own')}));
       assert.equal(await card.count(),0);
       // A received mark: Delete asks once, then deletes only on this phone.
+      await page.evaluate(()=>mapView.jumpTo({center:[23.714,38.0]}));
       await page.locator('.map-mark-label',{hasText:'Smoke seen'}).click();
       page.once('dialog',d=>d.accept());
       await card.getByRole('button',{name:t('Delete','Διαγραφή')}).click();
@@ -168,6 +170,7 @@ const shots=process.env.TACTICAL_SHOTS||'';
       // On the normal screen, the label still opens the popup.
       await page.locator('#tactical-exit').click();
       assert.equal(await page.locator('.map-node-dot.team').count(),0,'no rings on the normal Map');
+      await page.evaluate(()=>mapView.jumpTo({center:[23.714,38.0]}));
       await page.locator('.map-mark-label',{hasText:'Smoke seen'}).click();
       assert.equal(await page.locator('.maplibregl-popup .map-mark-details').count(),1);
       assert.deepEqual(errors,[]);

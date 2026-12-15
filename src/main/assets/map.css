@@ -224,7 +224,8 @@ body.tactical-night .map-canvas-wrap.tactical-screen,body.tactical-night #map-to
   .tactical-dock{top:0;right:auto;width:78px;height:auto;grid-template-columns:1fr;grid-auto-rows:1fr;padding:4px;border-top:0;border-right:1px solid var(--border)}
   .tactical-top,.tactical-coords,.tactical-measure{left:86px}
   .tactical-top{right:60px}
-  .tactical-side{top:8px;bottom:8px;overflow:auto}
+  .tactical-side{top:8px;bottom:44px;gap:5px;overflow:auto}
+  .tactical-side button{width:42px;height:42px}
   .tactical-measure{top:62px;right:60px}
   #tab-map.tactical-tab > #map-tool-panel.tactical-sheet{bottom:0}
 }

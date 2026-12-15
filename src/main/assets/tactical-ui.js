@@ -39,6 +39,7 @@ function buildTacticalScreen(){
   tacticalButton(side,'plus',tr('Zoom in'),()=>mapView?.zoomIn());
   tacticalButton(side,'minus',tr('Zoom out'),()=>mapView?.zoomOut());
   tacticalButton(side,'ruler',tr('Measure distance'),()=>toggleTacticalMeasure()).id='tactical-measure-button';
+  tacticalButton(side,'tracks',tr('Tracks'),()=>setTacticalTracks(!tacticalTracks())).id='tactical-tracks-button';
   tacticalButton(side,'night',tr('Night colours'),()=>setTacticalNight(!tacticalNight())).id='tactical-night-button';
   const cross=node('div','tactical-chrome tactical-cross');cross.setAttribute('aria-hidden','true');
   const coords=node('div','tactical-chrome tactical-coords');coords.id='tactical-coords';coords.setAttribute('aria-live','off');
@@ -59,7 +60,7 @@ function openTacticalScreen(){
   setMapMaximized(true);
   buildTacticalScreen();
   el('map-size').parentElement.classList.add('tactical-screen');el('tab-map').classList.add('tactical-tab');
-  renderTacticalScreen();setTacticalNight(tacticalNight(),false);
+  renderTacticalScreen();setTacticalNight(tacticalNight(),false);setTacticalTracks(tacticalTracks(),false);
   renderMap();
   clearInterval(tacticalTimer);tacticalTimer=setInterval(renderTacticalStatus,15000);
   mapView?.on('move',renderTacticalCoords);
@@ -414,6 +415,16 @@ function renderTacticalMeasureLine(points){
 // ---- Phase 4: night colours (red), landscape and tablet layout (map.css) ----
 TACTICAL_ICONS.night='<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>';
 function tacticalNight(){return !!state?.tacticalNight;}
+// Tracks: shared-location lines on the Tactical screen. Off shows only each person's latest point; remembered on this phone.
+TACTICAL_ICONS.tracks='<path d="M4 19l5-6 4 3 5-7"/><circle cx="19.5" cy="6.5" r="2.5"/>';
+function tacticalTracks(){return state?.tacticalTracks!==false;}
+function tacticalLatestOnly(){return tacticalScreenOpen()&&!tacticalTracks();}
+function setTacticalTracks(on,save=true){
+  const changed=on!==tacticalTracks();
+  if(save&&changed){if(state)state.tacticalTracks=on;AndroidBridge.setTacticalTracks(on);}
+  const button=el('tactical-tracks-button');if(button){button.classList.toggle('active',on);button.setAttribute('aria-pressed',String(on));}
+  if(save&&changed)renderMap();
+}
 // Night colours turn the Tactical screen red and dim, to keep night vision; remembered on this phone.
 function setTacticalNight(on,save=true){
   if(save&&on!==tacticalNight()){if(state)state.tacticalNight=on;AndroidBridge.setTacticalNight(on);}

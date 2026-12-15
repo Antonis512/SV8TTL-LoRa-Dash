@@ -89,7 +89,9 @@ function visibleSharedTracks(){
   // identify map items, not the person moving; also join previously saved IDs.
   const key=sharedRouteKey(p);if(!grouped.has(key))grouped.set(key,[]);grouped.get(key).push(p);
  }
- return [...grouped.values()].map(points=>orderedTrackPoints(points)).filter(points=>points.length);
+ const tracks=[...grouped.values()].map(points=>orderedTrackPoints(points)).filter(points=>points.length);
+ // Tactical screen with Tracks off: each person's latest point only, so no lines.
+ return typeof tacticalLatestOnly==='function'&&tacticalLatestOnly()?tracks.map(points=>points.slice(-1)):tracks;
 }
 function sharedTrackColor(point){
  // Stable across receivers/channels and updates; names can change independently.
@@ -106,7 +108,7 @@ function drawDirectionalTracks(){
  if(!mapView||(!mapStyleReady&&!mapView.isStyleLoaded()))return;
  const features=[],arrows=[],tracks=visibleSharedTracks();
  if(selectedSharedRoute&&!tracks.some(p=>sharedRouteKey(p[0])===selectedSharedRoute))selectedSharedRoute=null;
- if(selectedMapTrail&&mapFilterRows().some(n=>sameMapNode(n,selectedMapTrail))){const n=selectedMapTrail,from=mapMoment(el('map-from').value),to=mapMoment(el('map-to').value);tracks.push(orderedTrackPoints(mapData.positions.filter(p=>p.radio===n.radio&&p.device===n.device&&p.node===n.id&&(!from||p.time>=from)&&(!to||p.time<=to))));}
+ if(selectedMapTrail&&!(typeof tacticalLatestOnly==='function'&&tacticalLatestOnly())&&mapFilterRows().some(n=>sameMapNode(n,selectedMapTrail))){const n=selectedMapTrail,from=mapMoment(el('map-from').value),to=mapMoment(el('map-to').value);tracks.push(orderedTrackPoints(mapData.positions.filter(p=>p.radio===n.radio&&p.device===n.device&&p.node===n.id&&(!from||p.time>=from)&&(!to||p.time<=to))));}
  for(const points of tracks)for(const segment of trackSegments(points)){
   const route=points[0].sender?sharedRouteKey(points[0]):'';
   const properties={route,color:points[0].sender?sharedTrackColor(points[0]):'#e5ad43',width:route&&route===selectedSharedRoute?6:2};

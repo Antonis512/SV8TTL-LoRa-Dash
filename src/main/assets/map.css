@@ -197,3 +197,23 @@ body.tactical-chat #tab-chat{top:38%;bottom:62px;z-index:3005;background:var(--b
 .tactical-measure-text{flex:1;min-width:0;color:var(--accent);font-family:ui-monospace,monospace;font-size:12px;overflow-wrap:anywhere}
 .tactical-measure-undo{flex:0 0 auto;min-height:40px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:var(--accent);font:inherit;font-size:12px;font-weight:600}
 .tactical-side button.active{color:var(--accent);border-color:var(--accent);background:var(--accent-dim)}
+/* Night colours: everything on the Tactical screen in dim red. */
+body.tactical-night .map-canvas-wrap.tactical-screen,body.tactical-night #map-tool-panel.tactical-sheet,body.tactical-night.tactical-chat #tab-chat,body.tactical-night dialog[open]{filter:grayscale(1) sepia(1) saturate(6) hue-rotate(-38deg) brightness(.72)}
+/* Wide screens (tablets): sheets open at the side instead of over the bottom of the map. */
+@media (min-width:700px){
+  #tab-map.tactical-tab > #map-tool-panel.tactical-sheet{left:auto;top:0;width:min(420px,45%);max-height:none;border-radius:12px 0 0 12px;box-shadow:-4px 0 14px rgba(0,0,0,.45)}
+  .tactical-target{left:auto;width:min(440px,50%);border-radius:12px 0 0 0}
+  body.tactical-chat #tab-chat{top:48px;left:auto;width:min(520px,55%);border-left:1px solid var(--border)}
+  .tactical-chat-bar{top:0;left:auto;width:min(520px,55%);border-radius:0}
+}
+/* Landscape phones and tablets: the dock becomes a rail on the left. */
+@media (orientation:landscape) and (min-width:560px){
+  .map-canvas-wrap.tactical-screen{--tactical-dock:0px}
+  .tactical-dock{top:0;right:auto;width:78px;height:auto;grid-template-columns:1fr;grid-auto-rows:1fr;padding:4px;border-top:0;border-right:1px solid var(--border)}
+  .tactical-top,.tactical-coords,.tactical-measure{left:86px}
+  .tactical-top{right:60px}
+  .tactical-side{top:8px;bottom:8px;overflow:auto}
+  .tactical-measure{top:62px;right:60px}
+  #tab-map.tactical-tab > #map-tool-panel.tactical-sheet{bottom:0}
+  body.tactical-chat #tab-chat{bottom:0}
+}

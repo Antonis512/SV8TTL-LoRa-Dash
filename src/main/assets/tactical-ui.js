@@ -40,6 +40,7 @@ function buildTacticalScreen(){
   tacticalButton(side,'plus',tr('Zoom in'),()=>mapView?.zoomIn());
   tacticalButton(side,'minus',tr('Zoom out'),()=>mapView?.zoomOut());
   tacticalButton(side,'ruler',tr('Measure distance'),()=>toggleTacticalMeasure()).id='tactical-measure-button';
+  tacticalButton(side,'night',tr('Night colours'),()=>setTacticalNight(!tacticalNight())).id='tactical-night-button';
   const cross=node('div','tactical-chrome tactical-cross');cross.setAttribute('aria-hidden','true');
   const coords=node('div','tactical-chrome tactical-coords');coords.id='tactical-coords';coords.setAttribute('aria-live','off');
   coords.append(node('span','tactical-latlon'),node('span','tactical-mgrs'));
@@ -58,7 +59,7 @@ function openTacticalScreen(){
   setMapMaximized(true);
   buildTacticalScreen();
   el('map-size').parentElement.classList.add('tactical-screen');el('tab-map').classList.add('tactical-tab');
-  renderTacticalScreen();
+  renderTacticalScreen();setTacticalNight(tacticalNight(),false);
   clearInterval(tacticalClock);tacticalClock=setInterval(renderTacticalStatus,15000);
   mapView?.on('move',renderTacticalCoords);
   const canvas=mapView?.getCanvasContainer();
@@ -71,7 +72,7 @@ function closeTacticalScreen(){
   closeTacticalSheet();closeTacticalTarget();tacticalPressCancel();closeTacticalChat();stopTacticalMeasure();
   const canvas=mapView?.getCanvasContainer();
   if(canvas){canvas.removeEventListener('pointerdown',tacticalPressStart);canvas.removeEventListener('pointermove',tacticalPressMove);for(const type of ['pointerup','pointercancel','pointerleave'])canvas.removeEventListener(type,tacticalPressCancel);canvas.removeEventListener('contextmenu',tacticalContextMenu);}
-  wrap.classList.remove('tactical-screen');el('tab-map').classList.remove('tactical-tab');
+  wrap.classList.remove('tactical-screen');el('tab-map').classList.remove('tactical-tab');document.body.classList.remove('tactical-night');
   wrap.querySelectorAll('.tactical-chrome').forEach(n=>n.remove());
   clearInterval(tacticalClock);mapView?.off('move',renderTacticalCoords);
   if(tacticalPositionToken){AndroidBridge.cancelMarkPosition(tacticalPositionToken);tacticalPositionToken=0;}
@@ -91,6 +92,7 @@ function renderTacticalScreen(){renderTacticalStatus();renderTacticalCoords();}
 function renderTacticalStatus(){
   if(!tacticalScreenOpen())return;
   if(!tacticalMode()){closeTacticalScreen();return;}
+  setTacticalNight(tacticalNight(),false);
   const radios=el('tactical-radios');clear(radios);
   for(const d of state?.devices||[]){
     const chip=node('span','tactical-chip'+(d.loading?' tactical-loading':''),d.radio.toUpperCase());
@@ -345,4 +347,14 @@ function renderTacticalMeasureLine(points){
   mapView.addSource('tactical-measure',{type:'geojson',data});
   mapView.addLayer({id:'tactical-measure-line',type:'line',source:'tactical-measure',filter:['==','$type','LineString'],paint:{'line-color':'#e8b04f','line-width':3}});
   mapView.addLayer({id:'tactical-measure-points',type:'circle',source:'tactical-measure',filter:['==','$type','Point'],paint:{'circle-radius':5,'circle-color':'#e8b04f','circle-stroke-color':'#0d1117','circle-stroke-width':2}});
+}
+
+// ---- Phase 4: night colours (red), landscape and tablet layout (map.css) ----
+TACTICAL_ICONS.night='<path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/>';
+function tacticalNight(){return !!state?.tacticalNight;}
+// Night colours turn the Tactical screen red and dim, to keep night vision; remembered on this phone.
+function setTacticalNight(on,save=true){
+  if(save&&on!==tacticalNight()){if(state)state.tacticalNight=on;AndroidBridge.setTacticalNight(on);}
+  document.body.classList.toggle('tactical-night',on&&tacticalScreenOpen());
+  const button=el('tactical-night-button');if(button){button.classList.toggle('active',on);button.setAttribute('aria-pressed',String(on));}
 }

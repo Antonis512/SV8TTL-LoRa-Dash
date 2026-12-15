@@ -2848,6 +2848,10 @@ public final class MainActivity extends Activity {
             try{JSONArray list=new JSONArray(ids);for(int i=0;i<list.length()&&i<5000;i++)mapData.delete(list.getString(i));sendMapData();}
             catch(JSONException error){debug("Invalid map item list");}
         });}
+        /** Tactical screen night colours (red), kept in app settings because the WebView has no web storage. */
+        @JavascriptInterface public void setTacticalNight(boolean on) {
+            main.post(() -> {getPreferences(0).edit().putBoolean("tactical_night",on).apply();publish();});
+        }
         @JavascriptInterface public void setTacticalMode(boolean enabled) {
             main.post(() -> {getPreferences(0).edit().putBoolean("tactical_mode",enabled).apply();publish();sendMapData();});
         }
@@ -4373,7 +4377,7 @@ public final class MainActivity extends Activity {
             data.put("myNodes",myNodes).put("audioEnabled",getPreferences(0).getBoolean("message_audio",true));
             data.put("notificationSilences",notificationSilences());
             data.put("newNodeAlerts",getPreferences(0).getBoolean("new_node_alerts",true));
-            data.put("bluetoothEnableChoice",bluetoothEnableChoice()).put("tacticalMode",tacticalMode()).put("tacticalMutes",tacticalMutes());
+            data.put("bluetoothEnableChoice",bluetoothEnableChoice()).put("tacticalMode",tacticalMode()).put("tacticalMutes",tacticalMutes()).put("tacticalNight",getPreferences(0).getBoolean("tactical_night",false));
             data.put("backgroundMessageNotifications",getPreferences(0).getBoolean("background_message_notifications",false))
                     .put("messageNotificationsAllowed",MessageNotifications.allowed(this));
             JSONObject sound=new JSONObject().put("mode",getPreferences(0).getString("sound_mode","separate"));

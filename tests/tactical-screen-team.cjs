@@ -39,6 +39,11 @@ const shots=process.env.TACTICAL_SHOTS||'';
       const t=(en,el)=>language==='en'?en:el;
       await page.locator('#map-tactical-button').click();
       await page.evaluate(()=>mapView.jumpTo({center:[23.7,38.0],zoom:14}));
+      // Team members' nodes have a blue ring on the Tactical screen; the radio colour stays.
+      const ringed=()=>page.evaluate(()=>[...document.querySelectorAll('.map-node-dot.team')].map(d=>d.getAttribute('aria-label')+':'+[...d.classList].filter(c=>c==='mc'||c==='mt').join()).sort());
+      assert.deepEqual(await ringed(),['Maria:mt','Nikos:mt']);
+      assert.match(await page.locator('.map-node-dot.team').first().evaluate(d=>getComputedStyle(d).boxShadow),/5px/);
+      if(shots)await page.screenshot({path:path.join(shots,`tactical-team-ring-${language}-${width}.png`)});
       // Team: nearest first from the map centre; a contact without a position is last and disabled.
       await page.locator('#tactical-team-button').click();
       const rows=page.locator('.tactical-team-row');
@@ -162,6 +167,7 @@ const shots=process.env.TACTICAL_SHOTS||'';
       await page.evaluate(()=>closeTacticalTarget());
       // On the normal screen, the label still opens the popup.
       await page.locator('#tactical-exit').click();
+      assert.equal(await page.locator('.map-node-dot.team').count(),0,'no rings on the normal Map');
       await page.locator('.map-mark-label',{hasText:'Smoke seen'}).click();
       assert.equal(await page.locator('.maplibregl-popup .map-mark-details').count(),1);
       assert.deepEqual(errors,[]);

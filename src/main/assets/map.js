@@ -288,9 +288,11 @@ function renderMap(){
   for(const m of mapMarkers)m.remove();mapMarkers=[];
   const rows=mapFilterRows(),placed=rows.filter(mapHasPosition);
   const groups=mapPositionGroups(placed);
+  const team=typeof tacticalTeamNodeKeys==='function'?tacticalTeamNodeKeys():null;
   for(const members of groups){
     const n=members.find(item=>mapSelected&&sameMapNode(item,mapSelected))||members.find(item=>item.id===item.device)||members[0];
-    const dot=mapText('span','',`map-node-dot ${n.radio}${members.length>1?' map-node-stack':''}${!mapPositionTime(n)?' undated':Date.now()-mapPositionTime(n)>86400000?' old':''}`);
+    const onTeam=team&&members.some(m=>team.has(m.radio+':'+geofenceNodeKey(m.radio,m.id)));
+    const dot=mapText('span','',`map-node-dot ${n.radio}${onTeam?' team':''}${members.length>1?' map-node-stack':''}${!mapPositionTime(n)?' undated':Date.now()-mapPositionTime(n)>86400000?' old':''}`);
     dot.setAttribute('aria-label',members.length>1?members.length+' nodes at this location':n.name||n.id);
     if(members.length>1){
       const label=mapText('span',Array.from(n.shortName||n.name||n.id).slice(0,4).join(''),'map-node-stack-label');
@@ -915,6 +917,9 @@ function mapChannelLabel(key){return key==='dm'?tr('Direct messages'):key.slice(
 function mapChannelShown(entry){if(!mapChannels.length)return true;const keys=mapChannelKeys(entry);return !keys.length||keys.some(k=>mapChannels.includes(k));}
 function renderMapChannelFilters(){
   const keys=new Set();for(const entry of [...mapData.items,...(mapData.sharedPositions||[])])for(const k of mapChannelKeys(entry))keys.add(k);
+  // Every named channel of the connected radios too (MeshCore and Meshtastic), so a team's channel can be
+  // hidden before anything has been sent on it. The name is the key: same-named channels are one entry.
+  for(const d of state?.devices||[]){for(const c of d.channels||[])if(String(c.name||'').trim())keys.add('c:'+c.name);keys.add('dm');}
   const order=k=>k==='dm'?1:0,known=[...keys].sort((a,b)=>order(a)-order(b)||mapChannelLabel(a).localeCompare(mapChannelLabel(b)));
   const select=el('map-channel');mapChoices(select,[['all',tr('All channels')],...(mapChannels.length?[['',tr('Add another channel…')]]:[]),...known.filter(k=>!mapChannels.includes(k)).map(k=>[k,mapChannelLabel(k)])]);select.value=mapChannels.length?'':'all';
   const selected=el('map-selected-channels');selected.replaceChildren();

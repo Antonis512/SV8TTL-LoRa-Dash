@@ -16,7 +16,8 @@ const shots=process.env.MAP_CHANNEL_SHOTS||'';
       await page.evaluate(language=>{
         applyAppLanguage(language);
         const now=Date.now(),mark=(id,title,lon,extra)=>({id,kind:'mark',title,enabled:true,created:now,edited:now,geometry:{type:'Point',coordinates:[lon,37.98]},...extra});
-        state={devices:[{radio:'mt',id:'!0000aaaa',name:'Base',connected:true,channels:[{index:0,name:'LongFast'},{index:1,name:'Alpha'},{index:2,name:'Bravo'}]}],myNodes:[]};
+        state={devices:[{radio:'mt',id:'!0000aaaa',name:'Base',connected:true,channels:[{index:0,name:'LongFast'},{index:1,name:'Alpha'},{index:2,name:'Bravo'}]},
+          {radio:'mc',id:'mcown',name:'Base MC',connected:true,channels:[{index:0,name:'Public'},{index:1,name:'Charlie'},{index:2,name:'Alpha'},{index:3,name:''}]}],myNodes:[]};
         mapMode='offline';switchTab('map');
         onMapData({items:[
           mark('a','Alpha mark',23.70,{radio:'mt',device:'!0000aaaa',channel:1,symbol:'friendly'}),
@@ -32,7 +33,7 @@ const shots=process.env.MAP_CHANNEL_SHOTS||'';
       const marks=()=>page.evaluate(()=>mapData.items.filter(i=>i.kind==='mark'&&mapChannelShown(i)).map(i=>i.id).join(','));
       const fences=()=>page.evaluate(()=>(s=>s?(s._data?.geojson||s._data||s.serialize().data).features.length:0)(mapView.getSource('map-shapes')));
       const tracks=()=>page.evaluate(()=>visibleSharedTracks().length);
-      assert.deepEqual(await page.locator('#map-channel option').allInnerTexts(),[t('All channels','Όλα τα κανάλια'),'Alpha','Bravo',t('Direct messages','Προσωπικά μηνύματα')]);
+      assert.deepEqual(await page.locator('#map-channel option').allInnerTexts(),[t('All channels','Όλα τα κανάλια'),'Alpha','Bravo','Charlie','LongFast','Public',t('Direct messages','Προσωπικά μηνύματα')],'every named channel of the connected radios, MeshCore too; same names are one entry');
       assert.equal(await marks(),'a,b,d,o,l');assert.equal(await fences(),1);assert.equal(await tracks(),1);
       await page.locator('#map-channel').selectOption('c:Alpha');
       assert.equal(await marks(),'a,o,l','Alpha: received, own sent, and own unsent (always shown)');assert.equal(await fences(),0);assert.equal(await tracks(),0);

@@ -162,6 +162,7 @@ button.tactical-chip svg{width:16px;height:16px}
 #tab-map #map-tool-panel .tactical-sheet-close{float:right;min-width:44px;min-height:40px;margin:-6px -4px 0 8px;font-size:20px;line-height:1}
 .tactical-you{width:16px;height:16px;border:3px solid #fff;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--bg)}
 button.tactical-team-button span{font-size:12px}
+@media (max-width:360px){button.tactical-team-button span{display:none}}
 .tactical-team{top:0;right:0;bottom:var(--tactical-dock);width:min(340px,88%);z-index:9;overflow:auto;padding:12px;background:var(--bg2);border-left:1px solid var(--border);box-shadow:-4px 0 14px rgba(0,0,0,.45)}
 .tactical-team-head,.tactical-target-head{display:flex;align-items:flex-start;gap:10px}
 .tactical-team-head h3{flex:1;margin:4px 0;font-size:16px;color:var(--text)}
@@ -187,3 +188,12 @@ button.tactical-team-button span{font-size:12px}
 .tactical-tile strong{color:var(--text);font-family:ui-monospace,monospace;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .tactical-target-actions{display:flex;gap:6px}
 .tactical-target-actions button{flex:1;min-height:40px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:var(--accent);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+/* Chat half-sheet: the chat screen in the lower part, above the dock. */
+body.tactical-chat #tab-chat{top:38%;bottom:62px;z-index:3005;background:var(--bg);border-top:1px solid var(--border)}
+.tactical-chat-bar{left:0;right:0;top:calc(38% - 48px);z-index:9;display:flex;align-items:center;gap:8px;min-height:48px;padding:4px 8px 4px 12px;background:var(--bg2);border:1px solid var(--border);border-bottom:0;border-radius:12px 12px 0 0}
+.tactical-chat-bar strong{color:var(--text);font-size:15px}
+.tactical-chat-bar span{min-width:0;overflow:hidden;color:var(--muted);font-size:12px;text-overflow:ellipsis;white-space:nowrap}
+.tactical-measure{left:8px;right:60px;top:62px;z-index:8;display:flex;align-items:center;gap:6px;min-height:44px;padding:4px 6px 4px 10px;background:var(--bg2);border:1px solid var(--accent);border-radius:10px}
+.tactical-measure-text{flex:1;min-width:0;color:var(--accent);font-family:ui-monospace,monospace;font-size:12px;overflow-wrap:anywhere}
+.tactical-measure-undo{flex:0 0 auto;min-height:40px;padding:0 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg3);color:var(--accent);font:inherit;font-size:12px;font-weight:600}
+.tactical-side button.active{color:var(--accent);border-color:var(--accent);background:var(--accent-dim)}

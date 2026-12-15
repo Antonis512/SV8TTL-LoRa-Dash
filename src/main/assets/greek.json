@@ -2358,5 +2358,10 @@
   "From map centre": "Από το κέντρο χάρτη",
   "Nearest first, from your position. Tap to centre.": "Πρώτα οι πιο κοντινοί, από τη θέση σας. Πατήστε για κέντρο.",
   "Nearest first, from the map centre. Tap to centre.": "Πρώτα οι πιο κοντινοί, από το κέντρο του χάρτη. Πατήστε για κέντρο.",
-  "No contacts with radio nodes. Link nodes to people in Contacts.": "Δεν υπάρχουν επαφές με κόμβους. Συνδέστε κόμβους με άτομα στις Επαφές."
+  "No contacts with radio nodes. Link nodes to people in Contacts.": "Δεν υπάρχουν επαφές με κόμβους. Συνδέστε κόμβους με άτομα στις Επαφές.",
+  "The map stays visible": "Ο χάρτης μένει ορατός",
+  "Measure distance": "Μέτρηση απόστασης",
+  "Stop measuring": "Τέλος μέτρησης",
+  "Tap points on the map to measure.": "Πατήστε σημεία στον χάρτη για μέτρηση.",
+  "Undo": "Αναίρεση"
 }

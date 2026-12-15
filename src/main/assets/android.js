@@ -234,7 +234,7 @@ function switchTab(tab) {
 }
 function renderActiveRadioViews(){
   if(!state)return;
-  if(activeTab==='chat')renderChat();
+  if(activeTab==='chat'||document.body.classList.contains('tactical-chat'))renderChat();
   if(activeTab==='nodes')renderNodes();
   if(activeTab==='settings'){
     if(settingsPage==='nodes')renderMyNodes();

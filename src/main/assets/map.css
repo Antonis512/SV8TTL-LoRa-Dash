@@ -137,6 +137,7 @@ span.tactical-chip::before{content:"";width:8px;height:8px;border-radius:50%;bac
 span.tactical-chip.tactical-loading::before{background:var(--accent)}
 span.tactical-chip.tactical-off::before{background:var(--muted)}
 button.tactical-chip{color:var(--accent);cursor:pointer}
+.tactical-chip[hidden]{display:none}
 button.tactical-chip svg{width:16px;height:16px}
 .tactical-clock{margin-left:auto;flex:0 0 auto;color:var(--text);font-size:15px;font-weight:700;font-variant-numeric:tabular-nums}
 .tactical-side{top:62px;right:8px;display:flex;flex-direction:column;gap:8px}

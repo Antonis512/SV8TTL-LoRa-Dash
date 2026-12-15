@@ -9,7 +9,9 @@ const ms=require('milsymbol');
 // Symbol identification codes (MIL-STD-2525C letter form); ? = affiliation.
 const AFFILIATIONS={friendly:'F',hostile:'H',neutral:'N',unknown:'U'};
 const FUNCTIONS={'':'S?GPU-----',infantry:'S?GPUCI---',armour:'S?GPUCA---',recon:'S?GPUCR---',engineer:'S?GPUCE---',medical:'S?GPUSM---',
-  supply:'S?GPUSS---',signal:'S?GPUUS---',vehicle:'S?GPEV----',helicopter:'S?APMH----',aircraft:'S?APMF----',drone:'S?APMFQ---',boat:'S?SPN-----',police:'S?GPUULC--'};
+  supply:'S?GPUSS---',signal:'S?GPUUS---',vehicle:'S?GPEV----',helicopter:'S?APMH----',aircraft:'S?APMF----',drone:'S?APMFQ---',boat:'S?SPN-----',police:'S?GPUULC--',
+  // Emergency management incidents (MIL-STD-2525C): fire, wildfire, smoke.
+  fire:'E?IPC-----',wildfire:'E?IPCH----',smoke:'E?IPCF----'};
 function render(){
   const out={};
   for(const [affiliation,letter] of Object.entries(AFFILIATIONS))for(const [fn,sidc] of Object.entries(FUNCTIONS)){

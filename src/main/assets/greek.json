@@ -2329,5 +2329,10 @@
   "MECP ${version} needs a newer version of this app.": "Το MECP ${version} χρειάζεται νεότερη έκδοση της εφαρμογής.",
   "Could not check the MECP repository:": "Δεν ήταν δυνατός ο έλεγχος του αποθετηρίου MECP:",
   "Last check:": "Τελευταίος έλεγχος:",
-  "Check for new MECP codes": "Έλεγχος για νέους κωδικούς MECP"
+  "Check for new MECP codes": "Έλεγχος για νέους κωδικούς MECP",
+  "Fire": "Πυρκαγιά",
+  "Wildfire": "Δασική πυρκαγιά",
+  "Smoke": "Καπνός",
+  "These channels are muted:": "Αυτά τα κανάλια είναι σε σίγαση:",
+  "Unmute them now?": "Να καταργηθεί η σίγαση τώρα;"
 }

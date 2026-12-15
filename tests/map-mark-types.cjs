@@ -41,12 +41,12 @@ const shots=process.env.MAP_MARK_SHOTS||'';
       assert.equal(await page.evaluate(()=>markWaypointDescription(items[0])),'[Medical] Water');
       await page.locator('#map-send-mark').selectOption('a');
       assert.match(await page.locator('#map-mark-budget').innerText(),t(/description 15\/100/,/15\/100/));
-      // Type field: hidden for the plain pin, 13 types + None otherwise.
+      // Type field: hidden for the plain pin, 16 types + None otherwise.
       const type=page.locator('#map-mark-type');
       assert.equal(await type.isVisible(),false);
       await page.locator('#map-mark-symbol').selectOption('hostile');
       assert.equal(await type.isVisible(),true);
-      assert.equal(await type.locator('option').count(),14);
+      assert.equal(await type.locator('option').count(),17);
       await type.selectOption('drone');
       await page.locator('#map-tool-panel input').nth(0).fill('Drone 2');
       await page.locator('#map-tool-panel input[type=number]').nth(0).fill('37.99');

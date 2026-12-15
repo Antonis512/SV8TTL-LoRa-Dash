@@ -1879,7 +1879,8 @@ public final class MainActivity extends Activity {
                         for(int i=0;i<items.length();i++)if(id.equals(items.getJSONObject(i).getString("id"))){mapData.delete(id);sendMapData();return;}
                         return;
                     }
-                    String symbol=CotMarker.symbol(event.type);
+                    String[] typed=CotMarker.symbol(event.type,event.note);
+                    String symbol=typed[0],note=typed[1];
                     if(symbol==null||!direct&&tacticalMuted(channel))return;
                     long time=receivedAt>0?receivedAt*1000:System.currentTimeMillis();
                     if(!MapLocationHistory.recent(time,System.currentTimeMillis()))return;
@@ -1890,7 +1891,7 @@ public final class MainActivity extends Activity {
                     long expires=event.stale>time&&event.stale<time+400L*24*3600*1000?event.stale:0;
                     String title=event.title.length()>100?event.title.substring(0,100):event.title;
                     JSONObject item=new JSONObject().put("id",id).put("kind","mark").put("title",title)
-                            .put("description",event.note.length()>500?event.note.substring(0,500):event.note).put("symbol",symbol)
+                            .put("description",note.length()>500?note.substring(0,500):note).put("symbol",symbol)
                             .put("from",(from==null||from.name.isEmpty()?sender:from.name)+" · Meshtastic (ATAK)").put("sender",sender).put("expires",expires)
                             .put("geometry",new JSONObject().put("type","Point").put("coordinates",new JSONArray().put(event.longitude).put(event.latitude)))
                             .put("radio",radio).put("device",ownId).put("channel",direct?-1:channel).put("enabled",true).put("created",time).put("edited",time);

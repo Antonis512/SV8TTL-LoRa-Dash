@@ -45,6 +45,7 @@ public class MarkerWireSmoke {
   byte[] delete=new MeshtasticProtocol().waypointCommand("x","Gate","",37.9,23.7,0,"",0,1);
   check(java.util.Arrays.toString(delete).contains("32, 1,"),"delete waypoint carries expire=1");
   // Symbol types: affiliation letter + 2-letter type; older codes unchanged.
+  check(MeshCoreMarker.symbolCode("unknown-wildfire").equals("uwf")&&MeshCoreMarker.symbolName("hfi").equals("hostile-fire")&&MeshCoreMarker.waypointDescription("unknown-smoke","Valley").equals("[Smoke] Valley"),"fire types");
   check(MeshCoreMarker.symbolCode("friendly-medical").equals("fmd")&&MeshCoreMarker.symbolName("fmd").equals("friendly-medical"),"typed symbol code");
   check(MeshCoreMarker.symbolName("hlc").equals("hostile-police")&&MeshCoreMarker.symbolName("f").equals("friendly"),"typed and plain codes");
   check(MeshCoreMarker.symbolName("fzz").equals("mark")&&MeshCoreMarker.symbolCode("mark-medical").isEmpty()&&MeshCoreMarker.symbolCode("friendly-cat").isEmpty(),"unknown types");

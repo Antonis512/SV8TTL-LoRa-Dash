@@ -374,7 +374,7 @@
 </dialog>
 <dialog id="settings-window-tactical" class="settings-window" aria-labelledby="settings-window-tactical-title">
   <div class="settings-window-header"><h2 id="settings-window-tactical-title">Tactical mode</h2><button type="button" class="window-x" aria-label="Close Tactical mode" onclick="closeSettingsWindow('tactical')">×</button></div>
-  <div class="settings-window-body">    <label class="config-switch"><input id="tactical-mode-enabled" type="checkbox" onchange="AndroidBridge.setTacticalMode(this.checked)"> Enable Tactical mode</label>
+  <div class="settings-window-body">    <label class="config-switch"><input id="tactical-mode-enabled" type="checkbox" onchange="setTacticalModeFromWindow(this.checked)"> Enable Tactical mode</label>
     <button type="button" class="info-toggle" aria-label="Information about Tactical mode" aria-expanded="false" aria-controls="tactical-mode-help" onclick="toggleInformation(this)">i</button><p id="tactical-mode-help" class="help" hidden>On: marks get a symbol and a type, and marks sent over Meshtastic also go to ATAK. Off: marks are sent as plain pins. Received symbols and ATAK data are always shown.</p>
     <fieldset class="sound-frame"><legend>Mute channel</legend>
       <p class="help">While a channel is muted, marks, overlays, geofences and ATAK data received on it are ignored. Chat messages still arrive.</p>

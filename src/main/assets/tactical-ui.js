@@ -22,7 +22,7 @@ function tacticalScreenOpen(){return !!document.querySelector('.map-canvas-wrap.
 function tacticalButton(host,icon,label,action,className=''){
   const button=document.createElement('button');button.type='button';button.className=className;
   button.innerHTML=tacticalIcon(icon);button.setAttribute('aria-label',label);
-  if(className.includes('tactical-dock-button')){const text=document.createElement('span');text.textContent=label;button.appendChild(text);button.removeAttribute('aria-label');}
+  if(className.includes('tactical-dock-button')||className.includes('tactical-team-button')){const text=document.createElement('span');text.textContent=label;button.appendChild(text);button.removeAttribute('aria-label');}
   button.onclick=action;host.appendChild(button);return button;
 }
 function buildTacticalScreen(){
@@ -31,6 +31,7 @@ function buildTacticalScreen(){
   const top=node('div','tactical-chrome tactical-top');top.id='tactical-top';
   const radios=node('div','tactical-radios');radios.id='tactical-radios';
   const muted=tacticalButton(top,'muted',tr('Muted channels'),()=>openTacticalWindow(),'tactical-chip tactical-muted');muted.id='tactical-muted';
+  const team=tacticalButton(top,'team',tr('Team'),()=>toggleTacticalTeam(),'tactical-chip tactical-team-button');team.id='tactical-team-button';
   const clock=node('span','tactical-clock');clock.id='tactical-clock';
   top.prepend(radios);top.append(clock);
   const side=node('div','tactical-chrome tactical-side');
@@ -59,12 +60,16 @@ function openTacticalScreen(){
   renderTacticalScreen();
   clearInterval(tacticalClock);tacticalClock=setInterval(renderTacticalStatus,15000);
   mapView?.on('move',renderTacticalCoords);
+  const canvas=mapView?.getCanvasContainer();
+  if(canvas){canvas.addEventListener('pointerdown',tacticalPressStart);canvas.addEventListener('pointermove',tacticalPressMove);for(const type of ['pointerup','pointercancel','pointerleave'])canvas.addEventListener(type,tacticalPressCancel);canvas.addEventListener('contextmenu',tacticalContextMenu);}
   requestAnimationFrame(()=>mapView?.resize());
 }
 function closeTacticalScreen(){
   const wrap=el('map-size').parentElement;
   if(!wrap.classList.contains('tactical-screen'))return;
-  closeTacticalSheet();
+  closeTacticalSheet();closeTacticalTarget();tacticalPressCancel();
+  const canvas=mapView?.getCanvasContainer();
+  if(canvas){canvas.removeEventListener('pointerdown',tacticalPressStart);canvas.removeEventListener('pointermove',tacticalPressMove);for(const type of ['pointerup','pointercancel','pointerleave'])canvas.removeEventListener(type,tacticalPressCancel);canvas.removeEventListener('contextmenu',tacticalContextMenu);}
   wrap.classList.remove('tactical-screen');el('tab-map').classList.remove('tactical-tab');
   wrap.querySelectorAll('.tactical-chrome').forEach(n=>n.remove());
   clearInterval(tacticalClock);mapView?.off('move',renderTacticalCoords);
@@ -74,6 +79,8 @@ function closeTacticalScreen(){
 // Back closes an open action sheet first, then the Tactical screen.
 function tacticalBack(){
   if(!tacticalScreenOpen()||document.querySelector('dialog[open]'))return false;
+  if(el('tactical-team')){el('tactical-team').remove();return true;}
+  if(el('tactical-target')){closeTacticalTarget();return true;}
   if(el('map-tool-panel').classList.contains('tactical-sheet')){closeTacticalSheet();return true;}
   closeTacticalScreen();return true;
 }
@@ -101,6 +108,7 @@ function renderTacticalCoords(){
 function tacticalTool(name){
   const panel=el('map-tool-panel');
   if(panel.classList.contains('tactical-sheet')&&mapToolName===name){closeTacticalSheet();return;}
+  closeTacticalTarget();el('tactical-team')?.remove();
   mapTool(name);
   panel.classList.add('tactical-sheet');
   let close=panel.querySelector('.tactical-sheet-close');
@@ -124,7 +132,7 @@ function tacticalPositionFix(token,latitude,longitude,message){
   if(!token||token!==tacticalPositionToken)return false;
   tacticalPositionToken=0;
   if(!Number.isFinite(latitude)||!Number.isFinite(longitude)){mapNotice(tr(message||'Phone location is unavailable.'));return true;}
-  mapNotice('');
+  mapNotice('');tacticalFix={lat:latitude,lon:longitude,time:Date.now()};
   if(mapView){
     if(!tacticalYou){const dot=node('div','tactical-you');dot.setAttribute('aria-label',tr('Your position'));tacticalYou=new maplibregl.Marker({element:dot});}
     tacticalYou.setLngLat([longitude,latitude]).addTo(mapView);
@@ -138,3 +146,131 @@ function tacticalChat(mecp){
   switchTab('chat');
   if(mecp)openMecpWindow('chat-input');
 }
+
+// ---- Phase 2: long-press mark, team list, target card ----
+TACTICAL_ICONS.team='<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.5 2.7-6 6-6s6 2.5 6 6"/><circle cx="17" cy="9" r="2.5"/><path d="M16 14c3 0 5 2.2 5 5"/>';
+let tacticalFix=null,tacticalPress=null,tacticalLine=[];
+// Where distances are measured from: the phone's last position (10 minutes), else the map centre.
+function tacticalOrigin(){
+  if(tacticalFix&&Date.now()-tacticalFix.time<600000)return {lat:tacticalFix.lat,lon:tacticalFix.lon,phone:true};
+  const c=mapView?.getCenter();return c?{lat:c.lat,lon:c.lng,phone:false}:null;
+}
+function tacticalBearing(a,b){
+  const rad=Math.PI/180,dLon=(b.lon-a.lon)*rad,y=Math.sin(dLon)*Math.cos(b.lat*rad);
+  const x=Math.cos(a.lat*rad)*Math.sin(b.lat*rad)-Math.sin(a.lat*rad)*Math.cos(b.lat*rad)*Math.cos(dLon);
+  return (Math.atan2(y,x)/rad+360)%360;
+}
+// Compass points; kept out of the shared translations because one-letter keys would match other text.
+function tacticalCardinal(degrees){return (appLanguage==='el'?['Β','ΒΑ','Α','ΝΑ','Ν','ΝΔ','Δ','ΒΔ']:['N','NE','E','SE','S','SW','W','NW'])[Math.round(degrees/45)%8];}
+function tacticalDistance(meters){
+  const locale=appLanguage==='el'?'el-GR':'en-GB';
+  return meters<1000?Math.round(meters)+' m':(meters/1000).toLocaleString(locale,{maximumFractionDigits:meters<10000?1:0})+' km';
+}
+function tacticalRange(target){
+  const origin=tacticalOrigin();if(!origin)return null;
+  const degrees=tacticalBearing(origin,target);
+  return {origin,distance:tacticalDistance(mapDistanceMeters(origin,target)),bearing:String(Math.round(degrees)%360).padStart(3,'0')+'°',cardinal:tacticalCardinal(degrees)};
+}
+function tacticalAgo(ms){
+  if(!ms)return '';
+  const minutes=Math.max(0,Math.round((Date.now()-ms)/60000));
+  if(minutes<60)return minutes+' '+tr('min ago');
+  const hours=Math.round(minutes/60);return hours<48?hours+' '+tr('h ago'):mapDate(ms);
+}
+// Team: people in Contacts with a radio node that has a position (the map's Groups/Contacts filter narrows it).
+function tacticalTeam(){
+  const people=typeof contactPeople==='function'?contactPeople():[];
+  const rows=[];
+  for(const person of people){
+    if((mapContacts.length||mapContactGroups.length)&&!(mapContacts.includes(person.id)||mapContactGroups.some(g=>(person.categories||[]).includes(g))))continue;
+    let best=null;
+    for(const a of person.nodes||[])for(const n of mapData.nodes||[]){
+      if(n.radio!==a.radio||geofenceNodeKey(n.radio,n.id)!==geofenceNodeKey(a.radio,a.id))continue;
+      const time=mapPositionTime(n)||Number(n.lastHeard)||0;
+      if(mapHasPosition(n)&&(!best||time>best.time))best={node:n,time};
+    }
+    if((person.nodes||[]).length)rows.push({person,node:best?.node||null,time:best?.time||0});
+  }
+  const origin=tacticalOrigin();
+  const distance=row=>row.node&&origin?mapDistanceMeters(origin,row.node):Infinity;
+  return rows.sort((a,b)=>distance(a)-distance(b)||contactName(a.person).localeCompare(contactName(b.person)));
+}
+function toggleTacticalTeam(){
+  const old=el('tactical-team');if(old){old.remove();return;}
+  closeTacticalTarget();closeTacticalSheet();
+  const panel=node('aside','tactical-chrome tactical-team');panel.id='tactical-team';panel.setAttribute('aria-label',tr('Team'));
+  const head=node('div','tactical-team-head');head.append(node('h3','',tr('Team')));
+  const close=document.createElement('button');close.type='button';close.className='tactical-team-close';close.textContent='×';close.setAttribute('aria-label',tr('Close'));close.onclick=()=>panel.remove();
+  head.append(close);panel.append(head);
+  const origin=tacticalOrigin();
+  panel.append(node('p','tactical-team-help',origin?.phone?tr('Nearest first, from your position. Tap to centre.'):tr('Nearest first, from the map centre. Tap to centre.')));
+  const rows=tacticalTeam();
+  if(!rows.length)panel.append(node('p','tactical-team-help',tr('No contacts with radio nodes. Link nodes to people in Contacts.')));
+  for(const row of rows){
+    const button=document.createElement('button');button.type='button';button.className='tactical-team-row'+(row.node?'':' tactical-team-unknown');
+    const main=node('span','tactical-team-main');main.append(node('strong','',contactName(row.person)));
+    if(row.node)main.append(node('span','tactical-chip',row.node.radio.toUpperCase()));
+    const range=row.node?tacticalRange(row.node):null;
+    const side=node('span','tactical-team-side');
+    side.append(node('span','tactical-team-range',range?range.distance+' · '+range.bearing:tr('No position')),node('small','',tacticalAgo(row.time)));
+    button.append(main,side);
+    button.disabled=!row.node;
+    button.onclick=()=>{panel.remove();mapView?.flyTo({center:[row.node.lon,row.node.lat],zoom:Math.max(mapView.getZoom(),15)});};
+    panel.append(button);
+  }
+  el('map-size').parentElement.append(panel);
+}
+// Tapping a mark's label on the Tactical screen opens its target card instead of the popup.
+function tacticalTarget(item){
+  if(!tacticalScreenOpen())return false;
+  closeTacticalSheet();el('tactical-team')?.remove();closeTacticalTarget();
+  const [lon,lat]=item.geometry.coordinates,target={lat,lon},range=tacticalRange(target);
+  const card=node('section','tactical-chrome tactical-target');card.id='tactical-target';card.setAttribute('aria-label',tr('Target'));
+  const head=node('div','tactical-target-head');
+  const icon=node('span','tactical-target-icon');const mecp=markMecp(item);icon.innerHTML=mecp?mecp.svg:MARK_SVG[markShownSymbol(item)]||MARK_SVG.mark;
+  const text=markDetails(item);text.className='tactical-target-text';
+  const close=document.createElement('button');close.type='button';close.className='tactical-team-close';close.textContent='×';close.setAttribute('aria-label',tr('Close'));close.onclick=closeTacticalTarget;
+  head.append(icon,text,close);
+  const tiles=node('div','tactical-tiles');
+  const tile=(label,value)=>{const t=node('div','tactical-tile');t.append(node('small','',label),node('strong','',value));tiles.append(t);};
+  tile(range?.origin.phone?tr('Distance'):tr('From map centre'),range?range.distance:'—');
+  tile(tr('Bearing'),range?range.bearing+' ('+range.cardinal+')':'—');
+  tile('MGRS',mgrsFromLatLon(lat,lon,4).replace(/^\S+ /,'')||'—');
+  const actions=node('div','tactical-target-actions');
+  const action=(label,run)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=run;actions.append(b);return b;};
+  action(tr('Centre'),()=>mapView?.flyTo({center:[lon,lat],zoom:Math.max(mapView.getZoom(),15)}));
+  if(item.kind==='mark'&&!item.radio)action(tr('Edit'),()=>{closeTacticalTarget();tacticalTool('mark');el('map-tool-panel').editMark?.(item);});
+  card.append(head,tiles,actions);
+  el('map-size').parentElement.append(card);
+  tacticalTargetLine(range?.origin.phone?range.origin:null,target);
+  return true;
+}
+function closeTacticalTarget(){el('tactical-target')?.remove();tacticalTargetLine(null,null);}
+// A dashed line from your position to the target.
+function tacticalTargetLine(from,to){
+  if(!mapView||!mapView.isStyleLoaded?.())return;
+  tacticalLine=from&&to?[[from.lon,from.lat],[to.lon,to.lat]]:[];
+  const data={type:'FeatureCollection',features:tacticalLine.length?[{type:'Feature',properties:{},geometry:{type:'LineString',coordinates:tacticalLine}}]:[]};
+  const source=mapView.getSource('tactical-target-line');
+  if(source){source.setData(data);return;}
+  if(!data.features.length)return;
+  mapView.addSource('tactical-target-line',{type:'geojson',data});
+  mapView.addLayer({id:'tactical-target-line',type:'line',source:'tactical-target-line',paint:{'line-color':'#e8b04f','line-width':2,'line-dasharray':[2,2]}});
+}
+// Long press (or right click) on the map: a new mark at that point.
+function tacticalPressStart(event){
+  if(!tacticalScreenOpen()||mapDrawing||event.button>0||!event.isPrimary)return;
+  const x=event.clientX,y=event.clientY;
+  tacticalPress={x,y,timer:setTimeout(()=>{tacticalPress=null;tacticalMarkAt(x,y);},600)};
+}
+function tacticalPressMove(event){if(tacticalPress&&Math.hypot(event.clientX-tacticalPress.x,event.clientY-tacticalPress.y)>10)tacticalPressCancel();}
+function tacticalPressCancel(){if(tacticalPress){clearTimeout(tacticalPress.timer);tacticalPress=null;}}
+function tacticalMarkAt(x,y){
+  if(!mapView)return;
+  const box=mapView.getCanvasContainer().getBoundingClientRect(),at=mapView.unproject([x-box.left,y-box.top]);
+  closeTacticalTarget();el('tactical-team')?.remove();
+  if(!(el('map-tool-panel').classList.contains('tactical-sheet')&&mapToolName==='mark'))tacticalTool('mark');
+  el('map-mark-position')?.fill(at.lat,at.lng,tr('Position selected on map'));
+  el('map-tool-panel').scrollTop=0;
+}
+function tacticalContextMenu(event){if(!tacticalScreenOpen())return;event.preventDefault();tacticalPressCancel();tacticalMarkAt(event.clientX,event.clientY);}

@@ -321,7 +321,9 @@ function renderMap(){
   for(const item of mapData.items.filter(i=>i.kind==='mark'&&i.enabled&&!sharedStreams.has(i.id)&&mapChannelShown(i))){
     const [lon,lat]=item.geometry.coordinates;if(!Number.isFinite(lon)||!Number.isFinite(lat))continue;
     if(!markUsesSymbol(item)){
-      const pin=mapText('span','📍');pin.style.fontSize='23px';const popup=document.createElement('div');popup.appendChild(mapText('strong',item.title));popup.appendChild(mapText('div',item.description||tr('Saved mark')));
+      const pin=mapText('span','📍');pin.style.fontSize='23px';
+      // On the Tactical screen a tap opens the target card instead of the popup.
+      pin.addEventListener('click',event=>{if(typeof tacticalTarget==='function'&&tacticalTarget(item))event.stopPropagation();});const popup=document.createElement('div');popup.appendChild(mapText('strong',item.title));popup.appendChild(mapText('div',item.description||tr('Saved mark')));
       mapMarkers.push(new maplibregl.Marker({element:pin}).setLngLat([lon,lat]).setPopup(new maplibregl.Popup({offset:15}).setDOMContent(popup)).addTo(mapView));
       continue;
     }

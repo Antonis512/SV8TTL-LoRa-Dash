@@ -20,7 +20,7 @@ final class MeshCoreMarker {
     static final String[] SYMBOL_NAMES = {"mark", "friendly", "hostile", "neutral", "unknown"};
     /**
      * What a symbol stands for, after the affiliation: code {@code fmd} is
-     * symbol {@code friendly-medical}. Same list and order as MARK_FUNCTIONS in map-marks.js.
+     * symbol {@code friendly-medical}. Same types as MARK_FUNCTIONS in map-marks.js (which has its own display order).
      * New types go at the end: CotMarker counts on these positions. From "fire" on, the
      * firefighting set (fire and incidents, water, vehicles, places).
      */

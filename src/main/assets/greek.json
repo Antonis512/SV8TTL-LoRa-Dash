@@ -2374,5 +2374,8 @@
   "Sending…": "Αποστολή…",
   "Mark sent to the MeshCore radio. Mesh delivery is not guaranteed.": "Το σημείο στάλθηκε στον κόμβο MeshCore. Η παράδοση μέσω mesh δεν είναι εγγυημένη.",
   "Back to the map": "Επιστροφή στον χάρτη",
-  "Filters": "Φίλτρα"
+  "Filters": "Φίλτρα",
+  "Team members – Groups": "Μέλη ομάδας – Ομάδες",
+  "Team members – Contacts": "Μέλη ομάδας – Επαφές",
+  "Map items – Channels": "Στοιχεία χάρτη – Κανάλια"
 }

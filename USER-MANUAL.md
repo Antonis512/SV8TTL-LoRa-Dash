@@ -5,6 +5,8 @@ Current source manual · 28 November 2026 · application version **0.10.37 (64)*
 
 Language: **English** · [Ελληνικά](USER-MANUAL-el.md)
 
+Newer features have their own guides: [map sharing, ATAK and Tactical mode](docs/guides/SV8TTL-LoRa-Dash-map-sharing-guide.pdf) and [MECP emergency messages](docs/guides/SV8TTL-LoRa-Dash-MECP-guide.pdf) (PDF, English and Greek). The [README](README.md) has a short overview of everything the app does.
+
 SV8TTL LoRa Dash is a standalone Android app for connecting to MeshCore and Meshtastic radios through Bluetooth Low Energy, USB serial, or optional TCP/Wi-Fi. Multiple radios can be connected simultaneously, including more than two and a mix of both families: the app sets no fixed device-count limit, but the practical maximum depends on the phone and connections and has not yet been established by physical testing. Chat provides two device viewing slots, with selectors for switching between all connected radios. BLE/USB radio messaging works without internet, a Windows computer, or a TCP radio connection.
 
 **New to mesh radio?** Untrained Member Mode gives you one Chat screen to choose a destination, send a message or your phone’s location, and reply. Set up **Contacts** first. This is your address book for people: one person can have both a MeshCore (MC) and a Meshtastic (MT) node. You can then choose which contacts and channels to make available in member mode.

@@ -35,7 +35,7 @@
     <h3 id="member-history-heading" data-member-text="history"></h3><div id="member-history" role="region" aria-labelledby="member-history-heading" tabindex="0"></div>
     <div id="member-composer"><div id="member-reply-info"></div>
     <div class="member-input-wrap"><div class="member-location-row"><label for="member-input" data-member-text="message"></label><button type="button" id="member-location" onclick="startMemberLocation()" data-member-text="shareLocation"></button></div><textarea id="member-input" rows="2" oninput="memberBudget()"></textarea></div>
-    <select id="member-template" onchange="memberUseTemplate()"></select>
+    <div class="member-template-row"><select id="member-template" onchange="memberUseTemplate()"></select><button type="button" id="member-mecp" onclick="openMecpWindow('member-input')">MECP</button></div>
     <div id="member-budget" role="status"></div><button id="member-send" data-member-text="send" onclick="sendMember()"></button>
     <div id="member-result" role="status"></div></div>
   </section>

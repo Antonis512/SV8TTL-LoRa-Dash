@@ -138,5 +138,6 @@ function insertMecpMessage(){
   const input=el(mecpTarget);
   closeSettingsWindow('mecp');
   input.value=message.text;input.setSelectionRange(input.value.length,input.value.length);input.focus();
-  input.dispatchEvent(new Event('input',{bubbles:true}));resizeComposer(input);
+  // The member-mode box keeps its fixed size; the chat composers grow with the text.
+  input.dispatchEvent(new Event('input',{bubbles:true}));if(input.id!=='member-input')resizeComposer(input);
 }

@@ -1,7 +1,7 @@
 # SV8TTL LoRa Dash
 
 **Beta · User manual**  
-Current source manual · 15 December 2026 · application version **0.11.2 (86)**
+Current source manual · 16 December 2026 · application version **0.11.3 (87)**
 
 Language: **English** · [Ελληνικά](USER-MANUAL-el.md)
 
@@ -14,6 +14,13 @@ SV8TTL LoRa Dash is a standalone Android app for connecting to MeshCore and Mesh
 This is an independent Android adaptation based on OverMesh Lite, incorporating original OverMesh assets. It is not an official OverMesh release. Credits and notices are available in **Config → About** and [LICENSE](LICENSE).
 
 The pictures show the app interface rendered at phone size with fictional names, IDs, messages and readings. Physical radio and phone checks are tracked in [PHONE-TESTS.md](PHONE-TESTS.md).
+
+## Changes in 0.11.3
+
+16 December 2026. Full list: [release notes](docs/notes/BUILD-0.11.3.md).
+
+- **Tactical screen**: a **Tracks** button. Off shows only each person's latest position, without lines or older pins.
+- **Marks**: a **Firefighting** group of types (water point, fire hydrant, water tanker, fire engine, command post, ambulance and more). Infantry and Armour are now at the end of the Type list. See the [map sharing guide](docs/guides/SV8TTL-LoRa-Dash-map-sharing-guide.pdf).
 
 ## Changes in 0.11.2
 

@@ -780,7 +780,7 @@
   "Notes": "Σημειώσεις",
   "Notifications": "Ειδοποιήσεις",
   "Notify when a connected Meshtastic radio first identifies a new node after initial sync.": "Ειδοποίηση όταν ένας συνδεδεμένος κόμβος Meshtastic αναγνωρίσει για πρώτη φορά νέο κόμβο μετά τον αρχικό συγχρονισμό.",
-  "Off by default. Android permission is required. Message previews never appear over the app. Background message sounds also follow this switch.": "Απενεργοποιημένο από προεπιλογή. Απαιτείται άδεια Android. Οι προεπισκοπήσεις μηνυμάτων δεν εμφανίζονται ποτέ πάνω από την εφαρμογή. Οι ήχοι μηνυμάτων στο παρασκήνιο ακολουθούν επίσης αυτή τη ρύθμιση.",
+  "Off by default. Android permission is required. Message previews never appear over the app. Message sounds follow the sound switches below, also in the background.": "Απενεργοποιημένο από προεπιλογή. Απαιτείται άδεια Android. Οι προεπισκοπήσεις μηνυμάτων δεν εμφανίζονται ποτέ πάνω από την εφαρμογή. Οι ήχοι μηνυμάτων ακολουθούν τις ρυθμίσεις ήχου παρακάτω, και στο παρασκήνιο.",
   "Offline maps": "Χάρτες εκτός σύνδεσης",
   "Online ⇄": "Σε σύνδεση ⇄",
   "Open BBBike area download": "Άνοιγμα λήψης περιοχής BBBike",

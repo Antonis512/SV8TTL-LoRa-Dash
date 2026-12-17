@@ -13,6 +13,7 @@ JDK = Path(os.environ.get('JAVA_HOME', 'C:/Program Files/Android/Android Studio/
 sources = {
 'android/content/Context.java': 'package android.content; public class Context {}',
 'android/os/Looper.java': 'package android.os; public class Looper {public static Looper getMainLooper(){return new Looper();}}',
+'android/os/SystemClock.java': 'package android.os; public final class SystemClock {public static long elapsedRealtime(){return System.nanoTime()/1000000L;}}',
 'android/os/Handler.java': '''package android.os;
 import java.util.*;
 public class Handler {

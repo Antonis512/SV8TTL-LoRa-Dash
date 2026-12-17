@@ -303,7 +303,7 @@
     </fieldset>
     <fieldset class="sound-frame"><legend>Background message notifications</legend>
       <label class="config-switch"><input id="background-message-notifications" type="checkbox" onchange="AndroidBridge.setBackgroundMessageNotifications(this.checked)"> Show message previews when the app is in the background</label>
-      <p class="help">Off by default. Android permission is required. Message previews never appear over the app. Background message sounds also follow this switch.</p>
+      <p class="help">Off by default. Android permission is required. Message previews never appear over the app. Message sounds follow the sound switches below, also in the background.</p>
       <p id="message-notifications-status" class="help" role="status"></p>
       <div class="actions">
         <button type="button" onclick="AndroidBridge.openMessageNotificationSettings()">Android notification settings</button>

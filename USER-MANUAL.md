@@ -1,7 +1,7 @@
 # SV8TTL LoRa Dash
 
 **Beta · User manual**  
-Current source manual · 16 December 2026 · application version **0.11.3 (87)**
+Current source manual · 17 December 2026 · application version **0.11.4 (88)**
 
 Language: **English** · [Ελληνικά](USER-MANUAL-el.md)
 
@@ -14,6 +14,13 @@ SV8TTL LoRa Dash is a standalone Android app for connecting to MeshCore and Mesh
 This is an independent Android adaptation based on OverMesh Lite, incorporating original OverMesh assets. It is not an official OverMesh release. Credits and notices are available in **Config → About** and [LICENSE](LICENSE).
 
 The pictures show the app interface rendered at phone size with fictional names, IDs, messages and readings. Physical radio and phone checks are tracked in [PHONE-TESTS.md](PHONE-TESTS.md).
+
+## Changes in 0.11.4
+
+17 December 2026. Full list: [release notes](docs/notes/BUILD-0.11.4.md).
+
+- **Connect known nodes**: a radio that is off or out of range is skipped and the others still connect. Saved Wi-Fi radios are tried too.
+- **Sounds**: message and geofence sounds play in the background whenever their own sound switch is on. **Background message notifications** now controls only the pop-up previews.
 
 ## Changes in 0.11.3
 
@@ -307,7 +314,7 @@ Opens three groups in this order:
 
 | Group and controls | What they do |
 | --- | --- |
-| **Background message notifications** | **Show message previews when the app is in the background** enables background previews and background message sounds, subject to Android permission. **Android notification settings** opens the phone's notification settings for the app. |
+| **Background message notifications** | **Show message previews when the app is in the background** enables background message previews (pop-ups), subject to Android permission. Message sounds follow their own sound switches, also in the background. **Android notification settings** opens the phone's notification settings for the app. |
 | **Message Notification sounds** | **Play a sound for new messages** enables message audio. **Sound setup** selects separate MC/MT/DM sounds or one shared sound. **Select system sound / Change system sound** opens Android's sound picker for each displayed category. Its **Play** selector sets one, two or three plays. |
 | **Unexpected Disconnection of Device** | **Play a sound when a device disconnects unexpectedly** enables disconnect audio. **Select system sound / Change system sound** chooses that sound, and **Play** sets its repeat count. Intentional disconnects and app closure do not trigger it. |
 
@@ -546,7 +553,7 @@ Open **Config → Notifications** to select shared or separate MC, MT and DM sou
 
 On Android 13 and newer, the app asks for notification permission on its first launch after installation. Allow it to show the running-app notification and notification icons. Declining does not prevent radio connections, and the app will not repeatedly prompt at startup. You can enable notifications later in Android's app settings. This permission does not automatically enable background message previews.
 
-Background message previews are off by default. Enable **Show message previews when the app is in the background** and grant Android notification permission when requested. Background message sounds also follow this switch. Foreground message sounds have their own setting.
+Background message previews are off by default. Enable **Show message previews when the app is in the background** and grant Android notification permission when requested. Message and geofence sounds do not depend on this switch: they follow their own sound settings, with the app on screen or in the background.
 
 Active connections use an Android foreground service with a separate running notification. Android permission and system settings affect notification visibility. Removing the app from Recents stops its radio sessions. The service does not automatically restore connections after app closure or process death. Keep the app in the foreground for initial radio checks.
 

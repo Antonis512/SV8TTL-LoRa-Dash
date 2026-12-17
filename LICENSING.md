@@ -1,5 +1,9 @@
 # Licensing and provenance for SV8TTL LoRa Dash
 
+## 17 December 2026 — 0.11.4 publication authorized
+
+The user authorized building and publishing 0.11.4 with the Connect known nodes and background sound fixes (pull requests 54 and 55), together with the debug APK and updater manifest. This release adds no third-party dependencies and retains the existing provenance, notices and signing configuration.
+
 ## 16 December 2026 — 0.11.3 publication authorized
 
 The user authorized building and publishing 0.11.3 with the Tactical Tracks switch and the firefighting mark symbols (pull requests 51 and 52), together with the debug APK and updater manifest. The new symbols are generated with milsymbol (MIT), as recorded below for the mark symbol types; no other third-party material is added. Existing provenance, notices and signing configuration are retained.

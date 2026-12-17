@@ -389,6 +389,7 @@ public final class MainActivity extends Activity {
     private boolean historyTransferRunning;
     private final ArrayDeque<UsbSerialDriver> availableUsb=new ArrayDeque<>();
     private final ArrayDeque<ChatStore.KnownRadio> availableBle=new ArrayDeque<>();
+    private final ArrayDeque<ChatStore.KnownRadio> availableTcp=new ArrayDeque<>();
     private UsbSerialDriver awaitingUsb;
     private FrameLayout pages;
     private LinearLayout connectionsPage, messagesPage, nodesPage, chatList;
@@ -891,6 +892,8 @@ public final class MainActivity extends Activity {
         String state = "Disconnected";
         String requestedRadio="", requestedId="";
         boolean knownOnly;
+        // True once this attempt's TCP socket opened: an unreachable Wi-Fi radio is "not found", not "failed".
+        boolean tcpReached;
         String usbDeviceName="";
         boolean typeVerified;
         long lastConnectionActivity, loadingStartedAt;
@@ -972,7 +975,7 @@ public final class MainActivity extends Activity {
             debug(key+" detected="+(meshcore?"MC":"MT"));publish();
         }
         void start() {
-            startupSoundPlayed=false;syncSucceeded=false;
+            startupSoundPlayed=false;syncSucceeded=false;tcpReached=false;
             loadingStorage.clear();loadingContactNames.clear();installingNodes=storageFailed=false;
             loadingStage="Connecting";loadingNodes=loadingChannels=0;
             generation++;
@@ -2747,7 +2750,7 @@ public final class MainActivity extends Activity {
         }
         @JavascriptInterface public void disconnectAll() {
             main.post(()->{
-                connectingAvailable=false;availableRun++;availableUsb.clear();availableBle.clear();
+                connectingAvailable=false;availableRun++;availableUsb.clear();availableBle.clear();availableTcp.clear();
                 pendingKnownConnections.clear();
                 pendingBleActions.clear();
                 if(scanningSession!=null)MainActivity.this.stopScanning(scanningSession,"Scan cancelled");
@@ -3323,33 +3326,35 @@ public final class MainActivity extends Activity {
         if(KnownRadioTransport.bluetooth(item.address)){queueBle("known:"+radio+":"+id,false,()->connectKnownReady(radio,id));return;}
         connectKnownReady(radio,id);
     }
-    private void connectKnownReady(String radio, String id) {
+    /** Starts connecting a saved radio; returns the session doing it, or null when nothing was started. */
+    private RadioSession connectKnownReady(String radio, String id) {
         ChatStore.KnownRadio item=chatStore.getRadio(radio,id);
-        if (item==null) return;
+        if (item==null) return null;
         for(RadioSession existing:sessions.values()) if(existing.connected && id.equals(existing.ownId) &&
                 radio.equals(existing.meshcore?"mc":"mt")) {
             if(existing.meshcore) selectedMc=existing; else selectedMt=existing;
-            publish(); return;
+            publish(); return null;
         }
         RadioSession s=null;
         for(RadioSession candidate:sessions.values()) if(!candidate.connected&&id.equals(candidate.ownId)&&radio.equals(candidate.meshcore?"mc":"mt")) {s=candidate;break;}
         if(s==null) s=newConnectionSession(radio);
         s.requestedRadio=radio;s.requestedId=id;
         if(s.meshcore)selectedMc=s;else selectedMt=s;
-        if (item.address.isEmpty()) { connectUsb(s); return; }
+        if (item.address.isEmpty()) { connectUsb(s); return s; }
         if(item.address.startsWith("tcp://")) {
             try{connectTcp(s,TcpEndpoint.parse(item.address));}
             catch(IllegalArgumentException error){s.updateStatus("Invalid saved TCP endpoint");}
-            return;
+            return s;
         }
         BluetoothManager manager=(BluetoothManager)getSystemService(BLUETOOTH_SERVICE);
         BluetoothAdapter adapter=manager==null?null:manager.getAdapter();
-        if(adapter==null) { s.updateStatus("Bluetooth unavailable"); return; }
+        if(adapter==null) { s.updateStatus("Bluetooth unavailable"); return s; }
         if(Build.VERSION.SDK_INT>=31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)!=PackageManager.PERMISSION_GRANTED) {
-            s.updateStatus("Grant Bluetooth permission first"); return;
+            s.updateStatus("Grant Bluetooth permission first"); return s;
         }
         try { connectDevice(s,adapter.getRemoteDevice(item.address)); }
         catch(IllegalArgumentException error) { s.updateStatus("Saved Bluetooth address is invalid"); }
+        return s;
     }
 
     private boolean validSearchScope(String radio,String id,String peer,int channel){
@@ -5779,7 +5784,7 @@ public final class MainActivity extends Activity {
         session.bleAddress=endpoint.address();
         final int generation=session.generation;
         session.tcp=new TcpRadio(session.meshcore,new TcpRadio.Listener(){
-            @Override public void ready(){main.post(()->{if(session.generation==generation)session.ready();});}
+            @Override public void ready(){main.post(()->{if(session.generation==generation){session.tcpReached=true;session.ready();}});}
             @Override public void received(byte[] bytes){main.post(()->{
                 if(session.generation!=generation)return;
                 if(!session.typeVerified){
@@ -5842,10 +5847,13 @@ public final class MainActivity extends Activity {
         if(connectingAvailable){nodeActionResult(ui("Discovering available radios already"));return;}
         if(awaitingUsbSession!=null){nodeActionResult(ui("Finish the current USB permission request first"));publish();return;}
         connectingAvailable=true;availableRun++;retryingAvailable=false;availableDiscoveryError="";
-        expectedAvailableUsb.clear();expectedAvailableBle.clear();publish();availableUsb.clear();availableBle.clear();
+        expectedAvailableUsb.clear();expectedAvailableBle.clear();publish();availableUsb.clear();availableBle.clear();availableTcp.clear();
         availableUsb.addAll(com.hoho.android.usbserial.driver.UsbSerialProber.getDefaultProber().findAllDrivers((UsbManager)getSystemService(USB_SERVICE)));
         for(UsbSerialDriver driver:availableUsb)expectedAvailableUsb.put(driver.getDevice().getDeviceName(),driver);
-        for(ChatStore.KnownRadio item:chatStore.radios())if(availableBleConnected(item))expectedAvailableBle.put(item.radio+":"+item.id,item);
+        for(ChatStore.KnownRadio item:chatStore.radios()) {
+            if(availableBleConnected(item))expectedAvailableBle.put(item.radio+":"+item.id,item);
+            else if(item.address.startsWith("tcp://"))availableTcp.add(item);
+        }
         connectNextAvailableUsb();
     }
     private void connectNextAvailableUsb() {
@@ -5858,6 +5866,29 @@ public final class MainActivity extends Activity {
             RadioSession s=newConnectionSession("mt");s.knownOnly=true;connectUsb(s,driver);
             waitAvailableConnection(s,SystemClock.elapsedRealtime()+70000,this::connectNextAvailableUsb);return;
         }
+        connectNextAvailableTcp();
+    }
+    /** Saved Wi-Fi radios, one at a time. One that cannot be reached is skipped, like a Bluetooth radio that is not found. */
+    private void connectNextAvailableTcp() {
+        if(!connectingAvailable)return;
+        if(closing){connectingAvailable=false;return;}
+        while(!availableTcp.isEmpty()) {
+            ChatStore.KnownRadio item=availableTcp.removeFirst();String key=item.radio+":"+item.id;RadioSession active=null;
+            for(RadioSession s:sessions.values())if((s.connected||s.loading)&&s.matches(item.radio,item.id))active=s;
+            if(active!=null){
+                expectedAvailableBle.put(key,item);
+                if(active.loading){waitAvailableConnection(active,SystemClock.elapsedRealtime()+70000,this::connectNextAvailableTcp);return;}
+                if(active.syncSucceeded)continue;
+                disconnect(active);
+            }
+            RadioSession s=connectKnownReady(item.radio,item.id);
+            if(s==null)continue;
+            waitAvailableConnection(s,SystemClock.elapsedRealtime()+70000,()->{
+                if(s.tcpReached||availableBleConnected(item))expectedAvailableBle.put(key,item);
+                connectNextAvailableTcp();
+            });
+            return;
+        }
         if(retryingAvailable&&availableBle.isEmpty())finishAvailableConnections();
         else if(retryingAvailable)queueBle("available",true,this::connectNextAvailableBle);
         else queueBle("available",true,this::scanAvailableBle);
@@ -5866,8 +5897,12 @@ public final class MainActivity extends Activity {
         int run=availableRun;
         main.postDelayed(()->{
             if(closing||!connectingAvailable||run!=availableRun)return;
-            if(s==awaitingUsbSession){waitAvailableConnection(s,SystemClock.elapsedRealtime()+70000,next);return;}
-            if(s.loading&&SystemClock.elapsedRealtime()<deadline){waitAvailableConnection(s,deadline,next);return;}
+            long now=SystemClock.elapsedRealtime();
+            if(s==awaitingUsbSession){waitAvailableConnection(s,now+70000,next);return;}
+            // Waiting for Bluetooth permission/activation or its turn: the attempt has not started yet.
+            if(pendingBleActions.containsKey("device:"+s.key)&&now<deadline){waitAvailableConnection(s,deadline,next);return;}
+            // A radio still sending its data is not stuck; the session's own timeout ends a silent one.
+            if(s.loading&&(now<deadline||now-s.lastConnectionActivity<60000&&now-s.loadingStartedAt<300000)){waitAvailableConnection(s,deadline,next);return;}
             if(s.loading){s.close();s.loading=false;s.connected=false;s.updateStatus("Connection timed out");}
             next.run();
         },1000);
@@ -5903,8 +5938,9 @@ public final class MainActivity extends Activity {
             ChatStore.KnownRadio item=availableBle.removeFirst();RadioSession connected=null;
             for(RadioSession s:sessions.values())if((s.connected||s.loading)&&s.matches(item.radio,item.id))connected=s;
             if(connected!=null){if(connected.loading){waitAvailableConnection(connected,SystemClock.elapsedRealtime()+70000,this::connectNextAvailableBle);return;}if(connected.syncSucceeded)continue;disconnect(connected);}
-            connectKnownReady(item.radio,item.id);
-            for(RadioSession s:sessions.values())if(s.matches(item.radio,item.id)){waitAvailableConnection(s,SystemClock.elapsedRealtime()+70000,this::connectNextAvailableBle);return;}
+            // Wait on the session this attempt uses; an older idle session for the same radio would end the wait at once.
+            RadioSession s=connectKnownReady(item.radio,item.id);
+            if(s!=null){waitAvailableConnection(s,SystemClock.elapsedRealtime()+70000,this::connectNextAvailableBle);return;}
         }
         finishAvailableConnections();
     }
@@ -5919,7 +5955,7 @@ public final class MainActivity extends Activity {
     }
     private void finishAvailableConnections() {
         connectingAvailable=false;
-        List<UsbSerialDriver> failedUsb=new ArrayList<>();List<ChatStore.KnownRadio> failedBle=new ArrayList<>();
+        List<UsbSerialDriver> failedUsb=new ArrayList<>();List<ChatStore.KnownRadio> failedBle=new ArrayList<>(),failedTcp=new ArrayList<>();
         StringBuilder failed=new StringBuilder();
         for(Map.Entry<String,UsbSerialDriver> item:expectedAvailableUsb.entrySet())if(!availableUsbConnected(item.getKey())) {
             failedUsb.add(item.getValue());String name=item.getKey(),reason="Not connected";
@@ -5927,7 +5963,7 @@ public final class MainActivity extends Activity {
             failed.append("• USB · ").append(name).append(" — ").append(reason).append('\n');
         }
         for(ChatStore.KnownRadio item:expectedAvailableBle.values())if(!availableBleConnected(item)) {
-            failedBle.add(item);String reason="Not connected";
+            (item.address.startsWith("tcp://")?failedTcp:failedBle).add(item);String reason="Not connected";
             for(RadioSession s:sessions.values())if(s.matches(item.radio,item.id))reason=s.state;
             failed.append("• ").append(item.name.isEmpty()?item.id:item.name).append(" — ").append(reason).append('\n');
         }
@@ -5944,7 +5980,7 @@ public final class MainActivity extends Activity {
                 if(closing||connectingAvailable||run!=availableRun)return;
                 if(discoveryFailed){connectAllAvailable();return;}
                 connectingAvailable=true;availableRun++;retryingAvailable=true;
-                availableUsb.clear();availableBle.clear();availableUsb.addAll(failedUsb);availableBle.addAll(failedBle);
+                availableUsb.clear();availableBle.clear();availableTcp.clear();availableUsb.addAll(failedUsb);availableBle.addAll(failedBle);availableTcp.addAll(failedTcp);
                 publish();connectNextAvailableUsb();
             }).show();
     }
@@ -6049,6 +6085,13 @@ public final class MainActivity extends Activity {
         session.start();
         session.bleAddress=device.getAddress();
         final int generation=session.generation;
+        // Android's Bluetooth stack often refuses (status 133) a connection opened right after another one
+        // was closed, e.g. a saved radio that was not found. Give it a short rest so the next radios still connect.
+        long rest=BleRadio.restRemaining();
+        if(rest>0){main.postDelayed(()->{if(!closing&&session.generation==generation&&session.loading)openBle(session,device,generation);},rest);return;}
+        openBle(session,device,generation);
+    }
+    private void openBle(RadioSession session,BluetoothDevice device,int generation) {
         session.ble=new BleRadio(this,session.meshcore,new BleRadio.Listener() {
             @Override public void detected(boolean meshcore) { main.post(()->{if(session.generation==generation)session.detected(meshcore);}); }
             @Override public void ready() { main.post(()->{if(session.generation==generation) session.ready();}); }

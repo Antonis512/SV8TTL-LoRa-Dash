@@ -9,6 +9,7 @@ import android.bluetooth.BluetoothProfile;
 import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.Queue;
@@ -35,6 +36,14 @@ final class BleRadio {
     private boolean busy, draining, readPending, ready, notificationsStarted;
     private int operation;
     private Runnable operationTimeout;
+    /** When any radio last closed its Bluetooth connection (elapsedRealtime). Main thread only. */
+    private static long lastClosedAt=-60000;
+    static final long REST_AFTER_CLOSE_MS=1500;
+    /** Milliseconds to wait before opening another Bluetooth connection. */
+    static long restRemaining() {
+        long left=lastClosedAt+REST_AFTER_CLOSE_MS-SystemClock.elapsedRealtime();
+        return left>0?Math.min(left,REST_AFTER_CLOSE_MS):0;
+    }
 
     private void finishOperation() {
         operation++;
@@ -72,7 +81,7 @@ final class BleRadio {
     void close() {
         finishOperation();
         if (gatt != null) {
-            BluetoothGatt closing=gatt;gatt=null;
+            BluetoothGatt closing=gatt;gatt=null;lastClosedAt=SystemClock.elapsedRealtime();
             try{closing.disconnect();}catch(SecurityException ignored){}
             try{closing.close();}catch(SecurityException ignored){}
         }

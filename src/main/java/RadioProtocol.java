@@ -731,6 +731,18 @@ final class MeshtasticProtocol implements RadioProtocol {
         if(requested) {
             signalTargets.remove(requestId);events.signalQuality(requestId,sender,"Node statistics received and saved.");
         }
+        if (port == StoreForward.PORT && body != null && !mqtt && from != myNode) {
+            // Store & Forward server: replayed messages become normal texts, summaries a DM from the server.
+            StoreForward.Reply sf=StoreForward.read(body);
+            if (sf.text != null) {
+                port = 1; body = sf.text;
+                if (sf.originalId != 0) packetId = sf.originalId;
+                if (sf.broadcast) to = 0xffffffffL;
+            } else {
+                if (sf.summary != null && to == myNode) events.directPacket(channel,sender,sf.summary,receivedAt,hops,packetId,0);
+                return;
+            }
+        }
         if (port == 1 && body != null) {
             if (from == myNode) return; // Already recorded as an outgoing message; an echo is not unread.
             String text = new String(body, StandardCharsets.UTF_8);

@@ -1,7 +1,7 @@
 # SV8TTL LoRa Dash
 
 **Beta · User manual**  
-Current source manual · 17 December 2026 · application version **0.11.4 (88)**
+Current source manual · 18 December 2026 · application version **0.11.5 (89)**
 
 Language: **English** · [Ελληνικά](USER-MANUAL-el.md)
 
@@ -14,6 +14,22 @@ SV8TTL LoRa Dash is a standalone Android app for connecting to MeshCore and Mesh
 This is an independent Android adaptation based on OverMesh Lite, incorporating original OverMesh assets. It is not an official OverMesh release. Credits and notices are available in **Config → About** and [LICENSE](LICENSE).
 
 The pictures show the app interface rendered at phone size with fictional names, IDs, messages and readings. Physical radio and phone checks are tracked in [PHONE-TESTS.md](PHONE-TESTS.md).
+
+## Changes in 0.11.5
+
+18 December 2026. Full list: [release notes](docs/notes/BUILD-0.11.5.md).
+
+### MeshCore room servers
+
+1. In **Nodes**, open the room server and tap **Log in**.
+2. Enter the room password. Tick **Remember password on this phone** to keep it, and **Log in automatically when this radio connects** to log in by itself next time.
+3. Tap **Log in**. The room shows your access: **Admin**, **Read and write** or **Read only**. A wrong password may still give read-only access if the room allows it.
+
+Logging in lets you post and brings the posts you missed. Each post shows the name of the person who wrote it. **Req status** on a room server opens the **Room server status** window. Room passwords stay on this phone and are not saved in backup files.
+
+### Meshtastic Store & Forward
+
+Replies from a Meshtastic Store & Forward server now appear in Chat. Replayed messages go to their channel or DM with the original sender and time; other server replies (history, statistics) show as a direct message from the server.
 
 ## Changes in 0.11.4
 

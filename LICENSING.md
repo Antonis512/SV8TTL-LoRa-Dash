@@ -1,5 +1,9 @@
 # Licensing and provenance for SV8TTL LoRa Dash
 
+## 18 December 2026 — 0.11.5 publication authorized
+
+The user authorized building and publishing 0.11.5 with MeshCore room server login, post authors and room status, and Meshtastic Store & Forward replies (pull requests 56 and 57), together with the debug APK and updater manifest. This release adds no third-party dependencies and retains the existing provenance, notices and signing configuration.
+
 ## 17 December 2026 — 0.11.4 publication authorized
 
 The user authorized building and publishing 0.11.4 with the Connect known nodes and background sound fixes (pull requests 54 and 55), together with the debug APK and updater manifest. This release adds no third-party dependencies and retains the existing provenance, notices and signing configuration.

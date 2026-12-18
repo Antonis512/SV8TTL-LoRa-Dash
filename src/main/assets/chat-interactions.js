@@ -87,6 +87,11 @@ function messageIdentity(radio,message,device=state[radio]) {
   if(message.own) return {name:device.ownName||'You',id:null,text:message.text};
   const exact=device.nodes.find(item=>item.id===message.sender);
   if(exact) return {name:exact.name||exact.id,id:exact.id,text:message.text};
+  if((device.radio||radioType(radio))==='mc'&&/^[0-9a-f]{8}$/.test(message.sender||'')) {
+    // Room server posts name their author by a 4-byte key prefix; use the contact only when it is unique.
+    const authors=device.nodes.filter(item=>item.id&&item.id.startsWith(message.sender));
+    if(authors.length===1) return {name:authors[0].name||authors[0].id,id:authors[0].id,text:message.text};
+  }
   if((device.radio||radioType(radio))==='mc'&&message.sender==='MeshCore') {
     // Channel packets carry a display-name prefix, not a public key. Never guess between duplicate names.
     const matches=device.nodes.filter(item=>item.name&&message.text.startsWith(item.name+': '));

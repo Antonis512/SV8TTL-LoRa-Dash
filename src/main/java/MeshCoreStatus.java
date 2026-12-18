@@ -7,14 +7,21 @@ final class MeshCoreStatus {
     private MeshCoreStatus() {}
 
     static final String TITLE = "Repeater status";
+    static final String ROOM_TITLE = "Room server status";
 
     /**
      * Frame: [0]=0x87, [1]=reserved, [2..8]=sender public key prefix, then the
      * repeater's RepeaterStats struct (little-endian). Older firmware may send fewer
      * fields, so every field is read only when it is present.
      */
-    static String describe(byte[] packet) {
-        StringBuilder text = new StringBuilder(TITLE).append(": ").append(hex(packet, 2, 6));
+    static String describe(byte[] packet) { return describe(packet, false); }
+
+    /**
+     * A room server sends the same first 48 bytes; after them come two 16-bit counters
+     * (posts received, posts delivered to members) in place of the repeater's airtime and errors.
+     */
+    static String describe(byte[] packet, boolean room) {
+        StringBuilder text = new StringBuilder(room ? ROOM_TITLE : TITLE).append(": ").append(hex(packet, 2, 6));
         int s = 8;
         if (has(packet, s, 2)) {
             int mv = u16(packet, s);
@@ -30,9 +37,12 @@ final class MeshCoreStatus {
         if (has(packet, s + 24, 8)) line(text, "Sent flood · direct", u32(packet, s + 24) + " · " + u32(packet, s + 28));
         if (has(packet, s + 44, 4)) line(text, "Duplicates flood · direct", u16(packet, s + 46) + " · " + u16(packet, s + 44));
         if (has(packet, s + 16, 4)) line(text, "TX airtime", duration(u32(packet, s + 16)));
-        if (has(packet, s + 48, 4)) line(text, "RX airtime", duration(u32(packet, s + 48)));
+        if (room) {
+            if (has(packet, s + 48, 2)) line(text, "Posts received", Integer.toString(u16(packet, s + 48)));
+            if (has(packet, s + 50, 2)) line(text, "Posts delivered", Integer.toString(u16(packet, s + 50)));
+        } else if (has(packet, s + 48, 4)) line(text, "RX airtime", duration(u32(packet, s + 48)));
         if (has(packet, s + 2, 2)) line(text, "Transmit queue", Integer.toString(u16(packet, s + 2)));
-        if (has(packet, s + 52, 4)) line(text, "Receive errors", Long.toString(u32(packet, s + 52)));
+        if (!room && has(packet, s + 52, 4)) line(text, "Receive errors", Long.toString(u32(packet, s + 52)));
         if (has(packet, s + 40, 2)) line(text, "Error events", Integer.toString(u16(packet, s + 40)));
         return text.toString();
     }

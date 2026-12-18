@@ -697,11 +697,13 @@ function nodeDetails(radio, entry) {
         nodeButton(actions,tr('Reset Path'),'reset-path',radio,entry);
       }
       if(entry.hops>0)nodeButton(actions, tr('Trace learned repeaters'), 'trace-path', radio, entry);
-      if (entry.role === 'Repeater' || entry.role === 'Sensor')
+      if (entry.role === 'Repeater' || entry.role === 'Sensor' || entry.role === 'Room server')
         nodeButton(actions, tr('Req status'), 'req', radio, entry);
+      if (entry.role === 'Room server') nodeButton(actions, tr('Log in'), 'login', radio, entry, () => showRoomLogin(radio, entry));
     }
     nodeButton(actions, tr('Share'), 'share', radio, entry);
     details.appendChild(actions);
+    if(radioType(radio)==='mc' && entry.role==='Room server')details.appendChild(node('p','help',roomLoginState(entry)));
     if(radioType(radio)==='mc' && entry.hops>0)details.appendChild(node('p','help',tr('Trace learned repeaters tests the saved repeater path for this contact and reports signal quality on the return trip.')));
   }
   const mapButton=nodeButton(details,tr('Show on map'),'map',radio,entry,()=>openMapNode(radioType(radio),entry.id,state[radio].ownId));
@@ -715,6 +717,31 @@ function nodeDetails(radio, entry) {
   }
   if(state[radio].lastTrace?.target===entry.id) nodeButton(details,state[radio].lastTrace.action==='discovery'?tr('Last path discovery'):tr('Last trace'),'',radio,entry,()=>onTraceResult(state[radio].lastTrace));
   return details;
+}
+function roomLoginState(entry) {
+  if(entry.roomLoggingIn)return tr('Logging in…');
+  const labels={admin:'Admin','read-only':'Read only','read-write':'Read and write'};
+  if(entry.roomAccess)return tr('Logged in')+' · '+tr(labels[entry.roomAccess]||'Read and write');
+  return tr('Not logged in. Log in to post and to receive the posts you missed.');
+}
+function showRoomLogin(radio,entry) {
+  const key=state[radio].key;
+  const card=dialogCard(tr('Log in · ')+(entry.name||entry.id));card.classList.add('room-login');
+  card.appendChild(node('p','help',tr('Enter the room password. A wrong password may still give read-only access if the room allows it.')));
+  const input=node('input','form-input');input.type='password';input.maxLength=15;input.autocomplete='off';input.setAttribute('aria-label',tr('Room password'));
+  input.placeholder=tr('Room password');card.appendChild(input);
+  let remember=!!entry.roomSaved,auto=!!entry.roomAuto;
+  if(entry.roomSaved)card.appendChild(node('p','help',tr('A password is saved on this phone. Leave the box empty to use it.')));
+  const autoBox=contactCheck(card,tr('Log in automatically when this radio connects'),auto,value=>{auto=value;if(value){remember=true;rememberBox.checked=true;}});
+  const rememberBox=contactCheck(card,tr('Remember password on this phone'),remember,value=>{remember=value;if(!value){auto=false;autoBox.checked=false;}});
+  card.insertBefore(rememberBox.parentNode,autoBox.parentNode);
+  dialogAction(card,tr('Log in'),()=>{
+    if(state[radio]?.key!==key)return;
+    const typed=input.value;
+    AndroidBridge.roomLogin(key,entry.id,typed===''&&entry.roomSaved?null:typed,remember,auto);
+    el('dm-context').hidden=true;
+  });
+  cancelDialog(card);input.focus();
 }
 function localNodeName(radio,id) { return state?.nodeNames?.[radioType(radio)+':'+id]||''; }
 function namedNode(radio,id,name) {const label=localNodeName(radio,id);return (name||id)+(label?' · '+label:'');}
@@ -1135,12 +1162,12 @@ window.onNodeActionResult = function (message,key=null) {
   pendingCompose=null;
   if(typeof mapSendResult==='function'&&mapSendResult(message))return;
   if(/^Direct message sent to radio/.test(message)) return;
-  const status=/^Repeater status: ([0-9a-f]+)\n/.exec(message);
+  const status=/^(Repeater status|Room server status): ([0-9a-f]+)\n/.exec(message);
   if(status) {
-    const name=repeaterStatusName(status[1]),lines=message.split('\n');
-    lines[0]='Node: '+(name?name+' ('+status[1]+')':status[1]);
-    onActionNotice(tr('Repeater status'),trStatistics(lines.join('\n')));
-    message='Repeater status received';
+    const name=repeaterStatusName(status[2]),lines=message.split('\n');
+    lines[0]='Node: '+(name?name+' ('+status[2]+')':status[2]);
+    onActionNotice(tr(status[1]),trStatistics(lines.join('\n')));
+    message=status[1]+' received';
   }
   if(activeTab==='nodes')el('nodes-action-status').textContent=tr(message);
   if(el('dm-context').hidden && /failed|error|first|wait|choose|limit|shorten|remove|permission|unavailable/i.test(message)) onActionNotice('Action result',message);

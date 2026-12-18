@@ -701,6 +701,10 @@ public final class MainActivity extends Activity {
         final Map<String, NodeEntry> knownNodes = new TreeMap<>();
         final Map<String,Boolean> radioFavorites=new TreeMap<>();
         final Map<String,Boolean> radioIgnored=new TreeMap<>();
+        // MeshCore room servers: access level per room after login, the room awaiting a login reply, rooms queued for automatic login.
+        final Map<String,String> roomAccess=new TreeMap<>();
+        String roomLoginTarget="";long roomLoginToken;
+        final java.util.ArrayDeque<String> roomAutoLogins=new java.util.ArrayDeque<>();
         String ignoreInFlight="";
         final java.util.Set<String> failedFavorites=new java.util.HashSet<>();
         String favoriteInFlight="",favoriteToken="";
@@ -1284,6 +1288,7 @@ public final class MainActivity extends Activity {
                         edit.apply();
                     }
                     reconcileContactFavorites();
+                    roomAccess.clear();queueRoomLogins(this);
                     state="Connected · "+knownNodes.size()+" nodes, "+channelNames.size()+" channels";
                     debug(key+" sync complete elapsedMs="+(SystemClock.elapsedRealtime()-loadingStartedAt)+" messages="+loadingMessages+" nodes="+knownNodes.size()+" channels="+channelNames.size());
                     publish();requestRadioMapUpdate();
@@ -1472,6 +1477,41 @@ public final class MainActivity extends Activity {
         @Override public void directMessage(String id,String text,long receivedAt,int hops) {directPacket(id,text,receivedAt,hops,0,0);}
         @Override public void directPacket(String id, String text, long receivedAt, int hops,long packetId,long replyId) {
             directPacket(-1,id,text,receivedAt,hops,packetId,replyId);
+        }
+        @Override public void roomLogin(String id,boolean success,String access) {
+            int currentGeneration=generation;
+            main.post(()->{
+                if(generation!=currentGeneration)return;
+                boolean awaited=id.equals(roomLoginTarget);
+                roomLoginTarget="";roomLoginToken=0;
+                NodeEntry room=knownNodes.get(id);
+                String name=room==null||room.name.isEmpty()?id:room.name;
+                if(success)roomAccess.put(id,access);else roomAccess.remove(id);
+                if(awaited||success)nodeActionResult(success?ui("Logged in to ")+name+" · "+ui(roomAccessLabel(access)):ui("Room login refused by ")+name+ui(". Check the password."),key);
+                publish();
+                nextRoomLogin(this);
+            });
+        }
+        @Override public void roomPost(String roomId,String author,String text,long receivedAt,int hops) {
+            int currentGeneration=generation;
+            main.post(()->{
+                if(generation!=currentGeneration)return;
+                // Room posts are stored in the room's conversation under their author, so each bubble shows who wrote it.
+                String sender=roomAuthor(this,roomId,author);
+                if(ownId.isEmpty())return;
+                if((receivedAt>0||loading)&&chatStore.hasMessage("mc",ownId,-1,roomId,sender,text,receivedAt,false))return;
+                ChatEntry entry=new ChatEntry(sender,text,false,receivedAt);
+                entry.hops=hops;entry.unread=true;
+                entry.id=chatStore.saveIncoming("mc",ownId,-1,sender,text,entry.time,entry.receivedAt,roomId,hops,0,0,entry.paths);
+                persistentIncoming(this,-1,roomId,entry,loading);
+                chatStore.heard("mc",ownId,roomId,receivedAt,observedSettings(receivedAt));
+                directs.computeIfAbsent(roomId,ignored->new ArrayList<>()).add(entry);
+                unread=true;
+                NodeEntry writer=knownNodes.get(sender);
+                showMessageNotification(this,roomId,(writer!=null&&!writer.name.isEmpty()?writer.name:sender)+": "+text);
+                if(!notificationsSilenced("mc",roomId))messageSound("dm",loading);
+                publishRadioUpdate();
+            });
         }
         @Override public void directPacket(int channel,String id,String text,long receivedAt,int hops,long packetId,long replyId) {
             int currentGeneration = generation;
@@ -1951,7 +1991,7 @@ public final class MainActivity extends Activity {
             int currentGeneration = generation;
             main.post(() -> {
                 if (generation != currentGeneration) return;
-                updateStatus(text.startsWith(MeshCoreStatus.TITLE+": ")?ui("Repeater status received"):text);
+                updateStatus(text.startsWith(MeshCoreStatus.TITLE+": ")?ui("Repeater status received"):text.startsWith(MeshCoreStatus.ROOM_TITLE+": ")?ui("Room server status received"):text);
                 if (pageReady) web.evaluateJavascript("window.onNodeActionResult(" + JSONObject.quote(text) + ","+JSONObject.quote(key)+")", null);
             });
         }
@@ -2633,6 +2673,14 @@ public final class MainActivity extends Activity {
         }
         @JavascriptInterface public void nodeAction(String radio, String id, String action, String text) {
             main.post(() -> MainActivity.this.nodeAction(session(radio), id, action, text));
+        }
+        @JavascriptInterface public void roomLogin(String radio,String id,String password,boolean remember,boolean auto){
+            main.post(()->{
+                RadioSession s=session(radio);if(s==null)return;
+                // null means "use the password saved on this phone".
+                String value=password!=null?password:getPreferences(0).getString(roomPref("room_password:",s,id),"");
+                MainActivity.this.roomLogin(s,id,value,remember,auto);
+            });
         }
         @JavascriptInterface public void copyRadioChannels(String radio,String id){main.post(()->chooseChannelCopyTarget(radio,id));}
         @JavascriptInterface public void favoriteOwnRadio(String key){main.post(()->{RadioSession s=session(key);if(s==null)return;
@@ -4535,6 +4583,9 @@ public final class MainActivity extends Activity {
                         .put("imported",getPreferences(0).getBoolean("imported_contact:"+session.ownId+":"+node.id,false)||importedShortId(session.ownId,node.id)).put("heardSettings",heardSettings.getOrDefault(node.id,"")).put("lastHeard",heardTimes.getOrDefault(node.id,0L)).put("role", node.role).put("model", node.model).put("hops", node.hops).put("lastSignal",lastSignals.get(node.id))
                         .put("favoritePending",favoritePending(session.meshcore?"mc":"mt",session.ownId,node.id))
                         .put("ignored",!session.meshcore&&session.radioIgnored.getOrDefault(node.id,false)).put("ignorePending",node.id.equals(session.ignoreInFlight))
+                        .put("roomAccess",session.roomAccess.getOrDefault(node.id,"")).put("roomLoggingIn",node.id.equals(session.roomLoginTarget))
+                        .put("roomSaved",session.meshcore&&getPreferences(0).contains(roomPref("room_password:",session,node.id)))
+                        .put("roomAuto",session.meshcore&&getPreferences(0).getBoolean(roomPref("room_auto:",session,node.id),false))
                         .put("favorite", getPreferences(0).getBoolean("radio_favorite:"+(session.meshcore ? "mc:" : "mt:") + session.ownId + ":" + node.id, false));
                 if (Double.isFinite(node.latitude) && Double.isFinite(node.longitude))
                     item.put("latitude", node.latitude).put("longitude", node.longitude);
@@ -4741,8 +4792,12 @@ public final class MainActivity extends Activity {
                 startSplit(session,id,-1,text,0);return;
             }
             if (session.meshcore && "req".equals(action) &&
-                    !(entry.role.equals("Repeater") || entry.role.equals("Sensor"))) {
-                nodeActionResult(ui("Status requests are for MeshCore repeaters and sensors")); return;
+                    !(entry.role.equals("Repeater") || entry.role.equals("Sensor") || entry.role.equals("Room server"))) {
+                nodeActionResult(ui("Status requests are for MeshCore repeaters, room servers and sensors")); return;
+            }
+            if("login".equals(action)) {
+                if(!session.meshcore||!entry.role.equals("Room server"))throw new IllegalArgumentException(ui("Log in is for MeshCore room servers"));
+                if(!session.roomLoginTarget.isEmpty()&&!session.roomLoginTarget.equals(id))throw new IllegalArgumentException(ui("Wait for the current room login to finish"));
             }
             boolean isTrace="tr".equals(action)||"trace-path".equals(action)||"ping".equals(action);
             boolean mtTrace=!session.meshcore&&"tr".equals(action);
@@ -4797,6 +4852,7 @@ public final class MainActivity extends Activity {
                 }},timeout*1000L);
             }
             if("dm".equals(action)){composeQueued(session,id,text.trim());mecpToAtak(session,entry.channel,id,text.trim());}
+            if("login".equals(action))watchRoomLogin(session,id);
             if(session.meshcore&&!isTrace&&!"dm".equals(action)) {
                 long token=session.protocol.lastRequestId(); int generation=session.generation;
                 main.postDelayed(() -> {if(session.generation==generation&&session.protocol.requestPending(token)) {
@@ -4806,6 +4862,7 @@ public final class MainActivity extends Activity {
             publish();
             if("reset-path".equals(action))nodeActionResult(ui("Resetting path for ")+entry.name+"…",session.key);
             else if("share-zero".equals(action))nodeActionResult(ui("Sharing contact advert with nearby radios…"),session.key);
+            else if("login".equals(action))nodeActionResult(ui("Logging in to ")+entry.name+"…",session.key);
             else if(!isTrace&&!"dm".equals(action)) nodeActionResult(("signal".equals(action) ? "Node statistics request" : action.toUpperCase()) + ui(" sent to radio for ") + entry.name);
         } catch (IllegalArgumentException | ActivityNotFoundException error) {
             if(!session.meshcore&&"tr".equals(action)) {
@@ -5561,6 +5618,64 @@ public final class MainActivity extends Activity {
     }
     private void showAdvertResult(RadioSession s,String text,boolean success) {
         if(pageReady&&web!=null) web.evaluateJavascript("window.onAdvertResult("+JSONObject.quote(s.key)+","+JSONObject.quote(text)+","+success+")",null);
+    }
+    private static String roomAccessLabel(String access) {
+        return "admin".equals(access)?"Admin":"read-only".equals(access)?"Read only":"Read and write";
+    }
+    private static String roomPref(String prefix,RadioSession s,String room) {return prefix+s.ownId+":"+room;}
+    /** Full node id of a room post's author when exactly one loaded contact matches its key prefix, else the prefix itself. */
+    private static String roomAuthor(RadioSession s,String room,String prefix) {
+        if(room.startsWith(prefix))return room;
+        String found="";
+        for(String id:s.knownNodes.keySet())if(id.startsWith(prefix)){if(!found.isEmpty())return prefix;found=id;}
+        return found.isEmpty()?prefix:found;
+    }
+    /** Saves the room password choice on this phone (never in backups), then logs in. */
+    private void roomLogin(RadioSession session,String room,String password,boolean remember,boolean auto) {
+        if(session==null)return;
+        SharedPreferences.Editor edit=getPreferences(0).edit();
+        if(remember)edit.putString(roomPref("room_password:",session,room),password);else edit.remove(roomPref("room_password:",session,room));
+        if(remember&&auto)edit.putBoolean(roomPref("room_auto:",session,room),true);else edit.remove(roomPref("room_auto:",session,room));
+        edit.apply();
+        session.roomAutoLogins.remove(room);
+        nodeAction(session,room,"login",password);
+    }
+    /** The room answers a wrong password with silence, so a missing reply is reported after the request timeout. */
+    private void watchRoomLogin(RadioSession session,String room) {
+        long token=SystemClock.elapsedRealtime();int generation=session.generation;
+        session.roomLoginTarget=room;session.roomLoginToken=token;
+        int timeout=requestTimeoutSeconds("req");
+        main.postDelayed(()->{
+            if(session.generation!=generation||session.roomLoginToken!=token||!room.equals(session.roomLoginTarget))return;
+            session.roomLoginTarget="";session.roomLoginToken=0;
+            NodeEntry entry=session.knownNodes.get(room);
+            nodeActionResult(ui("No login reply from ")+(entry==null?room:entry.name)+ui(" within ")+timeout+ui(" seconds. Check the password and that the room is in range."),session.key);
+            publish();nextRoomLogin(session);
+        },timeout*1000L);
+    }
+    /** Queues automatic logins for rooms the user chose, once the radio has loaded its contacts. */
+    private void queueRoomLogins(RadioSession session) {
+        if(!session.meshcore)return;
+        session.roomAutoLogins.clear();
+        for(NodeEntry node:session.knownNodes.values())
+            if("Room server".equals(node.role)&&getPreferences(0).getBoolean(roomPref("room_auto:",session,node.id),false)
+                    &&getPreferences(0).contains(roomPref("room_password:",session,node.id)))session.roomAutoLogins.add(node.id);
+        nextRoomLogin(session);
+    }
+    private void nextRoomLogin(RadioSession session) {
+        if(!session.roomLoginTarget.isEmpty()||!session.connected||session.loading)return;
+        String room=session.roomAutoLogins.poll();
+        if(room==null)return;
+        if(!session.knownNodes.containsKey(room)){nextRoomLogin(session);return;}
+        int generation=session.generation;
+        // A short pause keeps automatic logins from crowding the radio right after loading.
+        main.postDelayed(()->{
+            if(session.generation!=generation||!session.roomLoginTarget.isEmpty())return;
+            String password=getPreferences(0).getString(roomPref("room_password:",session,room),null);
+            if(password==null){nextRoomLogin(session);return;}
+            nodeAction(session,room,"login",password);
+            if(session.roomLoginTarget.isEmpty())nextRoomLogin(session);
+        },2000);
     }
     private void nodeActionResult(String text) {nodeActionResult(text,null);}
     private void nodeActionResult(String text,String key) {

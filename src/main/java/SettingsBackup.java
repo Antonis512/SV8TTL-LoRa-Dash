@@ -6,9 +6,9 @@ import android.content.SharedPreferences;
 final class SettingsBackup {
     private SettingsBackup() {}
 
-    /** Settings that only make sense on the phone that wrote them (timers based on that phone's uptime, its last MECP code check). */
+    /** Settings that only make sense on the phone that wrote them (timers based on that phone's uptime, its last MECP code check), and room passwords, which stay out of backup files. */
     static boolean deviceOnly(String key) {
-        return key.startsWith("multi_send_cooldown_") || key.equals("mecp_checked_at");
+        return key.startsWith("multi_send_cooldown_") || key.equals("mecp_checked_at") || key.startsWith("room_password:");
     }
 
     /** Settings the app reads with getLong. JSON turns small numbers into Integer, which getLong cannot read. */

@@ -138,6 +138,9 @@
 .dm-context-card strong { overflow-wrap: anywhere; }
 .dm-context-card button { min-height: 38px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg3); color: var(--accent); }
 .dm-context-card input { width: 70px; min-height: 36px; }
+.room-login input.form-input { width: 100%; box-sizing: border-box; }
+.room-login .contact-check { margin: 0; }
+.room-login .contact-check input { width: auto; min-height: 0; }
 #my-nodes-toggle { width: 100%; border: 0; background: none; text-align: left; cursor: pointer; }
 #my-nodes-panel[hidden] { display: none; }
 #chat-empty { pointer-events: none; }

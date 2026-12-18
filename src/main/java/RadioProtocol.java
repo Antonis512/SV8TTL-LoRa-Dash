@@ -27,6 +27,10 @@ interface RadioProtocol {
         default void signalQuality(long requestId,String target,String result) {}
         default void signalSample(String target,long seconds,Float snr,Integer rssi,int hops,String stats,boolean requested,boolean mqtt) {}
         default void advertExport(String uri) {}
+        /** MeshCore room server login reply. access: "admin", "read-write", "read-only" or "" when refused. */
+        default void roomLogin(String id,boolean success,String access) {actionResult(success?"Logged in to room "+id:"Room login refused by "+id);}
+        /** MeshCore room server post. author is the writer's 4-byte public key prefix (8 hex digits). */
+        default void roomPost(String roomId,String author,String text,long time,int hops) {directMessage(roomId,text,time,hops);}
         default void directPacket(int channel,String id,String text,long time,int hops,long packetId,long replyId) {
             directPacket(id,text,time,hops,packetId,replyId);
         }
@@ -1155,6 +1159,15 @@ final class MeshCoreProtocol implements RadioProtocol {
             dmSends.put(lastId,job);commandDeadline=clock.getAsLong()+15000;
             return packet;
         }
+        if ("login".equals(action)) {
+            byte[] password=text.getBytes(StandardCharsets.UTF_8);
+            if(text.indexOf('\0')>=0||password.length>15) throw new IllegalArgumentException("Room passwords are at most 15 characters");
+            begin("login");
+            byte[] packet=new byte[33+password.length]; packet[0]=26;
+            System.arraycopy(key,0,packet,1,32);
+            System.arraycopy(password,0,packet,33,password.length);
+            return packet;
+        }
         if ("req".equals(action)) {
             begin("status");
             byte[] packet = new byte[33]; packet[0] = 27;
@@ -1349,6 +1362,7 @@ final class MeshCoreProtocol implements RadioProtocol {
                 operation="";
             } else if(operation.equals("trace") && token==traceTag) operation="";
             else if(operation.equals("status")) operation="";
+            else if(operation.equals("login")) operation="";
             else if(operation.equals("discovery")) operation="";
         }
         else if(type==0x82 && packet.length>=9) {
@@ -1393,9 +1407,14 @@ final class MeshCoreProtocol implements RadioProtocol {
             if(type==16&&packet.length>=textStart)
                 events.signalSample(id,littleInt(packet,start+8)&0xffffffffL,packet[1]/4f,null,
                         (packet[start+6]&255)==255?-1:(packet[start+6]&0x3f),"",false,false);
-            if (packet.length >= textStart)
+            int routeHops=(packet[start+6]&255)==255?-1:(packet[start+6]&0x3f);
+            if ((packet[start + 7] & 255) == 2 && packet.length >= textStart)
+                // Room server posts are "signed": the 4 bytes before the text name the post's author.
+                events.roomPost(id, hex(packet, start + 12, 4), new String(packet, textStart, packet.length - textStart, StandardCharsets.UTF_8),
+                        littleInt(packet, start + 8) & 0xffffffffL, routeHops);
+            else if (packet.length >= textStart)
                 events.directMessage(id, new String(packet, textStart, packet.length - textStart, StandardCharsets.UTF_8), littleInt(packet, start + 8) & 0xffffffffL,
-                        (packet[start+6]&255)==255?-1:(packet[start+6]&0x3f));
+                        routeHops);
             syncInFlight=false;syncRequested = true;
         } else if (type == 27 && syncInFlight) {
             // Binary channel data also consumes a queue item, even though this UI displays text only.
@@ -1430,7 +1449,16 @@ final class MeshCoreProtocol implements RadioProtocol {
             if (++channelQuery < maxChannels) pending = new byte[]{0x1f, (byte)channelQuery};
             else { channelsLoaded=true;syncRequested = true;events.status("MeshCore loading queued messages"); }
         }
-        else if (type == 0x87 && packet.length >= 8) events.actionResult(MeshCoreStatus.describe(packet));
+        else if (type == 0x87 && packet.length >= 8) events.actionResult(MeshCoreStatus.describe(packet,contactTypes.getOrDefault(hex(packet,2,6),0)==3));
+        else if ((type == 0x85 || type == 0x86) && packet.length >= 8) {
+            // Login reply: [1]=1 for admin, [2..8]=room key prefix, then (newer firmware) server time and ACL permissions.
+            String room=hex(packet,2,6);
+            if(type==0x86) {events.roomLogin(room,false,"");return;}
+            // [1]: 1 admin, 2 guest. [12] (newer firmware): ACL role 3 admin, 2 read-write, 1 read-only, 0 guest.
+            int legacy=packet[1]&255, permissions=packet.length>=13?packet[12]&3:-1;
+            String access=legacy==1||permissions==3?"admin":legacy==2||permissions==0||permissions==1?"read-only":"read-write";
+            events.roomLogin(room,true,access);
+        }
         else if(type==0x8d && packet.length>=10 && discoveryId!=0 && hex(packet,2,6).equals(discoveryTarget)) {
             java.util.List<String> outward=new java.util.ArrayList<>(),back=new java.util.ArrayList<>();
             int offset=8;

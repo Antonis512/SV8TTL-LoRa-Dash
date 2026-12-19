@@ -1594,6 +1594,9 @@ public final class MainActivity extends Activity {
                         channel,
                         hops < 0 && old != null ? old.hops : hops,
                         lat,lon));
+                // A Meshtastic node first heard live (not in the radio's node list at connect) is added by
+                // the firmware as not favourite and not ignored, so the app knows its radio state already.
+                if(!meshcore&&!id.equals(ownId)){radioFavorites.putIfAbsent(id,false);radioIgnored.putIfAbsent(id,false);}
                 if(!ownId.isEmpty()){
                     boolean changedPosition=meshcore&&old!=null&&position.valid()
                             &&(lat!=old.latitude||lon!=old.longitude)&&!ignoredPositionReports.contains(id);

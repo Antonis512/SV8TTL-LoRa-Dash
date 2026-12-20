@@ -192,6 +192,9 @@ final class ChatStore extends SQLiteOpenHelper {
                 "AND r.packet_id=messages.reply_id AND r.reaction=0) WHERE radio='mt' AND own=0 AND received_at<"+MessageTime.EARLIEST+" AND reply_id<>0 "+
                 "AND (SELECT MAX(r.received_at) FROM messages r WHERE r.radio=messages.radio AND r.node_id=messages.node_id "+
                 "AND r.packet_id=messages.reply_id AND r.reaction=0)>="+MessageTime.EARLIEST);
+        // Any other untimed message: rows are saved in arrival order, so the latest time saved before it is the best guess.
+        String before="(SELECT MAX(b.received_at) FROM messages b WHERE b.radio=messages.radio AND b.node_id=messages.node_id AND b.id<messages.id)";
+        db.execSQL("UPDATE messages SET received_at="+before+" WHERE radio='mt' AND own=0 AND received_at<"+MessageTime.EARLIEST+" AND "+before+">="+MessageTime.EARLIEST);
     }
     /** When the message with this packet id was saved, or 0 when it is not saved. */
     long packetTime(String radio,String nodeId,long packetId) {

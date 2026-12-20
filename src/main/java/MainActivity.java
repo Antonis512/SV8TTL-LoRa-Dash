@@ -724,6 +724,28 @@ public final class MainActivity extends Activity {
         }
         final ArrayDeque<ChatEntry> pendingSends = new ArrayDeque<>();
         final Map<Long,ChatEntry> trackedMessages=new java.util.LinkedHashMap<>();
+        /** MeshCore DMs by the ack code the radio expects from the recipient; kept across reconnects for a late confirmation. */
+        final Map<Long,Long> expectedAcks=new java.util.LinkedHashMap<Long,Long>(){
+            @Override protected boolean removeEldestEntry(Map.Entry<Long,Long> eldest){return size()>64;}
+        };
+        /** Newest message time saved for this MeshCore radio before this connection; queued messages are not older. */
+        long queuedSince;
+        /** MeshCore messages saved under the phone's time instead of the sender's, by sender time, so a repeat is still recognised. */
+        final Map<String,Boolean> retimedMessages=new java.util.LinkedHashMap<String,Boolean>(){
+            @Override protected boolean removeEldestEntry(Map.Entry<String,Boolean> eldest){return size()>512;}
+        };
+        /** The time a MeshCore message is saved under; see MessageTime.meshcore. */
+        long meshCoreTime(int channel,String peer,String sender,String text,long senderAt,boolean room) {
+            long at=MessageTime.meshcore(senderAt,System.currentTimeMillis()/1000,!loading,room?0:queuedSince);
+            if(at!=senderAt)retimedMessages.put(channel+"\n"+peer+"\n"+sender+"\n"+senderAt+"\n"+text,true);
+            return at;
+        }
+        boolean retimedBefore(int channel,String peer,String sender,String text,long senderAt) {
+            return retimedMessages.containsKey(channel+"\n"+peer+"\n"+sender+"\n"+senderAt+"\n"+text);
+        }
+        void rememberQueuedSince() {
+            queuedSince=meshcore&&!ownId.isEmpty()&&chatStore!=null?chatStore.latestMessageTime("mc",ownId,System.currentTimeMillis()/1000):0;
+        }
         final ArrayDeque<SplitSend> splitSends=new ArrayDeque<>();
         final MapShapeShare.Assembler shapeParts=new MapShapeShare.Assembler();
         long nextSplitSend;
@@ -828,6 +850,26 @@ public final class MainActivity extends Activity {
                 if(status.equals("accepted")&&!entry.delivery.equals("queued")&&!entry.delivery.equals("sent_to_radio")) return;
                 if(status.equals("sent_to_radio")&&!entry.delivery.equals("queued")) return;
                 entry.delivery=status; chatStore.setDelivery(entry.id,status); persistentResult(entry,meshcore);publishRadioUpdate();
+            });
+        }
+        @Override public void expectedAck(long token,long code) {
+            int currentGeneration=generation;
+            main.post(() -> {
+                if(generation!=currentGeneration) return;
+                ChatEntry entry=trackedMessages.get(token);
+                if(entry!=null&&entry.id>0) expectedAcks.put(code,entry.id);
+            });
+        }
+        @Override public void unmatchedAck(long code) {
+            main.post(() -> {
+                // A MeshCore radio passes on a recipient's confirmation only while the phone is connected,
+                // so this is a DM sent just before a short disconnect. Only the recipient can produce this code.
+                Long id=expectedAcks.remove(code);
+                if(id==null||chatStore==null) return;
+                expectedAcks.values().removeIf(id::equals);
+                chatStore.setDelivery(id,"delivered");
+                for(List<ChatEntry> list:directs.values())for(ChatEntry entry:list)if(entry.id==id)entry.delivery="delivered";
+                publishRadioUpdate();
             });
         }
         @Override public void lateRecipientAck(long token,String recipient) {
@@ -1002,6 +1044,7 @@ public final class MainActivity extends Activity {
             ownLatitude = Double.NaN; ownLongitude = Double.NaN;
             channelNames.clear();
             if(!ownId.isEmpty()) loadSessionHistory(this);
+            rememberQueuedSince();
             bleAddress = ""; unread = false;
             loading = true; typeVerified=false;
             int attempt=generation;lastConnectionActivity=loadingStartedAt=SystemClock.elapsedRealtime();loadingMessages=0;
@@ -1335,6 +1378,7 @@ public final class MainActivity extends Activity {
                     ownId = id; ownName = name; chats.clear(); directs.clear();
                     if(settingsGeneration!=generation)rfLabel=getPreferences(0).getString("radio_rf:"+radio+":"+id,"");
                     loadSessionHistory(this);
+                    if(loading)rememberQueuedSince();
                 }
                 if(!rfLabel.isEmpty())getPreferences(0).edit().putString("radio_rf:"+radio+":"+id,rfLabel).apply();
                 NodeEntry local = knownNodes.get(id);
@@ -1473,8 +1517,9 @@ public final class MainActivity extends Activity {
                 if (generation != currentGeneration) return;
                 if (ownId.isEmpty()) return;
                 if(!meshcore){saveMtIncoming(channel,sender,"",text,receivedAt,hops,packetId,replyId,false);return;}
-                if ((receivedAt>0 || loading) && chatStore.hasMessage(meshcore ? "mc" : "mt",ownId,channel,"",sender,text,receivedAt,false)) return;
-                ChatEntry entry = new ChatEntry(sender, text, false, receivedAt);
+                if ((receivedAt>0 || loading) && (chatStore.hasMessage(meshcore ? "mc" : "mt",ownId,channel,"",sender,text,receivedAt,false)||retimedBefore(channel,"",sender,text,receivedAt))) return;
+                // The sender's clock may be unset or wrong; then the message is saved under the phone's time.
+                ChatEntry entry = new ChatEntry(sender, text, false, meshCoreTime(channel,"",sender,text,receivedAt,false));
                 entry.hops=hops;entry.packetId=packetId;entry.replyId=replyId;entry.unread=true;
                 JSONArray captured=pendingPaths.remove(pathKey(channel,receivedAt,text));
                 if(captured!=null)entry.paths=captured.toString();
@@ -1518,8 +1563,9 @@ public final class MainActivity extends Activity {
                 // Room posts are stored in the room's conversation under their author, so each bubble shows who wrote it.
                 String sender=roomAuthor(this,roomId,author);
                 if(ownId.isEmpty())return;
-                if((receivedAt>0||loading)&&chatStore.hasMessage("mc",ownId,-1,roomId,sender,text,receivedAt,false))return;
-                ChatEntry entry=new ChatEntry(sender,text,false,receivedAt);
+                if((receivedAt>0||loading)&&(chatStore.hasMessage("mc",ownId,-1,roomId,sender,text,receivedAt,false)||retimedBefore(-1,roomId,sender,text,receivedAt)))return;
+                // Room history is old on purpose; only a room clock before 2020 or ahead of the phone is replaced.
+                ChatEntry entry=new ChatEntry(sender,text,false,meshCoreTime(-1,roomId,sender,text,receivedAt,true));
                 entry.hops=hops;entry.unread=true;
                 entry.id=chatStore.saveIncoming("mc",ownId,-1,sender,text,entry.time,entry.receivedAt,roomId,hops,0,0,entry.paths);
                 persistentIncoming(this,-1,roomId,entry,loading);
@@ -1538,8 +1584,8 @@ public final class MainActivity extends Activity {
                 if (generation != currentGeneration) return;
                 if (ownId.isEmpty()) return;
                 if(!meshcore){saveMtIncoming(channel,id,id,text,receivedAt,hops,packetId,replyId,false);return;}
-                if ((receivedAt>0 || loading) && chatStore.hasMessage(meshcore ? "mc" : "mt",ownId,-1,id,id,text,receivedAt,false)) return;
-                ChatEntry entry = new ChatEntry(id, text, false, receivedAt);
+                if ((receivedAt>0 || loading) && (chatStore.hasMessage(meshcore ? "mc" : "mt",ownId,-1,id,id,text,receivedAt,false)||retimedBefore(-1,id,id,text,receivedAt))) return;
+                ChatEntry entry = new ChatEntry(id, text, false, meshCoreTime(-1,id,id,text,receivedAt,false));
                 entry.hops=hops;entry.packetId=packetId;entry.replyId=replyId;entry.unread=true;
                 entry.id=chatStore.saveIncoming(meshcore?"mc":"mt",ownId,-1,id,text,entry.time,
                     entry.receivedAt,id,hops,packetId,replyId,entry.paths);

@@ -24,6 +24,10 @@ interface RadioProtocol {
         default void delivery(long requestId, String state) {}
         /** A recipient's ACK for a DM this protocol instance no longer tracks (sent before a reconnect or app restart). */
         default void lateRecipientAck(long requestId, String recipient) {}
+        /** MeshCore: the code the recipient's confirmation of this DM attempt will carry (only the recipient can compute it). */
+        default void expectedAck(long requestId, long code) {}
+        /** MeshCore: a recipient's confirmation this protocol instance was not waiting for (the DM was sent before a reconnect). */
+        default void unmatchedAck(long code) {}
         default void trace(TraceResult result) {}
         default void nodeReply(long requestId,String status,String... values) {}
         default void signalQuality(long requestId,String target,String result) {}
@@ -1377,6 +1381,7 @@ final class MeshCoreProtocol implements RadioProtocol {
                 if(job!=null) {
                     job.actualFlood=packet[1]!=0;
                     acknowledgments.put(token,pendingId);
+                    events.expectedAck(pendingId,token);
                     job.due=clock.getAsLong()+(littleInt(packet,6)&0xffffffffL)+jitter.getAsInt();
                     events.delivery(pendingId,job.status());
                 }
@@ -1391,7 +1396,7 @@ final class MeshCoreProtocol implements RadioProtocol {
             if(id!=null) {
                 stopDm(id);acknowledgments.values().removeIf(value->value.equals(id));
                 events.delivery(id,"delivered");
-            }
+            } else events.unmatchedAck(littleInt(packet,1)&0xffffffffL);
         }
         else if(type==11 && operation.equals("export") && packet.length>1) {
             operation=""; events.advertExport("meshcore://"+hex(packet,1,packet.length-1));

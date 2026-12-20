@@ -37,13 +37,14 @@ final class ChatStore extends SQLiteOpenHelper {
         final String name;
         SavedChannel(int index, String name) { this.index=index; this.name=name; }
     }
-    ChatStore(Context context) { super(context, "chat-history.db", null, 26); setWriteAheadLoggingEnabled(true); }
+    ChatStore(Context context) { super(context, "chat-history.db", null, 27); setWriteAheadLoggingEnabled(true); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, radio TEXT NOT NULL, " +
                 "node_id TEXT NOT NULL DEFAULT '', channel INTEGER NOT NULL, sender TEXT NOT NULL, " +
                 "body TEXT NOT NULL, time TEXT NOT NULL, received_at INTEGER NOT NULL DEFAULT 0, " +
                 "own INTEGER NOT NULL, delivery TEXT NOT NULL, peer TEXT NOT NULL DEFAULT '', unread INTEGER NOT NULL DEFAULT 0, hops INTEGER NOT NULL DEFAULT -1, heard_repeats INTEGER NOT NULL DEFAULT -1, paths TEXT NOT NULL DEFAULT '[]', packet_id INTEGER NOT NULL DEFAULT 0, reply_id INTEGER NOT NULL DEFAULT 0, reaction INTEGER NOT NULL DEFAULT 0)");
         db.execSQL("CREATE INDEX messages_node ON messages(radio,node_id,channel,id)");
+        createPacketIndex(db);
         createUsageHistory(db);
         addUsageSegments(db);
         createRadioTables(db);
@@ -173,6 +174,37 @@ final class ChatStore extends SQLiteOpenHelper {
         if(oldVersion<19)addMapPositionMetadata(db);
         if(oldVersion<25)addRadioNameFreshness(db);
         if(oldVersion<26)addMapItemMeta(db);
+        if(oldVersion<27)repairUntimedReplays(db);
+    }
+    private void createPacketIndex(SQLiteDatabase db) {
+        db.execSQL("CREATE INDEX IF NOT EXISTS messages_packet ON messages(radio,node_id,packet_id)");
+    }
+    /**
+     * Meshtastic messages saved without a time (often Store & Forward replays) sat before all history.
+     * Drop repeat copies of the same packet, and move a reply to the time of the message it answers.
+     */
+    private void repairUntimedReplays(SQLiteDatabase db) {
+        createPacketIndex(db);
+        db.execSQL("DELETE FROM messages WHERE radio='mt' AND own=0 AND reaction=0 AND received_at<"+MessageTime.EARLIEST+" AND packet_id<>0 "+
+                "AND EXISTS(SELECT 1 FROM messages o WHERE o.radio=messages.radio AND o.node_id=messages.node_id AND o.packet_id=messages.packet_id "+
+                "AND o.sender=messages.sender AND o.body=messages.body AND o.own=0 AND o.reaction=0 AND o.id<messages.id)");
+        db.execSQL("UPDATE messages SET received_at=(SELECT MAX(r.received_at) FROM messages r WHERE r.radio=messages.radio AND r.node_id=messages.node_id "+
+                "AND r.packet_id=messages.reply_id AND r.reaction=0) WHERE radio='mt' AND own=0 AND received_at<"+MessageTime.EARLIEST+" AND reply_id<>0 "+
+                "AND (SELECT MAX(r.received_at) FROM messages r WHERE r.radio=messages.radio AND r.node_id=messages.node_id "+
+                "AND r.packet_id=messages.reply_id AND r.reaction=0)>="+MessageTime.EARLIEST);
+        // Any other untimed message: rows are saved in arrival order, so the latest time saved before it is the best guess.
+        String before="(SELECT MAX(b.received_at) FROM messages b WHERE b.radio=messages.radio AND b.node_id=messages.node_id AND b.id<messages.id)";
+        db.execSQL("UPDATE messages SET received_at="+before+" WHERE radio='mt' AND own=0 AND received_at<"+MessageTime.EARLIEST+" AND "+before+">="+MessageTime.EARLIEST);
+    }
+    /** When the message with this packet id was saved, or 0 when it is not saved. */
+    long packetTime(String radio,String nodeId,long packetId) {
+        if(packetId==0)return 0;
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT MAX(received_at) FROM messages WHERE radio=? AND node_id=? AND packet_id=? AND reaction=0",new String[]{radio,nodeId,Long.toString(packetId)})){return c.moveToFirst()?c.getLong(0):0;}
+    }
+    /** True when this sender's message with this packet id is already saved (a repeat Store & Forward replay). */
+    boolean hasIncomingPacket(String radio,String nodeId,String sender,long packetId) {
+        if(packetId==0)return false;
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT id FROM messages WHERE radio=? AND node_id=? AND packet_id=? AND sender=? AND own=0 AND reaction=0 LIMIT 1",new String[]{radio,nodeId,Long.toString(packetId),sender})){return c.moveToFirst();}
     }
     private void addMapItemMeta(SQLiteDatabase db) {
         // createMapTables already adds the column when a very old database gets its map tables now.

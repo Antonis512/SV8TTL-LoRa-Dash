@@ -1356,13 +1356,16 @@ public final class MainActivity extends Activity {
         }
         // PhoneAPI packets may arrive while the node transaction is installing.
         // Serialize their deduplication + persistence with that transaction, never wait on SQLite on main.
-        private void saveMtIncoming(int channel,String sender,String peer,String text,long receivedAt,int hops,long packetId,long replyId,boolean reaction) {
-            int attempt=generation;String device=ownId;boolean startup=loading;boolean deduplicate=receivedAt>0||loading;
+        private void saveMtIncoming(int channel,String sender,String peer,String text,long heardAt,int hops,long packetId,long replyId,boolean reaction) {
+            int attempt=generation;String device=ownId;boolean startup=loading;boolean deduplicate=heardAt>0||loading;
+            long arrival=System.currentTimeMillis()/1000;
             radioWorker.execute(()->{
                 if(generation!=attempt)return;
+                // No radio time (often a Store & Forward replay): use the phone's, and never sort a reply before its message.
+                long receivedAt=MessageTime.incoming(heardAt,arrival,replyId==0?0:chatStore.packetTime("mt",device,replyId));
                 try {
                     if(reaction?chatStore.hasPacket("mt",device,packetId):
-                            deduplicate&&chatStore.hasMessage("mt",device,peer.isEmpty()?channel:-1,peer,sender,text,receivedAt,false))return;
+                            deduplicate&&chatStore.hasMessage("mt",device,peer.isEmpty()?channel:-1,peer,sender,text,heardAt,false)||chatStore.hasIncomingPacket("mt",device,sender,packetId))return;
                     ChatEntry entry=new ChatEntry(sender,text,false,receivedAt);
                     entry.receivedChannel=channel;entry.packetId=packetId;entry.replyId=replyId;entry.hops=hops;entry.reaction=reaction;entry.unread=!reaction;
                     android.database.sqlite.SQLiteDatabase db=chatStore.getWritableDatabase();db.beginTransactionNonExclusive();

@@ -21,7 +21,7 @@ function bindHold(element,onHold,onTap) {
 }
 document.addEventListener('pointerdown',event=>{
   if(!holdGesture) suppressMessageTapUntil=0; // A new deliberate tap is not the held gesture's synthetic click.
-  if(event.button!==0 || event.target.closest('input,textarea,a,.reaction-chip')) return;
+  if(event.button!==0 || event.target.closest('input,textarea,a,.reaction-chip:not(.gesture-target)')) return;
   const target=event.target.closest('.gesture-target');
   if(!target) return;
   // Avoid collapsing the focused composer between pointer-down and the message tap.
@@ -505,8 +505,11 @@ function appendReactions(bubble,radio,message,entries) {
   }
   for(const [emoji,senders] of groups) {
     const chip=node('button','reaction-chip',emoji+(senders.size>1?' '+senders.size:''));chip.type='button';
+    chip.dataset.reactions=reactions.filter(r=>r.text===emoji).map(r=>r.id).join(',');
     const names=[...senders.values()].map(r=>r.own?'You':state[radio]?.nodes?.find(n=>n.id===r.sender)?.name||r.senderName||r.sender);
-    chip.onclick=event=>{event.stopPropagation();showReactionSenders(radio,reactions,emoji);};
+    // Tap: who sent this emoji. Long tap: who reacted with what on this message.
+    bindHold(chip,()=>showAllReactions(radio,reactions),()=>showReactionSenders(radio,reactions,emoji));
+    const tap=chip.onclick;chip.onclick=event=>{event.stopPropagation();tap(event);};
     chip.title=names.join(', ');chip.setAttribute('aria-label',emoji+' · '+names.join(', '));
     const own=[...senders.values()].find(r=>r.own&&!['delivered','delivered_mesh'].includes(r.delivery));
     if(own)chip.appendChild(node('small','',deliveryLabel(own.delivery)));
@@ -522,6 +525,16 @@ function showReactionSenders(radio,reactions,emoji){
     const name=r.own?'You':state[radio]?.nodes?.find(n=>n.id===r.sender)?.name||r.senderName||id;
     card.appendChild(node('p','reaction-sender',name+(name!==id?' · '+id:'')));
   }
+  dialogAction(card,tr('Close'),()=>el('dm-context').hidden=true);
+}
+function showAllReactions(radio,reactions){
+  const card=dialogCard(tr('Reactions')),byEmoji=new Map();
+  for(const r of reactions){
+    const id=r.own?'You':r.sender;
+    if(!byEmoji.has(r.text))byEmoji.set(r.text,new Map());
+    byEmoji.get(r.text).set(id,r.own?tr('You'):state[radio]?.nodes?.find(n=>n.id===r.sender)?.name||r.senderName||id);
+  }
+  for(const [emoji,names] of byEmoji)card.appendChild(node('p','reaction-sender',emoji+'  '+[...names.values()].join(', ')));
   dialogAction(card,tr('Close'),()=>el('dm-context').hidden=true);
 }
 function showPingOptions(radio,entry){

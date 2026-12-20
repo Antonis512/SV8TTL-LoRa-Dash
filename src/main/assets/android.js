@@ -76,11 +76,19 @@ function beginHistoryView(host,radio,peer,ch,entries){
   view.anchor=typeof stored==='number'?stored:entries.find(m=>m.unread&&!m.reaction)?.id||0;
   view.opened=!!(view.anchor||entries.length);
  }
+ view.newIds??=new Set();view.newReactions??=new Set();view.glow??=new Map();
+ // What was unread when the chat was opened stays marked as new while it stays open.
+ if(view.anchor&&!view.positioned)for(const m of entries)if(m.unread&&!m.own)view.newIds.add(m.id);
+ // Reactions to the user's own messages glow once when they come into view, also when they arrive live.
+ for(const m of entries)if(m.unread&&m.reaction)view.newReactions.add(m.id);
  const top=host.scrollTop;
  const newestOwn=entries.reduce((max,m)=>m.own&&!m.reaction?Math.max(max,m.id||0):max,0);
  const sent=view.rendered&&newestOwn>(view.newestOwn||0);
  view.newestOwn=newestOwn;
- const keep=!sent&&view.rendered&&host.scrollHeight-host.clientHeight-top>32;
+ // A reader left at the end stays there, also when a layout change above the chat shrank it
+ // (for example a highlighted channel list) without the reader moving.
+ const away=host.scrollHeight-host.clientHeight-top>32&&top!==view.endTop;
+ const keep=!sent&&view.rendered&&away;
  view.rendered=true;
  clear(host);
  host.onscroll=null;
@@ -89,18 +97,15 @@ function beginHistoryView(host,radio,peer,ch,entries){
 function finishHistoryView(host,context,radio,peer,ch,entries){
  const {view,top,keep,sent}=context;
  if(sent)view.positioned=true;
+ watchHistoryScroll(host,radio,peer,ch);
  const divider=host.querySelector('.unread-divider');
  if(view.anchor&&!view.positioned){
   if(divider){
    host.scrollTop+=divider.getBoundingClientRect().top-host.getBoundingClientRect().top-host.clientTop;
-   view.positioned=true;
-   const through=entries.reduce((max,m)=>Math.max(max,m.id||0),0);
-   const key=state[radio].key;
-   queueMicrotask(()=>{
-    if(activeTab!=='chat'||openHistory!==view)return;
-    if(peer)AndroidBridge.markDirectRead(key,peer,through);
-    else AndroidBridge.markChannelRead(key,ch,through);
-   });
+   view.positioned=true;view.endTop=host.scrollHeight-host.clientHeight-host.scrollTop<=32?host.scrollTop:undefined;
+   markHistoryRead(view,radio,peer,ch,entries);
+   updateNewMessageJump(host,view,entries,true);
+   requestAnimationFrame(()=>updateReactionGlow(host,view));
    return;
   }
   // The initial history contains only the latest page of each conversation.
@@ -110,9 +115,94 @@ function finishHistoryView(host,context,radio,peer,ch,entries){
  if(sent)requestAnimationFrame(()=>{
   if(activeTab==='chat'&&openHistory===view)host.scrollTop=host.scrollHeight;
  });
+ const atEnd=!keep&&!(view.anchor&&!view.positioned);
+ if(!keep)view.endTop=host.scrollTop;
+ // A message that arrives while the end of the chat is on screen has been seen.
+ if(atEnd)markHistoryRead(view,radio,peer,ch,entries);
+ updateNewMessageJump(host,view,entries,atEnd);
+ updateReactionGlow(host,view);
 }
-function insertUnreadDivider(host,view,entry){
- if(view.anchor&&entry.id===view.anchor)host.appendChild(node('div','unread-divider',tr('Unread messages')));
+function markHistoryRead(view,radio,peer,ch,entries){
+ if(!entries.some(m=>m.unread))return;
+ const through=entries.reduce((max,m)=>Math.max(max,m.id||0),0);
+ if(through<=(view.markedThrough||0))return;
+ view.markedThrough=through;
+ const key=state[radio].key;
+ queueMicrotask(()=>{
+  if(activeTab!=='chat'||openHistory!==view)return;
+  if(peer)AndroidBridge.markDirectRead(key,peer,through);
+  else AndroidBridge.markChannelRead(key,ch,through);
+ });
+}
+// The app went to the background: the next look at the chat starts from its first unread item again.
+window.onAppHidden=function(){openHistory=null;};
+function watchHistoryScroll(host,radio,peer,ch){
+ host._historyTarget={radio,peer,ch};
+ if(host._watchingHistory)return;
+ host._watchingHistory=true;
+ host.addEventListener('scroll',()=>{
+  const view=openHistory,target=host._historyTarget;
+  if(!view||activeTab!=='chat'||!target||!state?.[target.radio])return;
+  updateReactionGlow(host,view);
+  const atEnd=host.scrollHeight-host.clientHeight-host.scrollTop<=32;
+  view.endTop=atEnd?host.scrollTop:undefined;
+  if(!atEnd||(view.anchor&&!view.positioned))return;
+  const {radio,peer,ch}=target;
+  const entries=(peer?state[radio].directs?.[peer]:state[radio].chats?.[String(ch)])||[];
+  markHistoryRead(view,radio,peer,ch,entries);
+  updateNewMessageJump(host,view,entries,true);
+ },{passive:true});
+}
+function newMessageCountText(messages,reactions){
+ // Non-breaking spaces: a narrow chat wraps only at the middle dot, never inside "1 reaction".
+ const part=(n,one,many)=>(n+' '+tr(n===1?one:many)).replace(/ /g,'\u00a0');
+ if(messages&&reactions)return part(messages,'new message','new messages')+' · '+part(reactions,'reaction','reactions');
+ if(messages)return part(messages,'new message','new messages');
+ if(reactions)return part(reactions,'new reaction','new reactions');
+ return tr('Unread messages');
+}
+// Floating button for messages that arrive while the user reads further up.
+function updateNewMessageJump(host,view,entries,atEnd){
+ let jump=host._newJump;
+ const count=atEnd||activeTab!=='chat'?0:entries.filter(m=>m.unread&&!m.own&&!m.reaction).length;
+ if(!count){if(jump)jump.hidden=true;return;}
+ if(!jump){
+  jump=host._newJump=node('button','new-message-jump');jump.type='button';
+  jump.onclick=()=>{host.scrollTop=host.scrollHeight;};
+  host.parentElement.appendChild(jump);
+ }
+ jump.textContent='↓ '+count+' '+tr(count===1?'new message':'new messages');
+ jump.style.bottom=(host.parentElement.getBoundingClientRect().bottom-host.getBoundingClientRect().bottom+10)+'px';
+ jump.hidden=false;
+}
+// A new reaction glows green for 2 seconds once its message is on screen.
+function updateReactionGlow(host,view){
+ if(!view?.newReactions?.size)return;
+ const box=host.getBoundingClientRect(),now=performance.now();
+ for(const chip of host.querySelectorAll('.reaction-chip[data-reactions]')){
+  const ids=chip.dataset.reactions.split(',').map(Number).filter(id=>view.newReactions.has(id));
+  if(!ids.length)continue;
+  let start=ids.map(id=>view.glow.get(id)).find(t=>t!==undefined);
+  if(start===undefined){
+   const rect=chip.getBoundingClientRect();
+   if(activeTab!=='chat'||rect.bottom<=box.top||rect.top>=box.bottom)continue;
+   start=now;
+  }
+  for(const id of ids)if(!view.glow.has(id))view.glow.set(id,start);
+  const elapsed=now-start;
+  if(elapsed>=2000||chip.classList.contains('reaction-glow'))continue;
+  // Each update rebuilds the chat, so a rebuilt chip continues the glow where it was.
+  chip.style.animationDelay=-Math.round(elapsed)+'ms';
+  chip.classList.add('reaction-glow');
+ }
+}
+function insertUnreadDivider(host,view,entry,entries){
+ if(!view.anchor||entry.id!==view.anchor)return;
+ const fresh=(entries||[]).filter(m=>view.newIds?.has(m.id));
+ host.appendChild(node('div','unread-divider',newMessageCountText(fresh.filter(m=>!m.reaction).length,fresh.filter(m=>m.reaction).length)));
+}
+function markNewBubble(bubble,view,entry){
+ if(view?.newIds?.has(entry.id))bubble.classList.add('new-message');
 }
 function addHistoryLoader(host,radio,peer,ch,entries){
  const key=historyPageKey(radio,peer,ch),status=historyPages.get(key);
@@ -579,8 +669,9 @@ function renderDmScreen() {
   const orphans=orphanReactionGroups(radio,entries);
   for(const entry of entries) {
     if(entry.reaction){const group=orphans.get(entry);if(group)history.appendChild(orphanReactionBubble(radio,group,false));continue;}
-    insertUnreadDivider(history,context.view,entry);
+    insertUnreadDivider(history,context.view,entry,entries);
     const bubble=node('div','android-msg'+(entry.own?' own':''));
+    markNewBubble(bubble,context.view,entry);
     appendMessageMeta(bubble,radio,entry); 
     const body=node('div','body');
     if(!appendLocationPreview(body,messageIdentity(radio,entry)))appendLinkedText(body,entry.text);
@@ -909,8 +1000,9 @@ function renderChannelsScreen() {
   const orphans=orphanReactionGroups(network,entries);
   for (const entry of entries) {
     if(entry.reaction){const group=orphans.get(entry);if(group)messages.appendChild(orphanReactionBubble(network,group,true));continue;}
-    insertUnreadDivider(messages,context.view,entry);
+    insertUnreadDivider(messages,context.view,entry,entries);
     const bubble = node('div', 'android-msg' + (entry.own ? ' own' : ''));
+    markNewBubble(bubble,context.view,entry);
     appendMessageMeta(bubble,network,entry,true);
     const body = node('div', 'body');
     if(entry.replyId) {

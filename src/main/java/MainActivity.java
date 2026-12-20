@@ -583,6 +583,8 @@ public final class MainActivity extends Activity {
     }
     @Override protected void onStop() {
         visible=false;
+        // Show the "new messages" line again for whatever arrives while the app is away.
+        if(pageReady&&web!=null)web.evaluateJavascript("window.onAppHidden&&window.onAppHidden()",null);
         if(markLocationListener!=null)finishMarkLocation(null,"Phone position request stopped.");
         super.onStop();
     }
@@ -1364,12 +1366,15 @@ public final class MainActivity extends Activity {
                     if(reaction?chatStore.hasPacket("mt",device,packetId):
                             deduplicate&&chatStore.hasMessage("mt",device,peer.isEmpty()?channel:-1,peer,sender,text,receivedAt,false))return;
                     ChatEntry entry=new ChatEntry(sender,text,false,receivedAt);
-                    entry.receivedChannel=channel;entry.packetId=packetId;entry.replyId=replyId;entry.hops=hops;entry.reaction=reaction;entry.unread=!reaction;
+                    // Only a reaction to the user's own message is news worth a badge and a notification.
+                    String reactedTo=reaction?chatStore.ownMessageText("mt",device,replyId):null;
+                    entry.receivedChannel=channel;entry.packetId=packetId;entry.replyId=replyId;entry.hops=hops;entry.reaction=reaction;entry.unread=!reaction||reactedTo!=null;
                     android.database.sqlite.SQLiteDatabase db=chatStore.getWritableDatabase();db.beginTransactionNonExclusive();
                     try {
                         if(reaction){
                             entry.id=chatStore.save("mt",device,peer.isEmpty()?channel:-1,sender,text,entry.time,receivedAt,false,"",peer);
                             chatStore.setReferences(entry.id,packetId,replyId);chatStore.setReaction(entry.id,true);
+                            if(entry.unread)chatStore.setUnread(entry.id,true);
                         }else{
                             entry.id=chatStore.saveIncoming("mt",device,peer.isEmpty()?channel:-1,sender,text,entry.time,receivedAt,peer,hops,packetId,replyId,entry.paths);
                             if(!peer.isEmpty())chatStore.heard("mt",device,peer,receivedAt,"");
@@ -1382,8 +1387,8 @@ public final class MainActivity extends Activity {
                         else directs.computeIfAbsent(peer,ignored->new ArrayList<>()).add(entry);
                         persistentIncoming(this,channel,peer,entry,startup);
                         if(!reaction){saveIncomingShape(peer.isEmpty()?channel:-1,sender,text,receivedAt);saveIncomingDelete(peer.isEmpty()?channel:-1,sender,text);saveIncomingMecp(peer.isEmpty()?channel:-1,sender,text,receivedAt);}
-                        if(!reaction){
-                            unread=true;showMessageNotification(this,sender,text);
+                        if(entry.unread){
+                            unread=true;showMessageNotification(this,sender,reaction?reactionNotice(text,reactedTo):text);
                             if(!notificationsSilenced("mt",sender))messageSound(peer.isEmpty()?"mt":"dm",startup);
                         }
                         publishRadioUpdate();
@@ -2272,6 +2277,10 @@ public final class MainActivity extends Activity {
         if(matches>0)return matches==1?match:"";
         int separator=text.indexOf(": ");
         return separator>0?"heard-name:"+text.substring(0,separator):"";
+    }
+    private String reactionNotice(String emoji,String original){
+        String quoted=original.length()>60?original.substring(0,57)+"…":original;
+        return emoji+" "+ui("reacted to your message:")+" "+quoted;
     }
     private void showMessageNotification(RadioSession s, String sender, String text) {
         if (visible || closing || notificationsSilenced(s.meshcore?"mc":"mt",notificationSender(s,sender,text)) || !backgroundMessagesAllowed()) return;
@@ -3507,7 +3516,8 @@ public final class MainActivity extends Activity {
     }
     private void markDirectRead(String radio,String peer,long through) {
         RadioSession s=session(radio);
-        if(s==null || s.ownId.isEmpty() || peer==null) return;
+        // A WebView left on a chat keeps rendering while the app is in the background; that is not reading.
+        if(s==null || s.ownId.isEmpty() || peer==null || !visible) return;
         chatStore.markDirectRead(s.meshcore?"mc":"mt",s.ownId,peer,through);
         s.readThrough.put("d:"+peer,Math.max(through,s.readThrough.getOrDefault("d:"+peer,0L)));
         List<ChatEntry> history=s.directs.get(peer);
@@ -3516,7 +3526,7 @@ public final class MainActivity extends Activity {
     }
     private void markChannelRead(String radio,int channel,long through) {
         RadioSession s=session(radio);
-        if(s==null || s.ownId.isEmpty()) return;
+        if(s==null || s.ownId.isEmpty() || !visible) return;
         chatStore.markChannelRead(s.meshcore?"mc":"mt",s.ownId,channel,through);
         s.readThrough.put("c:"+channel,Math.max(through,s.readThrough.getOrDefault("c:"+channel,0L)));
         List<ChatEntry> history=s.chats.get(channel);

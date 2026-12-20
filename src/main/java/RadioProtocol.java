@@ -119,6 +119,17 @@ final class MeshtasticProtocol implements RadioProtocol {
     private final java.util.Set<Long> configNodeIds=new java.util.HashSet<>();
     private final java.util.Set<Integer> configChannelIds=new java.util.HashSet<>();
     MeshtasticProtocol() { this(()->System.nanoTime()/1000000); }
+    // Like the official app, give the radio the phone's time once loaded. A node without GPS has no clock
+    // after a restart, and then stamps received messages with no time ("Time unavailable").
+    private boolean timePending;
+    java.util.function.LongSupplier wallClock=()->System.currentTimeMillis()/1000;
+    /** AdminMessage set_time_only (43) to our own radio; the phone needs no admin session key for it. */
+    byte[] setTime(long seconds){
+        byte[] admin=new ProtoWire.Writer().fixed32(43,seconds).build();
+        byte[] data=new ProtoWire.Writer().varint(1,6).bytes(2,admin).build();
+        long id=Integer.toUnsignedLong(random.nextInt());if(id==0)id=1;
+        return new ProtoWire.Writer().bytes(1,new ProtoWire.Writer().fixed32(2,myNode).bytes(4,data).fixed32(6,id).build()).build();
+    }
     private final ChannelAdmin channelAdmin;
     private final FavoriteAdmin favoriteAdmin;
     private final LoRaSettingsAdmin loraAdmin;
@@ -153,12 +164,13 @@ final class MeshtasticProtocol implements RadioProtocol {
     @Override public ChannelAdmin channelAdmin(){return channelAdmin;}
     @Override public byte[] nextCommand(){if(connectivityAdmin.blocked())return connectivityAdmin.next();if(loraAdmin.blocked())return loraAdmin.next();byte[] next=favoriteAdmin.next();return next!=null?next:channelAdmin.next();}
     MeshtasticProtocol(java.util.function.LongSupplier clock) { this.clock=clock;channelAdmin=new ChannelAdmin(false,clock);favoriteAdmin=new FavoriteAdmin(false,clock);loraAdmin=new LoRaSettingsAdmin(false,clock);connectivityAdmin=new ConnectivityAdmin(false,clock); }
-    @Override public void cancelAll() { configuring=false;configNonce=0;configStage=0;channelAdmin.reset();favoriteAdmin.reset();loraAdmin.reset();connectivityAdmin.reset(); }
+    @Override public void cancelAll() { configuring=false;configNonce=0;configStage=0;timePending=false;channelAdmin.reset();favoriteAdmin.reset();loraAdmin.reset();connectivityAdmin.reset(); }
     @Override public byte[] poll(Events events) {
         if(connectivityAdmin.blocked())return connectivityAdmin.poll(events);
         if(loraAdmin.blocked())return loraAdmin.poll(events);
         if(favoriteAdmin.active())return favoriteAdmin.poll(events);
         if(channelAdmin.active())return channelAdmin.poll(events);
+        if(timePending&&!configuring){timePending=false;if(myNode!=0)return setTime(wallClock.getAsLong());}
         long now=clock.getAsLong();
         if(configuring&&configStage==2&&now>=nextStageAt) {
             configStage=3;nextStageAt=now+100;
@@ -393,7 +405,7 @@ final class MeshtasticProtocol implements RadioProtocol {
                         configStage=2;configNonce=0;nextStageAt=clock.getAsLong()+100;
                         events.loadingProgress("Loading nodes",configNodes,configChannels);
                     } else if(configuring&&completed==configNonce&&configStage==4) {
-                        configuring=false;configNonce=0;configStage=0;
+                        configuring=false;configNonce=0;configStage=0;timePending=true;
                         events.status("Meshtastic node list received; saving…");events.syncComplete();
                     }
                 }

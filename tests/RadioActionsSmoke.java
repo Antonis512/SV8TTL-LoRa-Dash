@@ -24,6 +24,11 @@ public final class RadioActionsSmoke {
         byte[] data=new ProtoWire.Writer().varint(1,port).bytes(2,body).fixed32(6,request).build();
         return new ProtoWire.Writer().bytes(2,new ProtoWire.Writer().fixed32(1,from).fixed32(2,0x12345678L).bytes(4,data).build()).build();
     }
+    static int sentHops(byte[] toRadio) {
+        ProtoWire.Reader wrapper=new ProtoWire.Reader(toRadio);wrapper.next();ProtoWire.Reader mesh=new ProtoWire.Reader(wrapper.bytes());int hops=-1;
+        while(mesh.next()) {if(mesh.field==9) hops=(int)mesh.number();else mesh.skip();}
+        return hops;
+    }
     static void le(byte[] target,int offset,long value) {for(int i=0;i<4;i++)target[offset+i]=(byte)(value>>(i*8));}
     static byte[] packedInts(int... values) {
         ByteArrayOutputStream out=new ByteArrayOutputStream();
@@ -95,6 +100,12 @@ public final class RadioActionsSmoke {
         check(deliveries.get(4).contains("Duty-cycle"),"Delivery reason decoding");
         int count=deliveries.size(); mt.receive(packet(0x12345678L,0,5,new byte[0]),events);
         check(deliveries.size()==count,"Uncorrelated ack ignored");
+        // Sends use the radio's own hop limit (up to 7), like the official app; 3 until the config is known.
+        MeshtasticProtocol hopsRadio=new MeshtasticProtocol();
+        check(sentHops(hopsRadio.nodeCommand("dm","!abcdef12","hi",0))==3,"Default hop limit before config");
+        hopsRadio.receive(new ProtoWire.Writer().bytes(5,new ProtoWire.Writer().bytes(6,new ProtoWire.Writer().varint(1,1).varint(8,7).build()).build()).build(),events);
+        check(sentHops(hopsRadio.nodeCommand("dm","!abcdef12","hi",0))==7,"DM uses the radio's hop limit");
+        check(sentHops(hopsRadio.sendChannel(0,"hi"))==7,"Channel message uses the radio's hop limit");
         // After a reconnect a fresh protocol no longer knows the DM; the recipient's queued ACK must still be reported.
         MeshtasticProtocol reconnected=new MeshtasticProtocol();
         reconnected.receive(new ProtoWire.Writer().bytes(3,new ProtoWire.Writer().varint(1,0x12345678L).build()).build(),events);

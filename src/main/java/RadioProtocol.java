@@ -22,6 +22,8 @@ interface RadioProtocol {
         void channel(int index, String name);
         void sendResult(boolean accepted, String detail);
         default void delivery(long requestId, String state) {}
+        /** A recipient's ACK for a DM this protocol instance no longer tracks (sent before a reconnect or app restart). */
+        default void lateRecipientAck(long requestId, String recipient) {}
         default void trace(TraceResult result) {}
         default void nodeReply(long requestId,String status,String... values) {}
         default void signalQuality(long requestId,String target,String result) {}
@@ -838,6 +840,8 @@ final class MeshtasticProtocol implements RadioProtocol {
             Long target=messageTargets.get(requestId);
             if(target!=null) events.delivery(requestId,error!=0?"failed: "+routingError(error):
                     target==0xffffffffL?"delivered_mesh":from==target?"delivered":"relayed");
+            // The radio holds packets for the phone while it is away, so a recipient's ACK can arrive after a reconnect.
+            else if(error==0&&myNode!=0&&from!=myNode&&to==myNode) events.lateRecipientAck(requestId,sender);
             if(error!=0 && traceTargets.containsKey(requestId)) {
                 String traceTarget=traceTargets.remove(requestId);
                 events.trace(new TraceResult(requestId,traceTarget,new java.util.ArrayList<>(),new java.util.ArrayList<>(),

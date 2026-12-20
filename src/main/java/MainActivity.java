@@ -1361,8 +1361,8 @@ public final class MainActivity extends Activity {
             long arrival=System.currentTimeMillis()/1000;
             radioWorker.execute(()->{
                 if(generation!=attempt)return;
-                // No radio time (often a Store & Forward replay): use the phone's, and never sort a reply before its message.
-                long receivedAt=MessageTime.incoming(heardAt,arrival,replyId==0?0:chatStore.packetTime("mt",device,replyId));
+                // No radio time (often a Store & Forward replay) or a radio clock that is off: use the phone's; never sort a reply before its message.
+                long receivedAt=MessageTime.incoming(heardAt,arrival,replyId==0?0:chatStore.packetTime("mt",device,replyId),!startup);
                 try {
                     if(reaction?chatStore.hasPacket("mt",device,packetId):
                             deduplicate&&chatStore.hasMessage("mt",device,peer.isEmpty()?channel:-1,peer,sender,text,heardAt,false)||chatStore.hasIncomingPacket("mt",device,sender,packetId))return;

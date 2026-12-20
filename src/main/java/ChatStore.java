@@ -37,7 +37,7 @@ final class ChatStore extends SQLiteOpenHelper {
         final String name;
         SavedChannel(int index, String name) { this.index=index; this.name=name; }
     }
-    ChatStore(Context context) { super(context, "chat-history.db", null, 27); setWriteAheadLoggingEnabled(true); }
+    ChatStore(Context context) { super(context, "chat-history.db", null, 28); setWriteAheadLoggingEnabled(true); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, radio TEXT NOT NULL, " +
                 "node_id TEXT NOT NULL DEFAULT '', channel INTEGER NOT NULL, sender TEXT NOT NULL, " +
@@ -175,6 +175,24 @@ final class ChatStore extends SQLiteOpenHelper {
         if(oldVersion<25)addRadioNameFreshness(db);
         if(oldVersion<26)addMapItemMeta(db);
         if(oldVersion<27)repairUntimedReplays(db);
+        if(oldVersion<28)repairMeshCoreTimes(db);
+    }
+    /**
+     * MeshCore messages were saved under the sender's clock. A sender without a set clock put them before
+     * 2020 (start of history) or ahead of the phone (stuck at the end). Rows are saved in arrival order,
+     * so the latest real time saved before such a row is the best guess for when it arrived.
+     */
+    private void repairMeshCoreTimes(SQLiteDatabase db) {
+        long now=System.currentTimeMillis()/1000;
+        String before="(SELECT MAX(b.received_at) FROM messages b WHERE b.radio=messages.radio AND b.node_id=messages.node_id AND b.id<messages.id "+
+                "AND b.received_at>="+MessageTime.EARLIEST+" AND b.received_at<="+now+")";
+        db.execSQL("UPDATE messages SET received_at=COALESCE("+before+","+now+") WHERE radio='mc' AND own=0 "+
+                "AND (received_at<"+MessageTime.EARLIEST+" OR received_at>"+(now+MessageTime.LIVE_SKEW)+")");
+    }
+    /** The newest message time among the latest saved messages of this radio, never later than now; 0 when none. */
+    long latestMessageTime(String radio,String nodeId,long now) {
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT MAX(received_at) FROM (SELECT received_at FROM messages WHERE radio=? AND node_id=? "+
+                "AND received_at<=? ORDER BY id DESC LIMIT 200)",new String[]{radio,nodeId,Long.toString(now)})){return c.moveToFirst()?c.getLong(0):0;}
     }
     private void createPacketIndex(SQLiteDatabase db) {
         db.execSQL("CREATE INDEX IF NOT EXISTS messages_packet ON messages(radio,node_id,packet_id)");

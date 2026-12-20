@@ -30,4 +30,23 @@ final class MessageTime {
         long at = trusted ? heardAt : phoneNow;
         return known(repliedAt) && repliedAt > at ? repliedAt : at;
     }
+
+    /**
+     * MeshCore messages carry the SENDER's clock, and many nodes, repeaters and room servers never get
+     * their clock set. A time before 2020 or ahead of the phone is never real. A message that arrives
+     * while connected is seconds old, so a sender time far from the phone's means the sender's clock is
+     * wrong. A message the radio queued while the phone was away cannot be older than the newest message
+     * saved before this connection.
+     * @param senderAt    the sender's timestamp in seconds
+     * @param phoneNow    the phone's clock in seconds, when the app got the message
+     * @param live        true once the radio's queued messages have been loaded
+     * @param queuedSince the newest message time saved for this radio before this connection, 0 when unknown
+     *                    (pass 0 for room server history, which is old on purpose)
+     */
+    static long meshcore(long senderAt, long phoneNow, boolean live, long queuedSince) {
+        if (!known(senderAt) || senderAt > phoneNow + LIVE_SKEW) return phoneNow;
+        if (live && Math.abs(senderAt - phoneNow) > LIVE_SKEW) return phoneNow;
+        if (!live && known(queuedSince) && senderAt < queuedSince - LIVE_SKEW) return phoneNow;
+        return senderAt;
+    }
 }

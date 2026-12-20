@@ -830,6 +830,17 @@ public final class MainActivity extends Activity {
                 entry.delivery=status; chatStore.setDelivery(entry.id,status); persistentResult(entry,meshcore);publishRadioUpdate();
             });
         }
+        @Override public void lateRecipientAck(long token,String recipient) {
+            int currentGeneration=generation;
+            main.post(() -> {
+                if(generation!=currentGeneration||meshcore||chatStore==null) return;
+                if(trackedMessages.containsKey(token)) {delivery(token,"delivered");return;}
+                long id=chatStore.markLateDelivered(ownId,recipient,token); if(id<0) return;
+                for(ChatEntry entry:directs.getOrDefault(recipient,java.util.Collections.emptyList()))
+                    if(entry.id==id) entry.delivery="delivered";
+                publishRadioUpdate();
+            });
+        }
         final Map<String,JSONArray> pendingPaths=new java.util.LinkedHashMap<>();
         String pathKey(int channel,long stamp,String text) {return channel+":"+stamp+":"+text;}
         JSONObject pathRecord(String[] hashes,int snr,int rssi) {

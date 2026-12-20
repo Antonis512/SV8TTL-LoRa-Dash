@@ -22,6 +22,8 @@ interface RadioProtocol {
         void channel(int index, String name);
         void sendResult(boolean accepted, String detail);
         default void delivery(long requestId, String state) {}
+        /** A recipient's ACK for a DM this protocol instance no longer tracks (sent before a reconnect or app restart). */
+        default void lateRecipientAck(long requestId, String recipient) {}
         default void trace(TraceResult result) {}
         default void nodeReply(long requestId,String status,String... values) {}
         default void signalQuality(long requestId,String target,String result) {}
@@ -194,6 +196,10 @@ final class MeshtasticProtocol implements RadioProtocol {
         events.loadingProgress(configStage==1?"Loading configuration":"Loading nodes",configNodes,configChannels);
     }
     private long myNode, lastId;
+    /** The radio's own LoRa hop limit (Config.lora.hop_limit); 0 until the config is read. */
+    private int hopLimit;
+    /** Hops for packets we send: the radio's setting like the official app, or Meshtastic's default 3 until it is known. */
+    int sendHops() { return hopLimit>=1&&hopLimit<=7?hopLimit:3; }
     private boolean receivedLocalStats;
     private Float channelUtilization, airUtilTx;
 
@@ -306,7 +312,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         long packetId=newId();
         rememberMessage(packetId,destination);
         byte[] packet=new ProtoWire.Writer().fixed32(2,destination).varint(3,channel).bytes(4,data)
-                .fixed32(6,packetId).varint(9,3).varint(10,1).build();
+                .fixed32(6,packetId).varint(9,sendHops()).varint(10,1).build();
         return new ProtoWire.Writer().bytes(1,packet).build();
     }
     /** A raw data packet on a Meshtastic port (used for CoT on port 257), to a channel or one node. */
@@ -321,7 +327,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         byte[] data=new ProtoWire.Writer().varint(1,port).bytes(2,payload).build();
         long packetId=newId();
         byte[] packet=new ProtoWire.Writer().fixed32(2,destination).varint(3,channel).bytes(4,data)
-                .fixed32(6,packetId).varint(9,3).build();
+                .fixed32(6,packetId).varint(9,sendHops()).build();
         return new ProtoWire.Writer().bytes(1,packet).build();
     }
     @Override public byte[] sendChannelReply(int channel,String text,long replyId) {
@@ -335,7 +341,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         rememberMessage(id,0xffffffffL);
         byte[] packet = new ProtoWire.Writer()
                 .fixed32(2, 0xffffffffL).varint(3, channel).bytes(4, data)
-                .fixed32(6, id).varint(9, 3).varint(10,1).build();
+                .fixed32(6, id).varint(9, sendHops()).varint(10,1).build();
         return new ProtoWire.Writer().bytes(1, packet).build();
     }
 
@@ -346,7 +352,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         long destination=peer.isEmpty()?0xffffffffL:Long.parseUnsignedLong(peer.substring(1),16);
         byte[] data=new ProtoWire.Writer().varint(1,1).bytes(2,number.getBytes(StandardCharsets.UTF_8)).fixed32(7,replyId).fixed32(8,1).build();
         long id=newId();rememberMessage(id,destination);
-        byte[] packet=new ProtoWire.Writer().fixed32(2,destination).varint(3,channel).bytes(4,data).fixed32(6,id).varint(9,3).varint(10,1).build();
+        byte[] packet=new ProtoWire.Writer().fixed32(2,destination).varint(3,channel).bytes(4,data).fixed32(6,id).varint(9,sendHops()).varint(10,1).build();
         return new ProtoWire.Writer().bytes(1,packet).build();
     }
     @Override public byte[] nodeCommand(String action, String id, String text, int channel) {
@@ -378,7 +384,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         if(port==3||port==4)nodeRequests.put(requestId,port+":"+id.toLowerCase(java.util.Locale.ROOT));
         byte[] packet = new ProtoWire.Writer().fixed32(2, destination)
                 .varint(3, channel).bytes(4, data).fixed32(6, requestId)
-                .varint(9, 3).varint(10, 1).build();
+                .varint(9, sendHops()).varint(10, 1).build();
         return new ProtoWire.Writer().bytes(1, packet).build();
     }
 
@@ -433,6 +439,7 @@ final class MeshtasticProtocol implements RadioProtocol {
                 else if(lora.field==3)bw=(int)lora.number();
                 else if(lora.field==4)sf=(int)lora.number();
                 else if(lora.field==5)cr=(int)lora.number();
+                else if(lora.field==8)hopLimit=(int)lora.number();
                 else lora.skip();
             }
             if(usePreset){String[] names={"Long Fast","Long Slow","Very Long Slow","Medium Slow","Medium Fast","Short Slow","Short Fast","Long Moderate","Short Turbo","Long Turbo","Lite Fast","Lite Slow","Narrow Fast","Narrow Slow","Tiny Fast","Tiny Slow","Medium Turbo"};
@@ -850,6 +857,8 @@ final class MeshtasticProtocol implements RadioProtocol {
             Long target=messageTargets.get(requestId);
             if(target!=null) events.delivery(requestId,error!=0?"failed: "+routingError(error):
                     target==0xffffffffL?"delivered_mesh":from==target?"delivered":"relayed");
+            // The radio holds packets for the phone while it is away, so a recipient's ACK can arrive after a reconnect.
+            else if(error==0&&myNode!=0&&from!=myNode&&to==myNode) events.lateRecipientAck(requestId,sender);
             if(error!=0 && traceTargets.containsKey(requestId)) {
                 String traceTarget=traceTargets.remove(requestId);
                 events.trace(new TraceResult(requestId,traceTarget,new java.util.ArrayList<>(),new java.util.ArrayList<>(),

@@ -143,18 +143,18 @@ const {pathToFileURL}=require('node:url');const path=require('node:path');
     onHistoryPage('device1','',1,start===5?100:5);
    },start);
   }
-  async function checkDivider(host,text){
+  async function checkDivider(host,text,count){
    const divider=page.locator(host+' .unread-divider');
-   assert.equal(await divider.textContent(),'Unread messages');
+   assert.equal((await divider.textContent()).replace(/\u00a0/g,' '),count);
    assert.equal(await divider.evaluate(e=>e.nextElementSibling.querySelector('.body').textContent),text);
    assert.ok(await divider.evaluate(e=>Math.abs(e.getBoundingClientRect().top-e.parentElement.getBoundingClientRect().top)<12));
   }
-  await checkDivider('#chat-messages','Message 3');
+  await checkDivider('#chat-messages','Message 3','203 new messages');
   assert.deepEqual(await page.evaluate(()=>calls.filter(c=>c[0]==='markChannelRead').at(-1)),['markChannelRead','device1',1,205]);
   await page.evaluate(()=>{delete fixture.left.historyUnread['c:1'];onRadioState(fixture);});
-  await checkDivider('#chat-messages','Message 3');
+  await checkDivider('#chat-messages','Message 3','203 new messages');
   await page.evaluate(()=>selectDmPeer('left','!abcdef12'));
-  await checkDivider('#dm-chat-history','Message 7');
+  await checkDivider('#dm-chat-history','Message 7','38 new messages');
   assert.deepEqual(await page.evaluate(()=>calls.filter(c=>c[0]==='markDirectRead').at(-1)),['markDirectRead','device1','!abcdef12',40]);
   assert.deepEqual(errors,[]);console.log('Multi-device Chat and My Nodes layout/config ordering passed.');
  }finally{await browser.close();}

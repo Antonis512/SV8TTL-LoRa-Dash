@@ -437,6 +437,14 @@ button.reaction-chip { color:var(--text); cursor:pointer; font:inherit; }
 
 .unread-divider { display:flex; flex:none; align-items:center; gap:.6em; align-self:stretch; color:var(--accent, #7dbaff); font-weight:600; font-size:.85em; }
 .unread-divider::before, .unread-divider::after { content:""; flex:1; border-top:1px solid currentColor; }
+.unread-divider { text-align:center; }
+.unread-divider::before, .unread-divider::after { min-width:12px; }
+.android-msg.new-message { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+#channels-center, #dm-center { position: relative; }
+.new-message-jump { position: absolute; right: 10px; z-index: 5; border: 1px solid var(--accent); border-radius: 16px; background: var(--accent-dim); color: var(--accent); font: inherit; font-size: 12px; font-weight: 600; padding: 6px 12px; box-shadow: 0 2px 6px #0008; white-space: nowrap; }
+.new-message-jump[hidden] { display: none; }
+.reaction-chip.reaction-glow { animation: reaction-glow 2s ease-out forwards; }
+@keyframes reaction-glow { from { border-color: #39ff88; box-shadow: 0 0 0 1px #39ff88, 0 0 12px #39ff88; } to { border-color: var(--border); box-shadow: none; } }
 body.member-mode #tab-chat > :not(#member-chat),body.member-mode #bottom-nav button:not([data-tab="chat"]):not([data-tab="settings"]),body.member-mode #settings-home h2,body.member-mode #settings-home button:not(#member-config-button):not(#config-connect-all){display:none!important}
 #member-chat{flex:1;min-height:0;min-width:0;padding:4px 6px;display:flex;flex-direction:column;gap:4px;overflow:hidden;font-size:12px;line-height:1.25}
 #member-controls{max-height:45%;overflow:auto;flex:0 1 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 6px}

@@ -2420,5 +2420,13 @@
   "Logging in to": "Σύνδεση στο",
   "No login reply from": "Καμία απάντηση σύνδεσης από το",
   "within": "εντός",
-  "seconds. Check the password and that the room is in range.": "δευτερολέπτων. Ελέγξτε τον κωδικό και ότι το δωμάτιο είναι εντός εμβέλειας."
+  "seconds. Check the password and that the room is in range.": "δευτερολέπτων. Ελέγξτε τον κωδικό και ότι το δωμάτιο είναι εντός εμβέλειας.",
+  "new message": "νέο μήνυμα",
+  "new messages": "νέα μηνύματα",
+  "new reaction": "νέα αντίδραση",
+  "new reactions": "νέες αντιδράσεις",
+  "reaction": "αντίδραση",
+  "reactions": "αντιδράσεις",
+  "Reactions": "Αντιδράσεις",
+  "reacted to your message:": "αντέδρασε στο μήνυμά σας:"
 }

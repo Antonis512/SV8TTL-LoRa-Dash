@@ -398,6 +398,11 @@ final class ChatStore extends SQLiteOpenHelper {
         if(packetId==0)return false;
         try(Cursor c=getReadableDatabase().rawQuery("SELECT id FROM messages WHERE radio=? AND node_id=? AND packet_id=? LIMIT 1",new String[]{radio,nodeId,Long.toString(packetId)})){return c.moveToFirst();}
     }
+    /** Text of the user's own message with this packet id, or null when the packet is not one of ours. */
+    String ownMessageText(String radio,String nodeId,long packetId) {
+        if(packetId==0)return null;
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT body FROM messages WHERE radio=? AND node_id=? AND packet_id=? AND own=1 AND reaction=0 LIMIT 1",new String[]{radio,nodeId,Long.toString(packetId)})){return c.moveToFirst()?c.getString(0):null;}
+    }
     void setReferences(long id,long packetId,long replyId) {
         ContentValues v=new ContentValues();v.put("packet_id",packetId);v.put("reply_id",replyId);
         getWritableDatabase().update("messages",v,"id=?",new String[]{Long.toString(id)});
@@ -603,15 +608,24 @@ final class ChatStore extends SQLiteOpenHelper {
         }
     }
     java.util.Map<String,Long> unreadConversations(String radio,String nodeId) {
+        // The first unread item of each conversation, in history order (timestamps can be backdated by the radio).
+        // An unread reaction (only reactions to the user's own messages are unread) points at the message it reacts to.
         java.util.Map<String,Long> result=new java.util.HashMap<>();
-        // Match the history ordering, including equal timestamps and backdated radio packets.
-        String sql="SELECT m.peer,m.channel,(SELECT u.id FROM messages u WHERE u.radio=m.radio AND u.node_id=m.node_id "+
-                "AND u.peer=m.peer AND (m.peer<>'' OR u.channel=m.channel) AND u.unread=1 AND u.reaction=0 "+
-                "ORDER BY u.received_at,u.id LIMIT 1) FROM messages m WHERE m.radio=? AND m.node_id=? AND m.unread=1 AND m.reaction=0 "+
-                "GROUP BY m.peer,CASE WHEN m.peer='' THEN m.channel ELSE -1 END";
-        try(Cursor c=getReadableDatabase().rawQuery(sql,new String[]{radio,nodeId})) {
-            while(c.moveToNext())result.put(c.getString(0).isEmpty()?"c:"+c.getInt(1):"d:"+c.getString(0),c.getLong(2));
-        }return result;
+        java.util.Map<String,Long> firstAt=new java.util.HashMap<>();
+        String[] queries={
+            "SELECT peer,channel,id,received_at FROM messages WHERE radio=? AND node_id=? AND unread=1 AND reaction=0",
+            "SELECT t.peer,t.channel,t.id,t.received_at FROM messages u JOIN messages t ON t.radio=u.radio AND t.node_id=u.node_id "+
+                "AND t.packet_id=u.reply_id AND t.peer=u.peer AND t.reaction=0 AND (u.peer<>'' OR t.channel=u.channel) "+
+                "WHERE u.radio=? AND u.node_id=? AND u.unread=1 AND u.reaction=1 AND u.reply_id<>0"};
+        for(String sql:queries)try(Cursor c=getReadableDatabase().rawQuery(sql,new String[]{radio,nodeId})) {
+            while(c.moveToNext()) {
+                String key=c.getString(0).isEmpty()?"c:"+c.getInt(1):"d:"+c.getString(0);
+                long id=c.getLong(2),at=c.getLong(3);
+                Long prior=result.get(key),priorAt=firstAt.get(key);
+                if(prior==null||at<priorAt||(at==priorAt&&id<prior)){result.put(key,id);firstAt.put(key,at);}
+            }
+        }
+        return result;
     }
     void saveRadio(String radio, String id, String name, String address) {
         KnownRadio prior=getRadio(radio,id);

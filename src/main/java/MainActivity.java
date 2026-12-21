@@ -1414,6 +1414,10 @@ public final class MainActivity extends Activity {
         // PhoneAPI packets may arrive while the node transaction is installing.
         // Serialize their deduplication + persistence with that transaction, never wait on SQLite on main.
         private void saveMtIncoming(int channel,String sender,String peer,String text,long heardAt,int hops,long packetId,long replyId,boolean reaction) {
+            saveMtIncoming(channel,sender,peer,text,heardAt,hops,packetId,replyId,reaction,false);
+        }
+        /** storeForward: a Store & Forward replay; it gets a "Via S&F" mark and a debug log line saying whether it was new. */
+        private void saveMtIncoming(int channel,String sender,String peer,String text,long heardAt,int hops,long packetId,long replyId,boolean reaction,boolean storeForward) {
             int attempt=generation;String device=ownId;boolean startup=loading;boolean deduplicate=heardAt>0||loading;
             long arrival=System.currentTimeMillis()/1000;
             radioWorker.execute(()->{
@@ -1422,7 +1426,10 @@ public final class MainActivity extends Activity {
                 long receivedAt=MessageTime.incoming(heardAt,arrival,replyId==0?0:chatStore.packetTime("mt",device,replyId),!startup);
                 try {
                     if(reaction?chatStore.hasPacket("mt",device,packetId):
-                            deduplicate&&chatStore.hasMessage("mt",device,peer.isEmpty()?channel:-1,peer,sender,text,heardAt,false)||chatStore.hasIncomingPacket("mt",device,sender,packetId))return;
+                            deduplicate&&chatStore.hasMessage("mt",device,peer.isEmpty()?channel:-1,peer,sender,text,heardAt,false)||chatStore.hasIncomingPacket("mt",device,sender,packetId)){
+                        if(storeForward)debug("S&F replay from "+sender+" to "+(peer.isEmpty()?"channel "+channel:"DM")+": already in chat");
+                        return;
+                    }
                     ChatEntry entry=new ChatEntry(sender,text,false,receivedAt);
                     // Only a reaction to the user's own message is news worth a badge and a notification.
                     String reactedTo=reaction?chatStore.ownMessageText("mt",device,replyId):null;
@@ -1435,10 +1442,12 @@ public final class MainActivity extends Activity {
                             if(entry.unread)chatStore.setUnread(entry.id,true);
                         }else{
                             entry.id=chatStore.saveIncoming("mt",device,peer.isEmpty()?channel:-1,sender,text,entry.time,receivedAt,peer,hops,packetId,replyId,entry.paths);
+                            if(storeForward){entry.via="sf";chatStore.setVia(entry.id,"sf");}
                             if(!peer.isEmpty())chatStore.heard("mt",device,peer,receivedAt,"");
                         }
                         db.setTransactionSuccessful();
                     }finally{db.endTransaction();}
+                    if(storeForward)debug("S&F replay from "+sender+" to "+(peer.isEmpty()?"channel "+channel:"DM")+": shown");
                     main.post(()->{
                         if(closing||generation!=attempt||!device.equals(ownId))return;
                         if(peer.isEmpty())chats.computeIfAbsent(channel,ignored->new ArrayList<>()).add(entry);
@@ -1511,6 +1520,14 @@ public final class MainActivity extends Activity {
             main.post(()->{if(generation==currentGeneration) showAdvertResult(this,text,success);});
         }
         @Override public void message(int channel,String sender,String text,long receivedAt,int hops) {channelMessage(channel,sender,text,receivedAt,hops,0,0);}
+        @Override public void storeForwardText(int channel,String sender,boolean direct,String text,long receivedAt,int hops,long packetId,long replyId) {
+            if(meshcore){RadioProtocol.Events.super.storeForwardText(channel,sender,direct,text,receivedAt,hops,packetId,replyId);return;}
+            int currentGeneration = generation;
+            main.post(() -> {
+                if (generation != currentGeneration || ownId.isEmpty()) return;
+                saveMtIncoming(channel,sender,direct?sender:"",text,receivedAt,hops,packetId,replyId,false,true);
+            });
+        }
         @Override public void channelMessage(int channel, String sender, String text, long receivedAt, int hops,long packetId,long replyId) {
             int currentGeneration = generation;
             main.post(() -> {
@@ -2119,6 +2136,7 @@ public final class MainActivity extends Activity {
         String delivery;
         String paths="[]";
         boolean unread;
+        String via="";
         int hops=-1, heardRepeats=-1;
         ChatEntry(String sender, String text, boolean own) {
             this(sender,text,own,System.currentTimeMillis()/1000);
@@ -2131,7 +2149,7 @@ public final class MainActivity extends Activity {
         }
         ChatEntry(ChatStore.Message saved) {
             reaction=saved.reaction;id = saved.id; packetId=saved.packetId;replyId=saved.replyId; sender = saved.sender; text = saved.text; time = displayTime(saved.receivedAt);
-            receivedAt = saved.receivedAt; own = saved.own; delivery = saved.delivery; unread=saved.unread; hops=saved.hops; heardRepeats=saved.heardRepeats;paths=saved.paths;
+            receivedAt = saved.receivedAt; own = saved.own; delivery = saved.delivery; unread=saved.unread; hops=saved.hops; heardRepeats=saved.heardRepeats;paths=saved.paths;via=saved.via;
         }
     }
 
@@ -2908,7 +2926,7 @@ public final class MainActivity extends Activity {
                     messages.put(new JSONObject()
                         .put("id",m.id).put("sender",m.sender).put("text",m.text).put("time",displayTime(m.receivedAt))
                         .put("receivedAt",m.receivedAt).put("own",m.own).put("delivery",m.delivery).put("peer",m.peer)
-                        .put("channel",m.channel).put("hops",m.hops).put("packetId",m.packetId).put("replyId",m.replyId)
+                        .put("channel",m.channel).put("hops",m.hops).put("via",m.via).put("packetId",m.packetId).put("replyId",m.replyId)
                         .put("senderName",m.own?"Me":storedContactName(radio,id,identity.sender))
                         .put("displaySender",m.own?"Me":storedContactName(radio,id,identity.sender)).put("displayText",identity.body));}
                 long cursorTime=page.messages.isEmpty()?0:page.messages.get(page.messages.size()-1).receivedAt;
@@ -3495,7 +3513,7 @@ public final class MainActivity extends Activity {
                 messages.put(new JSONObject().put("channel",m.channel).put("peer",m.peer).put("packetId",m.packetId).put("replyId",m.replyId).put("reaction",m.reaction)
                         .put("sender",m.sender).put("text",m.text).put("time",displayTime(m.receivedAt))
                         .put("displaySender",m.own?"Me":storedContactName(radio,id,identity.sender)).put("displayText",identity.body)
-                        .put("receivedAt",m.receivedAt).put("own",m.own).put("delivery",m.delivery).put("hops",m.hops).put("heardRepeats",m.heardRepeats).put("paths",new JSONArray(m.paths)));
+                        .put("receivedAt",m.receivedAt).put("own",m.own).put("delivery",m.delivery).put("hops",m.hops).put("heardRepeats",m.heardRepeats).put("paths",new JSONArray(m.paths)).put("via",m.via));
             }
             data.put("channels",channels).put("messages",messages);
             main.post(()->{if(pageReady&&!closing&&revision==savedViewRevision)web.evaluateJavascript("window.onSavedNode("+data.toString()+")",null);});
@@ -3925,6 +3943,7 @@ public final class MainActivity extends Activity {
             chatStore.setReferences(imported,message.optLong("packetId",0)&0xffffffffL,message.optLong("replyId",0)&0xffffffffL);
             JSONArray paths=message.optJSONArray("paths");if(paths!=null&&paths.length()<=32)chatStore.setPaths(imported,paths.toString());
             chatStore.setHeardRepeats(imported,Math.max(-1,Math.min(1000000,message.optInt("heardRepeats",-1))));
+            if(message.optString("via","").equals("sf"))chatStore.setVia(imported,"sf");
             messagesAdded++;
         }
         return new int[]{radios,channelsAdded,messagesAdded};
@@ -4695,7 +4714,7 @@ public final class MainActivity extends Activity {
                 messages.put(new JSONObject()
                     .put("id", chat.id).put("reaction",chat.reaction).put("packetId",chat.packetId).put("replyId",chat.replyId).put("sender", chat.sender).put("senderName", session.knownNodes.containsKey(chat.sender) ? session.knownNodes.get(chat.sender).name : chat.sender).put("text", chat.text)
                     .put("time", chat.time).put("receivedAt",chat.receivedAt)
-                    .put("own", chat.own).put("delivery", chat.delivery).put("unread",chat.unread).put("hops",chat.hops).put("heardRepeats",chat.heardRepeats).put("paths",new JSONArray(chat.paths)));
+                    .put("own", chat.own).put("delivery", chat.delivery).put("unread",chat.unread).put("hops",chat.hops).put("heardRepeats",chat.heardRepeats).put("paths",new JSONArray(chat.paths)).put("via",chat.via));
             }
             directsJson.put(conversation.getKey(), messages);
         }
@@ -4712,7 +4731,7 @@ public final class MainActivity extends Activity {
                                 session.knownNodes.get(chat.sender).name:chat.sender)
                         .put("text", chat.text).put("time", chat.time)
                         .put("receivedAt",chat.receivedAt).put("own", chat.own)
-                        .put("delivery", chat.delivery).put("unread",chat.unread).put("hops",chat.hops).put("heardRepeats",chat.heardRepeats).put("paths",new JSONArray(chat.paths)));
+                        .put("delivery", chat.delivery).put("unread",chat.unread).put("hops",chat.hops).put("heardRepeats",chat.heardRepeats).put("paths",new JSONArray(chat.paths)).put("via",chat.via));
             conversations.put(String.valueOf(entry.getKey()), messages);
         }
         return obj.put("chats", conversations);

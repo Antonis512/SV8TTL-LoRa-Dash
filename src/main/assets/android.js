@@ -642,10 +642,13 @@ function renderDmSide(radio) {
   }
 }
 function appendMessageHops(bubble,radio,entry) {
+  // A Store & Forward replay says so in front of its hop count; its time is when this radio received the replay.
+  const via=entry.via==='sf'?tr('Via S&F')+' · ':'';
   if(Number.isInteger(entry.hops)&&entry.hops>=0)
-    bubble.appendChild(node('div','message-hops',entry.hops+(entry.hops===1?' hop':' hops')));
+    bubble.appendChild(node('div','message-hops',via+entry.hops+(entry.hops===1?' hop':' hops')));
   else if(!entry.own&&radioType(radio)==='mt')
-    bubble.appendChild(node('div','message-hops',tr('Hop count unknown')));
+    bubble.appendChild(node('div','message-hops',via+tr('Hop count unknown')));
+  else if(via)bubble.appendChild(node('div','message-hops',tr('Via S&F')));
 }
 function renderDmScreen() {
   renderDmSide('left'); renderDmSide('right');

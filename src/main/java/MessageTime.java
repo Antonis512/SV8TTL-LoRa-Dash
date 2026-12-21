@@ -27,7 +27,8 @@ final class MessageTime {
      */
     static long incoming(long heardAt, long phoneNow, long repliedAt, boolean live) {
         boolean trusted = known(heardAt) && (!live || Math.abs(heardAt - phoneNow) <= LIVE_SKEW);
-        long at = trusted ? heardAt : phoneNow;
+        // A message is never newer than the moment the phone got it (a clock a little ahead would sort it after later messages).
+        long at = trusted ? Math.min(heardAt, phoneNow) : phoneNow;
         return known(repliedAt) && repliedAt > at ? repliedAt : at;
     }
 
@@ -47,6 +48,7 @@ final class MessageTime {
         if (!known(senderAt) || senderAt > phoneNow + LIVE_SKEW) return phoneNow;
         if (live && Math.abs(senderAt - phoneNow) > LIVE_SKEW) return phoneNow;
         if (!live && known(queuedSince) && senderAt < queuedSince - LIVE_SKEW) return phoneNow;
-        return senderAt;
+        // A sender clock a few minutes ahead must not sort a message after the user's reply to it.
+        return Math.min(senderAt, phoneNow);
     }
 }

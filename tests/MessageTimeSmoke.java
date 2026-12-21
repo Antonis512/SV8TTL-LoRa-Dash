@@ -12,6 +12,9 @@ public class MessageTimeSmoke {
   check(MessageTime.incoming(0,now,later,true)==later,"A reply never sorts before the message it answers");
   check(MessageTime.incoming(earlier,now,earlier-60,false)==earlier,"An older replied-to message changes nothing");
   check(MessageTime.incoming(earlier,now,earlier+5,false)==earlier+5,"Clock skew: reply moved after its message");
+  check(MessageTime.incoming(now+120,now,0,true)==now,"A radio clock slightly ahead never dates a message after its arrival");
+  check(MessageTime.meshcore(now+120,now,true,0)==now&&MessageTime.meshcore(now+300,now,false,0)==now,"A MeshCore sender a few minutes ahead takes the arrival time");
+  check(MessageTime.meshcore(now-5,now,true,0)==now-5,"A sender slightly behind keeps its time");
   System.out.println("Message time checks passed: radio time kept when sane, missing or wrong time uses phone time, replies after their message");
  }
 }

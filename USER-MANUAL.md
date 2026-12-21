@@ -1,7 +1,7 @@
 # SV8TTL LoRa Dash
 
 **Beta · User manual**  
-Current source manual · 21 December 2026 · application version **0.11.6 (90)**
+Current source manual · 21 December 2026 · application version **0.11.7 (91)**
 
 Language: **English** · [Ελληνικά](USER-MANUAL-el.md)
 
@@ -14,6 +14,12 @@ SV8TTL LoRa Dash is a standalone Android app for connecting to MeshCore and Mesh
 This is an independent Android adaptation based on OverMesh Lite, incorporating original OverMesh assets. It is not an official OverMesh release. Credits and notices are available in **Config → About** and [LICENSE](LICENSE).
 
 The pictures show the app interface rendered at phone size with fictional names, IDs, messages and readings. Physical radio and phone checks are tracked in [PHONE-TESTS.md](PHONE-TESTS.md).
+
+## Changes in 0.11.7
+
+21 December 2026. Full list: [release notes](docs/notes/BUILD-0.11.7.md).
+
+- **Store & Forward**: messages replayed by a Meshtastic Store & Forward server show **Via S&F** before the hop count. Each replay is also listed in the debug log (Config → Export debug log).
 
 ## Changes in 0.11.6
 
@@ -40,7 +46,7 @@ Logging in lets you post and brings the posts you missed. Each post shows the na
 
 ### Meshtastic Store & Forward
 
-Replies from a Meshtastic Store & Forward server now appear in Chat. Replayed messages go to their channel or DM with the original sender and time; other server replies (history, statistics) show as a direct message from the server.
+Replies from a Meshtastic Store & Forward server now appear in Chat. Replayed messages go to their channel or DM with the original sender and time; other server replies (history, statistics) show as a direct message from the server. From 0.11.7, a replayed message shows **Via S&F** before its hop count in the bubble's grey line, and **Config → Export debug log** lists each replay (without the message text).
 
 ## Changes in 0.11.4
 

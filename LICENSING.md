@@ -1,5 +1,13 @@
 # Licensing and provenance for SV8TTL LoRa Dash
 
+## 21 December 2026 — 0.11.7 publication authorized
+
+The user authorized building and publishing 0.11.7 with the "Via S&F" mark and debug-log lines for Meshtastic Store & Forward replays (pull request 63), together with the debug APK and updater manifest. This release adds no third-party dependencies and retains the existing provenance, notices and signing configuration.
+
+## 21 December 2026 — 0.11.6 publication authorized
+
+The user authorized building and publishing 0.11.6 with the Chat new-message and reaction indicators, message time and order fixes, late delivery confirmations, radio hop limit and Meshtastic favourite state fix (pull requests 58 to 62), together with the debug APK and updater manifest. Official Meshtastic app behaviour (set_time_only, Config.lora.hop_limit) was consulted; no third-party implementation was copied. This release adds no third-party dependencies and retains the existing provenance, notices and signing configuration.
+
 ## 18 December 2026 — 0.11.5 publication authorized
 
 The user authorized building and publishing 0.11.5 with MeshCore room server login, post authors and room status, and Meshtastic Store & Forward replies (pull requests 56 and 57), together with the debug APK and updater manifest. This release adds no third-party dependencies and retains the existing provenance, notices and signing configuration.

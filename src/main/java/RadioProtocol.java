@@ -48,6 +48,11 @@ interface RadioProtocol {
         }
         default void directPacket(String id,String text,long time,int hops,long packetId,long replyId) {directMessage(id,text,time,hops);}
         default void reaction(int channel,String sender,String peer,String text,long time,long packetId,long replyId) {}
+        /** Meshtastic: a message a Store &amp; Forward server replayed; direct when it was a DM to us. */
+        default void storeForwardText(int channel,String sender,boolean direct,String text,long time,int hops,long packetId,long replyId) {
+            if(direct)directPacket(channel,sender,text,time,hops,packetId,replyId);
+            else channelMessage(channel,sender,text,time,hops,packetId,replyId);
+        }
         default void lastHeard(String id,long seconds) {}
         default void lastHeard(String id,long seconds,boolean viaRadio) {lastHeard(id,seconds);}
         default void radioSettings(String label) {}
@@ -772,11 +777,12 @@ final class MeshtasticProtocol implements RadioProtocol {
         if(requested) {
             signalTargets.remove(requestId);events.signalQuality(requestId,sender,"Node statistics received and saved.");
         }
+        boolean replayed = false;
         if (port == StoreForward.PORT && body != null && !mqtt && from != myNode) {
             // Store & Forward server: replayed messages become normal texts, summaries a DM from the server.
             StoreForward.Reply sf=StoreForward.read(body);
             if (sf.text != null) {
-                port = 1; body = sf.text;
+                port = 1; body = sf.text; replayed = true;
                 if (sf.originalId != 0) packetId = sf.originalId;
                 if (sf.broadcast) to = 0xffffffffL;
             } else {
@@ -792,7 +798,8 @@ final class MeshtasticProtocol implements RadioProtocol {
                 if(to==myNode||to==0xffffffffL) events.reaction(channel,sender,to==myNode?sender:"",text,receivedAt,packetId,replyId);
                 return;
             }
-            if (to == myNode && from != myNode) events.directPacket(channel,sender,text,receivedAt,hops,packetId,replyId);
+            if (replayed) events.storeForwardText(channel,sender,to == myNode,text,receivedAt,hops,packetId,replyId);
+            else if (to == myNode && from != myNode) events.directPacket(channel,sender,text,receivedAt,hops,packetId,replyId);
             else events.channelMessage(channel,sender,text,receivedAt,hops,packetId,replyId);
         }
         else if (port == 3 && body != null) {

@@ -40,7 +40,7 @@ final class HistoryBackup {
     static JSONObject message(ChatStore.Message m) throws Exception {
         return new JSONObject().put("channel",m.channel).put("peer",m.peer).put("sender",m.sender).put("text",m.text).put("time",m.time)
             .put("receivedAt",m.receivedAt).put("own",m.own).put("reaction",m.reaction).put("packetId",m.packetId).put("replyId",m.replyId)
-            .put("delivery",m.delivery).put("unread",m.unread).put("hops",m.hops).put("heardRepeats",m.heardRepeats).put("paths",new JSONArray(m.paths));
+            .put("delivery",m.delivery).put("unread",m.unread).put("hops",m.hops).put("heardRepeats",m.heardRepeats).put("paths",new JSONArray(m.paths)).put("via",m.via);
     }
     static void writeNode(JsonWriter out,ChatStore store,ChatStore.KnownRadio radio) throws Exception {
         out.beginObject();out.name("version").value(2);out.name("radio").value(radio.radio);out.name("nodeId").value(radio.id);

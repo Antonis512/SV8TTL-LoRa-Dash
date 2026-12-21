@@ -1,7 +1,7 @@
 # SV8TTL LoRa Dash
 
 **Beta · User manual**  
-Current source manual · 18 December 2026 · application version **0.11.5 (89)**
+Current source manual · 21 December 2026 · application version **0.11.7 (91)**
 
 Language: **English** · [Ελληνικά](USER-MANUAL-el.md)
 
@@ -14,6 +14,23 @@ SV8TTL LoRa Dash is a standalone Android app for connecting to MeshCore and Mesh
 This is an independent Android adaptation based on OverMesh Lite, incorporating original OverMesh assets. It is not an official OverMesh release. Credits and notices are available in **Config → About** and [LICENSE](LICENSE).
 
 The pictures show the app interface rendered at phone size with fictional names, IDs, messages and readings. Physical radio and phone checks are tracked in [PHONE-TESTS.md](PHONE-TESTS.md).
+
+## Changes in 0.11.7
+
+21 December 2026. Full list: [release notes](docs/notes/BUILD-0.11.7.md).
+
+- **Store & Forward**: messages replayed by a Meshtastic Store & Forward server show **Via S&F** before the hop count. Each replay is also listed in the debug log (Config → Export debug log).
+
+## Changes in 0.11.6
+
+21 December 2026. Full list: [release notes](docs/notes/BUILD-0.11.6.md).
+
+- **New messages in Chat**: the unread line says what is new (for example "2 new messages · 1 reaction"), new messages have an accent edge, and a **↓ N new messages** button appears when messages arrive while you read further up. Messages you saw at the end of a chat no longer bring back unread badges.
+- **Reactions**: a reaction to your own message notifies you like a message and jumps to it. A long tap on a reaction lists who reacted with what.
+- **Message order**: messages with a missing or wrong clock (Meshtastic and MeshCore) use the phone's time and no longer appear in the wrong place in history. The app also sets the time of a connected Meshtastic radio.
+- **Delivery ticks**: confirmations that arrive after a reconnect are no longer lost (Meshtastic and MeshCore DMs).
+- **Reach**: Meshtastic messages use the radio's own hop limit (up to 7) instead of always 3.
+- **Favourites**: Add to Favorites works at once for Meshtastic nodes first heard after connecting.
 
 ## Changes in 0.11.5
 
@@ -29,7 +46,7 @@ Logging in lets you post and brings the posts you missed. Each post shows the na
 
 ### Meshtastic Store & Forward
 
-Replies from a Meshtastic Store & Forward server now appear in Chat. Replayed messages go to their channel or DM with the original sender and time; other server replies (history, statistics) show as a direct message from the server.
+Replies from a Meshtastic Store & Forward server now appear in Chat. Replayed messages go to their channel or DM with the original sender and time; other server replies (history, statistics) show as a direct message from the server. From 0.11.7, a replayed message shows **Via S&F** before its hop count in the bubble's grey line, and **Config → Export debug log** lists each replay (without the message text).
 
 ## Changes in 0.11.4
 
@@ -449,7 +466,7 @@ Long-press **DM** to browse saved conversations for the selected side. Tap a nam
 - Use the middle-column search box to find text in message bodies across the selected conversation's saved history. In **Senders**, tick the people to show, including **Me**. Search results use only those selected senders. Clear the controls to return to the usual Chat view.
 - Glowing Chat, Channels or DM indicators mark unread messages.
 
-Meshtastic reactions require a message with a saved packet reference. The app offers 👍 and digits 0–7; received reactions may contain other emoji. Tap a reaction to see its sender information.
+Meshtastic reactions require a message with a saved packet reference. The app offers 👍 and digits 0–7; received reactions may contain other emoji. Tap a reaction to see its sender information; long-tap it to list who reacted with what.
 
 ## 4. Save preset messages
 
@@ -568,7 +585,7 @@ For MT nodes sharing approximate locations, **Show shared-position uncertainty c
 The six Map tools have short steps in the app:
 
 - **Passive activity:** Connect a radio and let it listen. Filter the saved hearing and position history later; this tool sends nothing.
-- **Ask positions:** Choose a connected MT radio and one of its reported channels, then tap **Ask for positions**. This broadcasts a position request with a hop limit of 3. A timestamped popup shows the radio, channel, and write result. The app limits requests to one every three minutes.
+- **Ask positions:** Choose a connected MT radio and one of its reported channels, then tap **Ask for positions**. This broadcasts a position request with the radio's own hop limit. A timestamped popup shows the radio, channel, and write result. The app limits requests to one every three minutes.
 - **Radio path:** Choose a node and request a trace. Hops describe radio routing, not the node's movement. The map draws only hops with known positions.
 - **Marks:** Tap the map, enter coordinates, or fetch a phone position. The phone asks for foreground location permission when needed. Use × to clear a field, then name and save the mark. Optionally send it on a reported channel or directly to a selected contact as a Meshtastic waypoint or a MeshCore marker message containing the coordinates and name. Received MT waypoints and MC marker messages appear as pins under **Saved map items**. An MC marker stays visible in Chat, for example `m:37.975500,23.734800|Meet at the gate|poi`. Use **Delete** beside a saved mark to remove the local pin. A GeoJSON file can also be shared without internet using a nearby file transfer method.
 - **Overlays:** Draw a line or area and save it. Export or import the GeoJSON file to share it between phones.

@@ -108,7 +108,7 @@ function deliveryLabel(value) {
   if(value&&value.startsWith('unconfirmed: ')) return tr('Delivery unconfirmed · ')+value.slice(13);
   const labels={queued:'Queued for radio',sent_to_radio:'Sent to radio · awaiting acknowledgment',accepted:'Radio accepted · awaiting acknowledgment',
     sent_radio:'Sent by radio · delivery unconfirmed',sent:'Sent by radio · delivery unconfirmed',
-    delivered_mesh:'Delivered to mesh',delivered:'Delivered to recipient',relayed:'Relayed · recipient unconfirmed',
+    delivered_mesh:'Delivered to mesh',delivered:'Delivered to recipient',delivered_verified:'Delivered to recipient · verified',relayed:'Relayed · recipient unconfirmed',
     unconfirmed:'Delivery unconfirmed',failed:'Failed'};
   return tr(labels[value]||value);
 }
@@ -175,6 +175,7 @@ function showMessageMenu(radio,message,where) {
     if((message.delivery||'').startsWith('unconfirmed')) explanation='No final confirmation was received. The message may have arrived; retrying can create a duplicate.';
     else if(['queued','sent_to_radio','accepted'].includes(message.delivery)) explanation='Waiting for the radio or mesh acknowledgment. This is not a delivery confirmation.';
     else if(message.delivery==='delivered_mesh') explanation='The radio confirmed the broadcast reached the mesh. This does not confirm every recipient received it.';
+    else if(message.delivery==='delivered_verified') explanation='The recipient\'s radio signed its confirmation with a key only your two radios share (firmware 2.8.1 or newer).';
     else if(message.delivery==='relayed') explanation='A relay was heard, but the recipient has not confirmed receipt.';
     else if(['sent','sent_radio'].includes(message.delivery)) explanation=broadcast?'The radio accepted the broadcast. Heard repeats show copies received back, not delivery to every recipient.':'The radio accepted the send. Remote delivery has not been confirmed.';
     if(explanation) card.appendChild(node('p','',tr(explanation)));
@@ -511,7 +512,7 @@ function appendReactions(bubble,radio,message,entries) {
     bindHold(chip,()=>showAllReactions(radio,reactions),()=>showReactionSenders(radio,reactions,emoji));
     const tap=chip.onclick;chip.onclick=event=>{event.stopPropagation();tap(event);};
     chip.title=names.join(', ');chip.setAttribute('aria-label',emoji+' · '+names.join(', '));
-    const own=[...senders.values()].find(r=>r.own&&!['delivered','delivered_mesh'].includes(r.delivery));
+    const own=[...senders.values()].find(r=>r.own&&!['delivered','delivered_verified','delivered_mesh'].includes(r.delivery));
     if(own)chip.appendChild(node('small','',deliveryLabel(own.delivery)));
     row.appendChild(chip);
   }

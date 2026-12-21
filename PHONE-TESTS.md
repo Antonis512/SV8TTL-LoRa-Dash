@@ -329,3 +329,12 @@ Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQual
 3. YES and do not ask again: next time with Bluetooth off, no app question. Android 8–12 turns Bluetooth on directly; Android 13+ shows only Android's own Allow prompt. Setting shows "Turn it on without asking".
 4. NO and do not ask again: next time no question; notice points to Config → Add Radio Connections. Setting shows "Never turn it on". Change it back to "Ask me every time" and confirm the question returns.
 5. Repeat 1–4 in Greek. Restart the app between steps; the choice must persist.
+
+## MT Ping — 21 December 2026
+
+1. Nodes → open a Meshtastic node (not your own radio) → **MT Ping** → **Ping now**. On the other radio and its phone app nothing must appear. The log shows "✓ Replied in … s" with hops; a direct node also shows SNR and RSSI.
+2. Ping a node that is switched off: after the Ping timeout (Config → Request timeouts → Ping) the log shows "✗ No reply". A relay being heard must not count as a reply.
+3. Schedule a ping 2–3 minutes ahead and leave the app on the Home screen with the radio connected: it must be sent at that time and logged as scheduled. Schedule another, disconnect the radio before it is due: the log shows **Skipped**. Schedule one, close the app fully, reopen more than 5 minutes after: **Missed**.
+4. Close and reopen MT Ping: schedules and log are still there; the node shows "Last ping: …". **Cancel** removes a schedule; **Clear ping log** empties the log.
+5. With firmware 2.8.1+ on both radios: the ping log and DM ticks show **verified** / "Delivered to recipient · verified". With older firmware they show the normal result.
+6. Repeat 1 and 4 in Greek on a small (320 px wide) screen.

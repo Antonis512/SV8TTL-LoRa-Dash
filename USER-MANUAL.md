@@ -469,6 +469,7 @@ Choosing a preset inserts text without replacing the existing draft or sending i
 | MeshCore channel Sent | The local radio accepted the message. This does not establish recipient delivery. |
 | Heard Repeats | The receiving radio observed matching rebroadcast packets. Counts are not necessarily unique repeaters or recipient acknowledgments. |
 | DM delivery acknowledgment | A matching acknowledgment was received for the message. |
+| Delivered to recipient · verified | Meshtastic firmware 2.8.1 or newer: the recipient's radio signed its acknowledgment with a key only your two radios share. |
 | Timeout or unconfirmed | Expected feedback did not arrive in the allowed time. The message may still have been received remotely. |
 | Failed | Review the error and connection before deciding whether to retry. |
 
@@ -522,7 +523,7 @@ Tap a contact to inspect the details and supported actions. **Enter Name** adds 
 
 Available actions depend on the contact and network:
 
-- **Meshtastic:** DM, traceroute, node information, position requests and Signal Quality.
+- **Meshtastic:** DM, traceroute, node information, position requests, **MT Ping** and Signal Quality.
 - **MeshCore:** DM, receiver path discovery, compatible learned-repeater trace, and status requests for supported contacts. Ping is available for supported repeaters and repeating room servers.
 - **Map:** Focus a reported position in the in-app offline Map.
 - **Share:** Opens sharing for this selected node: show its contact QR code, copy its contact link, or share that link through Android. MeshCore also offers **Share over radio — zero-hop**, forwarding its stored signed advert to nearby radios. This requires a received advert and may include the advert's published position. Radio acceptance does not confirm reception.
@@ -532,6 +533,18 @@ Available actions depend on the contact and network:
 Choose a connected destination of the matching radio family, review the name/ID and destination, then tap **Add to radio**. Existing IDs are skipped. The app saves a private destination backup, writes the missing contact, and reads it back to verify it. Reconnect after success to refresh Nodes. If verification fails, reconnect and use Config → Copy Radio → Verify last copy before retrying. Imported entries are marked **Imported**, not treated as recently heard. Channels, settings and the destination's identity remain unchanged. Meshtastic firmware may favorite an imported contact or evict an older entry when its database is full; read-back checks existing contacts too. Importing does not independently verify public keys or establish radio reachability. **Import node backup** under Config is still the separate JSON/history backup action.
 
 Meshtastic **Signal Quality** stores reception history separately for each receiving radio and remote node. Direct SNR/RSSI graphs exclude relayed and unknown-route receptions. Node statistics are separate and can be requested explicitly; unsupported requests may time out. The latest 1,000 records per pair are retained. **Signal history is not currently included in App Backup.**
+
+### MT Ping
+
+**MT Ping** checks that a Meshtastic node can be reached, without bothering anyone. Open a node in **Nodes** and tap **MT Ping**. Nothing appears on the other radio's screen or in the other person's app.
+
+- **Ping now** sends one tiny packet (about 33 bytes on air, 21 bytes with firmware older than 2.5). The node's radio confirms it by itself. Only a confirmation from that node counts as a reply; a relay being heard does not.
+- A reply shows the time it took and the hops. A direct reply (0 hops) also shows SNR and RSSI. **verified** means the node's radio signed the reply (firmware 2.8.1 or newer on both radios).
+- **Schedule a ping** sends one ping at a chosen date and time, at least 1 minute ahead and within 30 days. Up to 10 per node. It is sent only if the app is running and the same MT radio is connected then; otherwise the log shows **Skipped** or **Missed**.
+- The **Ping log** keeps the newest 50 pings per node on this phone. Open it again any time with **MT Ping** on the node. The node's details also show the **Last ping** line.
+- With firmware 2.5 or newer, your radio needs the node's public key, as for a DM. If it is missing, use **Req info** first.
+
+The **Ping** timeout below also applies to MT Ping.
 
 Under **Config → Request timeouts**, set separate waits for Signal Quality, Ping and traceroute. Changes apply to new requests. A timeout is not a measurement of poor signal.
 

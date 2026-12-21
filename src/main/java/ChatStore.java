@@ -468,12 +468,13 @@ final class ChatStore extends SQLiteOpenHelper {
         getWritableDatabase().update("messages",v,"id=?",new String[]{Long.toString(id)});
     }
     /** Marks an own Meshtastic DM delivered when its recipient's ACK arrives late; returns the row id or -1. */
-    long markLateDelivered(String nodeId,String peer,long packetId) {
+    long markLateDelivered(String nodeId,String peer,long packetId) {return markLateDelivered(nodeId,peer,packetId,false);}
+    long markLateDelivered(String nodeId,String peer,long packetId,boolean verified) {
         if(packetId==0||nodeId.isEmpty())return -1;
         String[] args={nodeId,peer.toLowerCase(java.util.Locale.ROOT),Long.toString(packetId)};
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT id FROM messages WHERE radio='mt' AND node_id=? AND own=1 AND LOWER(peer)=? AND packet_id=? AND delivery<>'delivered' ORDER BY id DESC LIMIT 1",args)){
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT id FROM messages WHERE radio='mt' AND node_id=? AND own=1 AND LOWER(peer)=? AND packet_id=? AND delivery NOT IN ('delivered','delivered_verified') ORDER BY id DESC LIMIT 1",args)){
             if(!c.moveToFirst())return -1;
-            long id=c.getLong(0);setDelivery(id,"delivered");return id;
+            long id=c.getLong(0);setDelivery(id,verified?"delivered_verified":"delivered");return id;
         }
     }
     void setHops(long id,int hops) {

@@ -9,7 +9,7 @@ final class PersistentPolicy {
     static boolean moved(double metres) {return Double.isFinite(metres)&&metres>=100;}
     static boolean exhausted(int attempts,int maxRetries) {return maxRetries>=0&&attempts>=1L+maxRetries;}
     static String success(String status,boolean meshcore,int repeats) {
-        if("delivered".equals(status))return "Delivered";
+        if("delivered".equals(status)||"delivered_verified".equals(status))return "Delivered";
         if(!meshcore&&("delivered_mesh".equals(status)||"relayed".equals(status)))return "Reached mesh";
         if(meshcore&&repeats>0)return "Heard by repeater";
         return "";

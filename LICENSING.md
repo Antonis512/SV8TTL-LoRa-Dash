@@ -1,5 +1,9 @@
 # Licensing and provenance for SV8TTL LoRa Dash
 
+## 21 December 2026 — 0.11.8 publication authorized
+
+The user authorized building and publishing 0.11.8 with MT Ping, verified Meshtastic acknowledgments and the received-message time cap (pull requests 64 and 65), together with the debug APK and updater manifest. This release adds no third-party dependencies and retains the existing provenance, notices and signing configuration.
+
 ## 21 December 2026 — 0.11.7 publication authorized
 
 The user authorized building and publishing 0.11.7 with the "Via S&F" mark and debug-log lines for Meshtastic Store & Forward replays (pull request 63), together with the debug APK and updater manifest. This release adds no third-party dependencies and retains the existing provenance, notices and signing configuration.

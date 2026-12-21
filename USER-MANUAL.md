@@ -1,7 +1,7 @@
 # SV8TTL LoRa Dash
 
 **Beta · User manual**  
-Current source manual · 21 December 2026 · application version **0.11.7 (91)**
+Current source manual · 21 December 2026 · application version **0.11.8 (92)**
 
 Language: **English** · [Ελληνικά](USER-MANUAL-el.md)
 
@@ -14,6 +14,14 @@ SV8TTL LoRa Dash is a standalone Android app for connecting to MeshCore and Mesh
 This is an independent Android adaptation based on OverMesh Lite, incorporating original OverMesh assets. It is not an official OverMesh release. Credits and notices are available in **Config → About** and [LICENSE](LICENSE).
 
 The pictures show the app interface rendered at phone size with fictional names, IDs, messages and readings. Physical radio and phone checks are tracked in [PHONE-TESTS.md](PHONE-TESTS.md).
+
+## Changes in 0.11.8
+
+21 December 2026. Full list: [release notes](docs/notes/BUILD-0.11.8.md).
+
+- **MT Ping**: a silent check that a Meshtastic node can be reached, now or at a scheduled time, with a log of the last 50 pings. Open a node in **Nodes** and tap **MT Ping**. See [MT Ping](#mt-ping).
+- **Verified delivery**: with Meshtastic firmware 2.8.1 or newer on both radios, DM ticks read **Delivered to recipient · verified**.
+- **Message times**: a received message is never dated after the moment your phone got it, so it no longer appears below your own reply.
 
 ## Changes in 0.11.7
 

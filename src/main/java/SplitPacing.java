@@ -11,7 +11,7 @@ final class SplitPacing {
         if(decisionRequired)return false;
         if(awaitingResult) {
             if(retrying)return false;
-            boolean terminal=result.startsWith("failed")||result.startsWith("unconfirmed")||result.equals("delivered")||result.equals("delivered_mesh");
+            boolean terminal=result.startsWith("failed")||result.startsWith("unconfirmed")||result.equals("delivered")||result.equals("delivered_verified")||result.equals("delivered_mesh");
             if(channelObservation&&result.equals("sent_radio")) {
                 if(observationDeadline==0)observationDeadline=now+observation;
                 terminal=repeats>0||now>=observationDeadline;

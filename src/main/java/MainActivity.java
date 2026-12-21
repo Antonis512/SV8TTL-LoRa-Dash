@@ -198,6 +198,106 @@ public final class MainActivity extends Activity {
             main.postDelayed(persistentRunner,1000);
         }catch(Exception e){debug("Cannot restore persistent jobs: "+e.getClass().getSimpleName());}
     }
+    // MT Ping: a silent Meshtastic reachability check, sent now or at one-off scheduled times (MtPingBook).
+    private MtPingBook mtPings;
+    private static final class MtPingAttempt {
+        final String radio,peer,sessionKey;final boolean scheduled;final long started,wallStarted,deadline;
+        MtPingAttempt(String radio,String peer,String sessionKey,boolean scheduled,long started,long wallStarted,long deadline){
+            this.radio=radio;this.peer=peer;this.sessionKey=sessionKey;this.scheduled=scheduled;this.started=started;this.wallStarted=wallStarted;this.deadline=deadline;
+        }
+    }
+    private final Map<Long,MtPingAttempt> mtPingAttempts=new LinkedHashMap<>();
+    private final Runnable mtPingRunner=new Runnable(){public void run(){
+        if(closing)return;
+        runDueMtPings();
+        main.postDelayed(this,15000);
+    }};
+    private void initMtPings(){
+        mtPings=new MtPingBook(getSharedPreferences("mt_pings",0).getString("data","{}"));
+        main.postDelayed(mtPingRunner,5000);
+    }
+    private void saveMtPings(){if(mtPings!=null)getSharedPreferences("mt_pings",0).edit().putString("data",mtPings.save()).apply();}
+    private RadioSession mtPingSession(String radio){
+        for(RadioSession s:sessions.values())
+            if(!s.meshcore&&s.protocol!=null&&s.connected&&!s.loading&&s.ownId.equalsIgnoreCase(radio))return s;
+        return null;
+    }
+    private void runDueMtPings(){
+        if(mtPings==null)return;
+        long now=System.currentTimeMillis();
+        List<JSONObject> due=mtPings.takeDue(now);if(due.isEmpty())return;
+        saveMtPings();
+        for(JSONObject d:due){
+            String radio=d.optString("radio"),peer=d.optString("peer");
+            try{
+                if(MtPingBook.missed(d,now)){recordMtPing(radio,peer,MtPingBook.entry(d.optLong("at"),"missed",true).put("detail","The app was not running at the scheduled time."));continue;}
+                RadioSession s=mtPingSession(radio);
+                if(s==null){recordMtPing(radio,peer,MtPingBook.entry(d.optLong("at"),"skipped",true).put("detail","The radio was not connected."));continue;}
+                sendMtPing(s,peer,true);
+            }catch(JSONException ignored){}
+        }
+    }
+    private boolean mtPingPending(String radio,String peer){
+        for(MtPingAttempt a:mtPingAttempts.values())if(a.radio.equalsIgnoreCase(radio)&&a.peer.equalsIgnoreCase(peer))return true;
+        return false;
+    }
+    private void sendMtPing(RadioSession s,String peer,boolean scheduled) throws JSONException {
+        String radio=s.ownId;long wall=System.currentTimeMillis();
+        NodeEntry entry=s.knownNodes.get(peer);
+        if(entry==null){recordMtPing(radio,peer,MtPingBook.entry(wall,scheduled?"skipped":"failed",scheduled).put("detail","The node is not in this radio's node list."));return;}
+        if(mtPingPending(radio,peer)){
+            if(scheduled)recordMtPing(radio,peer,MtPingBook.entry(wall,"skipped",true).put("detail","The previous ping to this node was still waiting for a reply."));
+            else pushMtPing(radio,peer,"A ping to this node is already waiting for a reply.");
+            return;
+        }
+        long token=0;
+        try{
+            byte[] payload=s.protocol.nodeCommand("mtping",peer,"",entry.channel);
+            token=s.protocol.lastRequestId();
+            int timeout=requestTimeoutSeconds("ping");long started=SystemClock.elapsedRealtime();
+            mtPingAttempts.put(token,new MtPingAttempt(radio,peer,s.key,scheduled,started,wall,started+timeout*1000L));
+            s.sendTracked(payload);
+            long sent=token;
+            main.postDelayed(()->finishMtPing(sent,"timeout:"+timeout,-1,null,null,0),timeout*1000L);
+            debug(s.key+" MT Ping to "+peer+(scheduled?" (scheduled)":""));
+            pushMtPing(radio,peer,"");
+        }catch(IllegalArgumentException error){
+            if(token!=0){mtPingAttempts.remove(token);s.protocol.expireRequest(token);}
+            recordMtPing(radio,peer,MtPingBook.entry(wall,"failed",scheduled).put("detail",error.getMessage()));
+        }
+    }
+    private void finishMtPing(long token,String error,int hops,Float snr,Integer rssi,int proof){
+        MtPingAttempt a=mtPingAttempts.remove(token);if(a==null)return;
+        RadioSession s=sessions.get(a.sessionKey);if(s!=null&&s.protocol!=null)s.protocol.expireRequest(token);
+        try{
+            JSONObject e=MtPingBook.entry(a.wallStarted,error.isEmpty()?"ok":"failed",a.scheduled);
+            if(error.isEmpty()){
+                e.put("ms",Math.max(0,SystemClock.elapsedRealtime()-a.started)).put("verified",proof==MeshtasticProtocol.ACK_PROOF_VALID);
+                if(hops>=0)e.put("hops",hops);
+                if(snr!=null&&Float.isFinite(snr))e.put("snr",Math.round(snr*10)/10.0);
+                if(rssi!=null)e.put("rssi",rssi);
+            }else if(error.startsWith("timeout:"))e.put("timeout",Integer.parseInt(error.substring(8)));
+            else e.put("detail",error);
+            recordMtPing(a.radio,a.peer,e);
+        }catch(JSONException ignored){}
+    }
+    private void recordMtPing(String radio,String peer,JSONObject entry){
+        if(mtPings==null)return;
+        mtPings.record(radio,peer,entry);saveMtPings();pushMtPing(radio,peer,"");publish();
+    }
+    private void pushMtPing(String radio,String peer,String message){
+        if(!pageReady||closing||mtPings==null)return;
+        try{
+            RadioSession s=null;for(RadioSession candidate:sessions.values())if(!candidate.meshcore&&candidate.ownId.equalsIgnoreCase(radio))s=candidate;
+            NodeEntry node=s==null?null:s.knownNodes.get(peer);
+            MtPingAttempt pending=null;for(MtPingAttempt a:mtPingAttempts.values())if(a.radio.equalsIgnoreCase(radio)&&a.peer.equalsIgnoreCase(peer))pending=a;
+            JSONObject d=new JSONObject().put("radio",radio).put("peer",peer).put("name",node==null||node.name.isEmpty()?peer:node.name)
+                .put("receiver",s==null?radio:s.ownName).put("connected",s!=null&&s.connected&&!s.loading).put("message",message==null?"":message)
+                .put("pending",pending!=null).put("remainingMs",pending==null?0:Math.max(0,pending.deadline-SystemClock.elapsedRealtime()))
+                .put("schedules",mtPings.schedules(radio,peer)).put("log",mtPings.log(radio,peer));
+            web.evaluateJavascript("window.onMtPing&&window.onMtPing("+d+")",null);
+        }catch(JSONException ignored){}
+    }
     private void validatePersistentTarget(JSONObject dest,RadioSession s,boolean creating)throws Exception{
         String peer=dest.optString("peer");int channel=dest.optInt("channel",-1);
         if(peer.isEmpty()){
@@ -775,6 +875,7 @@ public final class MainActivity extends Activity {
                     showTrace(this,new TraceResult(token,target==null?traceTarget:target,new ArrayList<>(),new ArrayList<>(),new ArrayList<>(),new ArrayList<>(),reason));
                 }
                 finishNodeReply(token,"Write failed",reason);
+                finishMtPing(token,"Write failed: "+reason,-1,null,null,0);
                 if(pendingSignal==token){pendingSignal=0;signalNotice(signalTarget,"Error sending request: "+reason,false);}
                 protocol.expireRequest(token);
             } else if(pendingSignal==token) signalNotice(signalTarget,"Request sent to radio. Waiting for response…",true);
@@ -846,7 +947,8 @@ public final class MainActivity extends Activity {
                 if(generation!=currentGeneration) return;
                 ChatEntry entry=trackedMessages.get(token); if(entry==null) return;
                 // A late queue response or local relay report cannot undo delivery confirmation.
-                if((entry.delivery.equals("delivered")||entry.delivery.equals("delivered_mesh")) && !status.equals("delivered")) return;
+                if(entry.delivery.equals("delivered_verified")) return;
+                if((entry.delivery.equals("delivered")||entry.delivery.equals("delivered_mesh")) && !status.equals("delivered") && !status.equals("delivered_verified")) return;
                 if(status.equals("accepted")&&!entry.delivery.equals("queued")&&!entry.delivery.equals("sent_to_radio")) return;
                 if(status.equals("sent_to_radio")&&!entry.delivery.equals("queued")) return;
                 entry.delivery=status; chatStore.setDelivery(entry.id,status); persistentResult(entry,meshcore);publishRadioUpdate();
@@ -872,14 +974,19 @@ public final class MainActivity extends Activity {
                 publishRadioUpdate();
             });
         }
-        @Override public void lateRecipientAck(long token,String recipient) {
+        @Override public void mtPing(long token,String target,String error,int hops,Float snr,Integer rssi,int proof) {
+            main.post(()->finishMtPing(token,error,hops,snr,rssi,proof));
+        }
+        @Override public void lateRecipientAck(long token,String recipient) {lateRecipientAck(token,recipient,false);}
+        @Override public void lateRecipientAck(long token,String recipient,boolean verified) {
             int currentGeneration=generation;
+            String status=verified?"delivered_verified":"delivered";
             main.post(() -> {
                 if(generation!=currentGeneration||meshcore||chatStore==null) return;
-                if(trackedMessages.containsKey(token)) {delivery(token,"delivered");return;}
-                long id=chatStore.markLateDelivered(ownId,recipient,token); if(id<0) return;
+                if(trackedMessages.containsKey(token)) {delivery(token,status);return;}
+                long id=chatStore.markLateDelivered(ownId,recipient,token,verified); if(id<0) return;
                 for(ChatEntry entry:directs.getOrDefault(recipient,java.util.Collections.emptyList()))
-                    if(entry.id==id) entry.delivery="delivered";
+                    if(entry.id==id) entry.delivery=status;
                 publishRadioUpdate();
             });
         }
@@ -2205,6 +2312,7 @@ public final class MainActivity extends Activity {
         try{String pending=chatStore.pendingSettings();if(pending!=null){mergeSettings(new JSONObject(pending));chatStore.clearPendingSettings();}}catch(Exception error){debug("Backup settings recovery pending");}
         try {sendChain=new SendChain(getFilesDir());}catch(Exception error){debug("Cannot restore sending chain: "+error.getClass().getSimpleName());}
         initPersistentJobs();
+        initMtPings();
         main.postDelayed(chainRunner,1000);
         main.postDelayed(splitRunner,100);
         // Android 15+ draws apps edge to edge. Keep the entire web viewport inside
@@ -2448,6 +2556,32 @@ public final class MainActivity extends Activity {
                     if(pageReady&&!closing)web.evaluateJavascript("window.onSignalHistory("+result.toString()+")",null);
                 } catch(JSONException ignored){}
             });
+        }
+        @JavascriptInterface public void mtPingOpen(String key,String peer){main.post(()->{
+            RadioSession s=session(key);if(s==null||s.meshcore||s.ownId.isEmpty()||!MtPingBook.validNode(peer))return;
+            pushMtPing(s.ownId,peer,"");
+        });}
+        @JavascriptInterface public void mtPingNow(String key,String peer){main.post(()->{
+            RadioSession s=session(key);if(s==null||s.meshcore||s.ownId.isEmpty()||!MtPingBook.validNode(peer))return;
+            if(!s.connected||s.loading||s.protocol==null){pushMtPing(s.ownId,peer,"Connect the radio and wait for it to finish loading.");return;}
+            try{sendMtPing(s,peer,false);}catch(JSONException ignored){}
+        });}
+        @JavascriptInterface public void mtPingSchedule(String key,String peer,double at){main.post(()->{
+            RadioSession s=session(key);if(s==null||s.meshcore||s.ownId.isEmpty()||mtPings==null)return;
+            try{mtPings.schedule(s.ownId,peer,(long)at,System.currentTimeMillis());saveMtPings();pushMtPing(s.ownId,peer,"Ping scheduled.");}
+            catch(IllegalArgumentException|JSONException error){pushMtPing(s.ownId,peer,error.getMessage());}
+        });}
+        @JavascriptInterface public void mtPingCancel(String key,String peer,String id){main.post(()->{
+            RadioSession s=session(key);if(s==null||s.meshcore||mtPings==null)return;
+            if(mtPings.cancel(id))saveMtPings();pushMtPing(s.ownId,peer,"");
+        });}
+        @JavascriptInterface public void mtPingClear(String key,String peer){main.post(()->{
+            RadioSession s=session(key);if(s==null||s.meshcore||mtPings==null)return;
+            mtPings.clearLog(s.ownId,peer);saveMtPings();pushMtPing(s.ownId,peer,"");publish();
+        });}
+        /** The newest answered or failed ping for the node's "Last ping" line, or "". */
+        @JavascriptInterface public String mtPingLast(String radio,String peer){
+            JSONObject last=mtPings==null||radio==null||peer==null?null:mtPings.last(radio,peer);return last==null?"":last.toString();
         }
         @JavascriptInterface public void setRequestTimeout(String kind,int seconds){main.post(()->{
             if(!java.util.Arrays.asList("signal","ping","trace","req","pos").contains(kind)||seconds<5||seconds>600){nodeActionResult(ui("Choose a timeout from 5 to 600 seconds"));return;}
@@ -5414,7 +5548,7 @@ public final class MainActivity extends Activity {
                 ChatEntry entry=null;
                 if(s!=null)for(ChatEntry candidate:s.trackedMessages.values())if(candidate.id==item.optLong("messageId",-1)){entry=candidate;break;}
                 boolean repeatHeard=entry!=null&&item.optString("peer").isEmpty()&&entry.heardRepeats>0;
-                if(entry!=null&&(repeatHeard||entry.delivery.equals("delivered")||entry.delivery.equals("delivered_mesh"))&&!item.optString("state").equals("complete")) {
+                if(entry!=null&&(repeatHeard||entry.delivery.equals("delivered")||entry.delivery.equals("delivered_verified")||entry.delivery.equals("delivered_mesh"))&&!item.optString("state").equals("complete")) {
                     boolean wasActive=item.optString("state").equals("active");
                     item.put("state","complete").put("detail",repeatHeard?"Repeat heard (not recipient delivery)":entry.delivery);changed=true;
                     if(wasActive){nextChainSend=now+chainGapMs();if(s!=null&&item.optInt("parts",1)>1)s.nextSplitSend=now+splitIntervalMs();}
@@ -5433,10 +5567,10 @@ public final class MainActivity extends Activity {
                 boolean channel=item.optString("peer").isEmpty();
                 boolean observed=entry!=null&&channel&&entry.heardRepeats>0;
                 boolean advance=channel&&item.optString("radio").equals("mc")&&item.optBoolean("advanceRequested")&&result.equals("sent_radio");
-                boolean terminal=result.startsWith("failed")||result.startsWith("unconfirmed")||result.equals("delivered")||result.equals("delivered_mesh");
+                boolean terminal=result.startsWith("failed")||result.startsWith("unconfirmed")||result.equals("delivered")||result.equals("delivered_verified")||result.equals("delivered_mesh");
                 // MC channel acceptance is not delivery. Observe repeats until the configured deadline.
                 if(!automatic&&(terminal||observed||advance||now>=item.optLong("deadline"))) {
-                    boolean success=result.equals("delivered")||result.equals("delivered_mesh")||observed;
+                    boolean success=result.equals("delivered")||result.equals("delivered_verified")||result.equals("delivered_mesh")||observed;
                     item.put("state",success?"complete":item.optBoolean("defer")?"deferred":"unconfirmed")
                         .put("detail",observed?"Repeat heard (not recipient delivery)":terminal?result:advance?"Observation ended by you; delivery unconfirmed":"No confirmation within observation window");
                     changed=true;nextChainSend=now+chainGapMs();if(s!=null&&item.optInt("parts",1)>1)s.nextSplitSend=now+splitIntervalMs();

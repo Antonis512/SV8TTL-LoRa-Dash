@@ -22,8 +22,14 @@ interface RadioProtocol {
         void channel(int index, String name);
         void sendResult(boolean accepted, String detail);
         default void delivery(long requestId, String state) {}
+        /**
+         * Meshtastic MT Ping result. error is empty when the pinged node itself confirmed it.
+         * proof: the firmware's Routing.ack_proof check (2.8.1+): 0 none, 1 valid, 2 invalid, 3 no key.
+         */
+        default void mtPing(long requestId,String target,String error,int hops,Float snr,Integer rssi,int proof) {}
         /** A recipient's ACK for a DM this protocol instance no longer tracks (sent before a reconnect or app restart). */
         default void lateRecipientAck(long requestId, String recipient) {}
+        default void lateRecipientAck(long requestId, String recipient, boolean verified) {lateRecipientAck(requestId,recipient);}
         /** MeshCore: the code the recipient's confirmation of this DM attempt will carry (only the recipient can compute it). */
         default void expectedAck(long requestId, long code) {}
         /** MeshCore: a recipient's confirmation this protocol instance was not waiting for (the DM was sent before a reconnect). */
@@ -255,10 +261,14 @@ final class MeshtasticProtocol implements RadioProtocol {
     private final java.util.Map<Long,String> traceTargets=new java.util.HashMap<>();
     private final java.util.Map<Long,String> nodeRequests=new java.util.HashMap<>();
     private final java.util.Map<Long,String> signalTargets=new java.util.HashMap<>();
+    private final java.util.Map<Long,Long> pingTargets=new java.util.HashMap<>();
+    /** PRIVATE_APP: no firmware module or official app handles it, so a ping shows nowhere on the other side. */
+    static final int PING_PORT=256;
+    static final int ACK_PROOF_VALID=1,ACK_PROOF_INVALID=2;
     @Override public long lastRequestId() { return lastId; }
-    @Override public void expireRequest(long id) { traceTargets.remove(id);signalTargets.remove(id);nodeRequests.remove(id); }
-    @Override public boolean requestPending(long id) {return traceTargets.containsKey(id)||signalTargets.containsKey(id)||nodeRequests.containsKey(id);}
-    private long newId() { long id; do {id=random.nextInt()&0xffffffffL;} while(id==0||messageTargets.containsKey(id)||traceTargets.containsKey(id)||signalTargets.containsKey(id)||nodeRequests.containsKey(id)); return lastId=id; }
+    @Override public void expireRequest(long id) { traceTargets.remove(id);signalTargets.remove(id);nodeRequests.remove(id);pingTargets.remove(id); }
+    @Override public boolean requestPending(long id) {return traceTargets.containsKey(id)||signalTargets.containsKey(id)||nodeRequests.containsKey(id)||pingTargets.containsKey(id);}
+    private long newId() { long id; do {id=random.nextInt()&0xffffffffL;} while(id==0||messageTargets.containsKey(id)||traceTargets.containsKey(id)||signalTargets.containsKey(id)||nodeRequests.containsKey(id)||pingTargets.containsKey(id)); return lastId=id; }
     private void rememberMessage(long id,long target) {
         if(messageTargets.size()>=256) messageTargets.remove(messageTargets.keySet().iterator().next());
         messageTargets.put(id,target);
@@ -380,6 +390,8 @@ final class MeshtasticProtocol implements RadioProtocol {
             case "req": port = 4; body = new byte[0]; response = true; break;
             case "pos": port = 3; body = new byte[0]; response = true; break;
             case "signal": port=67;body=new ProtoWire.Writer().bytes(6,new byte[0]).build();response=true;break;
+            // MT Ping: an empty packet on the private port. No app or radio shows it; firmware auto-ACKs any want_ack DM.
+            case "mtping": port=PING_PORT;body=new byte[0];break;
             default: throw new IllegalArgumentException("Unknown node action");
         }
         ProtoWire.Writer dataWriter = new ProtoWire.Writer().varint(1, port).bytes(2, body)
@@ -390,6 +402,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         if("dm".equals(action)) rememberMessage(requestId,destination);
         if("tr".equals(action)) traceTargets.put(requestId,id);
         if("signal".equals(action)) signalTargets.put(requestId,id);
+        if("mtping".equals(action)) pingTargets.put(requestId,destination);
         if(port==3||port==4)nodeRequests.put(requestId,port+":"+id.toLowerCase(java.util.Locale.ROOT));
         byte[] packet = new ProtoWire.Writer().fixed32(2, destination)
                 .varint(3, channel).bytes(4, data).fixed32(6, requestId)
@@ -706,7 +719,7 @@ final class MeshtasticProtocol implements RadioProtocol {
     }
 
     private void readPacket(byte[] bytes, Events events) {
-        Float signalSnr=null;Integer signalRssi=null;boolean mqtt=false;
+        Float signalSnr=null;Integer signalRssi=null;boolean mqtt=false;int ackProof=0;
         ProtoWire.Reader r = new ProtoWire.Reader(bytes); long from = 0, to = 0, receivedAt = 0, packetId=0; int channel = 0, hopStart=-1, hopLimit=-1; byte[] decoded = null;
         while (r.next()) {
             if (r.field == 1) from = r.number();
@@ -720,6 +733,7 @@ final class MeshtasticProtocol implements RadioProtocol {
             else if (r.field == 9) hopLimit=(int)r.number();
             else if (r.field == 15) hopStart=(int)r.number();
             else if (r.field == 14) mqtt=r.number()!=0;
+            else if (r.field == 23) ackProof=(int)r.number(); // MeshPacket.ack_proof_status, firmware 2.8.1+
             else r.skip();
         }
         ProtoWire.Reader data = new ProtoWire.Reader(decoded==null?new byte[0]:decoded); int port = 0; long requestId=0, replyId=0, emoji=0; boolean wantResponse=false,hasBitfield=false; byte[] body = null;
@@ -865,11 +879,21 @@ final class MeshtasticProtocol implements RadioProtocol {
             while(routing.next()) { if(routing.field==3) error=(int)routing.number(); else routing.skip(); }
             if(error!=0&&nodeRequests.remove(requestId)!=null)events.nodeReply(requestId,routingError(error));
             if(error!=0&&signalTargets.containsKey(requestId))events.signalQuality(requestId,signalTargets.remove(requestId),routingError(error));
+            Long pingTarget=mqtt?null:pingTargets.get(requestId);
+            if(pingTarget!=null) {
+                String target="!"+String.format("%08x",pingTarget);
+                // Only the pinged node's own confirmation counts; a relay's implicit ACK means "still on its way".
+                if(error!=0) {pingTargets.remove(requestId);events.mtPing(requestId,target,routingError(error),hops,null,null,ackProof);}
+                else if(from==pingTarget&&ackProof==ACK_PROOF_INVALID) {pingTargets.remove(requestId);events.mtPing(requestId,target,"The confirmation failed its signature check.",hops,null,null,ackProof);}
+                else if(from==pingTarget) {pingTargets.remove(requestId);events.mtPing(requestId,target,"",hops,hops==0?signalSnr:null,hops==0?signalRssi:null,ackProof);}
+            }
             Long target=messageTargets.get(requestId);
-            if(target!=null) events.delivery(requestId,error!=0?"failed: "+routingError(error):
-                    target==0xffffffffL?"delivered_mesh":from==target?"delivered":"relayed");
+            // A remote ACK whose signature check failed (firmware 2.8.1+) is not proof of delivery.
+            if(error==0&&ackProof==ACK_PROOF_INVALID&&from!=myNode) {}
+            else if(target!=null) events.delivery(requestId,error!=0?"failed: "+routingError(error):
+                    target==0xffffffffL?"delivered_mesh":from==target?(ackProof==ACK_PROOF_VALID?"delivered_verified":"delivered"):"relayed");
             // The radio holds packets for the phone while it is away, so a recipient's ACK can arrive after a reconnect.
-            else if(error==0&&myNode!=0&&from!=myNode&&to==myNode) events.lateRecipientAck(requestId,sender);
+            else if(error==0&&myNode!=0&&from!=myNode&&to==myNode&&pingTarget==null) events.lateRecipientAck(requestId,sender,ackProof==ACK_PROOF_VALID);
             if(error!=0 && traceTargets.containsKey(requestId)) {
                 String traceTarget=traceTargets.remove(requestId);
                 events.trace(new TraceResult(requestId,traceTarget,new java.util.ArrayList<>(),new java.util.ArrayList<>(),

@@ -375,6 +375,13 @@ button.reaction-chip { color:var(--text); cursor:pointer; font:inherit; }
 #signal-history { width:min(720px,100%); }
 #signal-history h2 { font-size:17px; margin:0; }
 #signal-history h3 { font-size:14px; margin:8px 0; }
+#mt-ping .mt-ping-heading { font-size:14px; margin:6px 0 0; }
+#mt-ping input.mt-ping-time { width:100%; box-sizing:border-box; }
+.mt-ping-schedule { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; border:1px solid var(--border); border-radius:5px; font-size:13px; }
+.dm-context-card .mt-ping-schedule button { min-height:32px; padding:0 12px; }
+.mt-ping-record p { margin:4px 0; }
+.mt-ping-ok > p:first-of-type { color:#4caf50; }
+.mt-ping-failed > p:first-of-type { color:#ff9800; }
 .signal-tools { display:flex; flex-wrap:wrap; gap:6px; }
 .signal-tools > * { flex:1 1 140px; min-width:0; }
 .signal-plot svg { display:block; width:100%; height:auto; min-height:100px; }

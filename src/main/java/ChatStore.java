@@ -15,6 +15,8 @@ final class ChatStore extends SQLiteOpenHelper {
         final long id, receivedAt;
         long packetId,replyId;
         boolean reaction;
+        /** "sf" when a Meshtastic Store & Forward server replayed it, else "". */
+        String via="";
         final String radio, nodeId, sender, text, time, delivery, peer, paths;
         final int channel, hops, heardRepeats;
         final boolean own, unread;
@@ -37,12 +39,12 @@ final class ChatStore extends SQLiteOpenHelper {
         final String name;
         SavedChannel(int index, String name) { this.index=index; this.name=name; }
     }
-    ChatStore(Context context) { super(context, "chat-history.db", null, 28); setWriteAheadLoggingEnabled(true); }
+    ChatStore(Context context) { super(context, "chat-history.db", null, 29); setWriteAheadLoggingEnabled(true); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, radio TEXT NOT NULL, " +
                 "node_id TEXT NOT NULL DEFAULT '', channel INTEGER NOT NULL, sender TEXT NOT NULL, " +
                 "body TEXT NOT NULL, time TEXT NOT NULL, received_at INTEGER NOT NULL DEFAULT 0, " +
-                "own INTEGER NOT NULL, delivery TEXT NOT NULL, peer TEXT NOT NULL DEFAULT '', unread INTEGER NOT NULL DEFAULT 0, hops INTEGER NOT NULL DEFAULT -1, heard_repeats INTEGER NOT NULL DEFAULT -1, paths TEXT NOT NULL DEFAULT '[]', packet_id INTEGER NOT NULL DEFAULT 0, reply_id INTEGER NOT NULL DEFAULT 0, reaction INTEGER NOT NULL DEFAULT 0)");
+                "own INTEGER NOT NULL, delivery TEXT NOT NULL, peer TEXT NOT NULL DEFAULT '', unread INTEGER NOT NULL DEFAULT 0, hops INTEGER NOT NULL DEFAULT -1, heard_repeats INTEGER NOT NULL DEFAULT -1, paths TEXT NOT NULL DEFAULT '[]', packet_id INTEGER NOT NULL DEFAULT 0, reply_id INTEGER NOT NULL DEFAULT 0, reaction INTEGER NOT NULL DEFAULT 0, via TEXT NOT NULL DEFAULT '')");
         db.execSQL("CREATE INDEX messages_node ON messages(radio,node_id,channel,id)");
         createPacketIndex(db);
         createUsageHistory(db);
@@ -176,6 +178,7 @@ final class ChatStore extends SQLiteOpenHelper {
         if(oldVersion<26)addMapItemMeta(db);
         if(oldVersion<27)repairUntimedReplays(db);
         if(oldVersion<28)repairMeshCoreTimes(db);
+        if(oldVersion<29)db.execSQL("ALTER TABLE messages ADD COLUMN via TEXT NOT NULL DEFAULT ''");
     }
     /**
      * MeshCore messages were saved under the sender's clock. A sender without a set clock put them before
@@ -403,6 +406,10 @@ final class ChatStore extends SQLiteOpenHelper {
         if(packetId==0)return null;
         try(Cursor c=getReadableDatabase().rawQuery("SELECT body FROM messages WHERE radio=? AND node_id=? AND packet_id=? AND own=1 AND reaction=0 LIMIT 1",new String[]{radio,nodeId,Long.toString(packetId)})){return c.moveToFirst()?c.getString(0):null;}
     }
+    void setVia(long id,String via) {
+        ContentValues v=new ContentValues();v.put("via",via==null?"":via);
+        getWritableDatabase().update("messages",v,"id=?",new String[]{Long.toString(id)});
+    }
     void setReferences(long id,long packetId,long replyId) {
         ContentValues v=new ContentValues();v.put("packet_id",packetId);v.put("reply_id",replyId);
         getWritableDatabase().update("messages",v,"id=?",new String[]{Long.toString(id)});
@@ -558,7 +565,7 @@ final class ChatStore extends SQLiteOpenHelper {
         if(beforeId>0){where+=" AND (received_at<? OR (received_at=? AND id<?))";
             args.add(Long.toString(beforeTime));args.add(Long.toString(beforeTime));args.add(Long.toString(beforeId));}
         String needle=query.toLowerCase(java.util.Locale.ROOT);boolean more=false;
-        try(Cursor c=getReadableDatabase().query("messages",new String[]{"id","radio","node_id","channel","sender","body","time","received_at","own","delivery","peer","unread","hops","heard_repeats","paths","packet_id","reply_id","reaction"},
+        try(Cursor c=getReadableDatabase().query("messages",new String[]{"id","radio","node_id","channel","sender","body","time","received_at","own","delivery","peer","unread","hops","heard_repeats","paths","packet_id","reply_id","reaction","via"},
                 where,args.toArray(new String[0]),null,null,"received_at DESC,id DESC")){
             while(c.moveToNext()){
                 boolean own=c.getInt(8)!=0;String sender=c.getString(4),body=c.getString(5);
@@ -566,7 +573,7 @@ final class ChatStore extends SQLiteOpenHelper {
                 if(!selected.contains(identity.key)||!identity.body.toLowerCase(java.util.Locale.ROOT).contains(needle))continue;
                 if(result.size()==100){more=true;break;}
                 Message message=new Message(c.getLong(0),c.getString(1),c.getString(2),c.getInt(3),sender,body,c.getString(6),c.getLong(7),own,c.getString(9),c.getString(10),c.getInt(11)!=0,c.getInt(12),c.getInt(13),c.getString(14));
-                message.packetId=c.getLong(15);message.replyId=c.getLong(16);result.add(message);
+                message.packetId=c.getLong(15);message.replyId=c.getLong(16);message.via=c.getString(18);result.add(message);
             }
         }return new SearchPage(result,more);
     }
@@ -587,12 +594,12 @@ final class ChatStore extends SQLiteOpenHelper {
     private List<Message> readMessages(String where,String[] args,String order,String limit) {
         List<Message> result=new ArrayList<>();
         try (Cursor c=getReadableDatabase().query("messages",
-                new String[]{"id","radio","node_id","channel","sender","body","time","received_at","own","delivery","peer","unread","hops","heard_repeats","paths","packet_id","reply_id","reaction"},
+                new String[]{"id","radio","node_id","channel","sender","body","time","received_at","own","delivery","peer","unread","hops","heard_repeats","paths","packet_id","reply_id","reaction","via"},
                 where,args,null,null,order,limit)) {
             while(c.moveToNext()) { Message message=new Message(c.getLong(0),c.getString(1),c.getString(2),
                     c.getInt(3),c.getString(4),c.getString(5),c.getString(6),c.getLong(7),
                     c.getInt(8)!=0,c.getString(9),c.getString(10),c.getInt(11)!=0,c.getInt(12),c.getInt(13),c.getString(14));
-                message.packetId=c.getLong(15);message.replyId=c.getLong(16);message.reaction=c.getInt(17)!=0;result.add(message);
+                message.packetId=c.getLong(15);message.replyId=c.getLong(16);message.reaction=c.getInt(17)!=0;message.via=c.getString(18);result.add(message);
             }
         }
         return result;

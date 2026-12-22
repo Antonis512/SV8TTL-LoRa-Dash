@@ -559,6 +559,17 @@ Choose a connected destination of the matching radio family, review the name/ID 
 
 Meshtastic **Signal Quality** stores reception history separately for each receiving radio and remote node. Direct SNR/RSSI graphs exclude relayed and unknown-route receptions. Node statistics are separate and can be requested explicitly; unsupported requests may time out. The latest 1,000 records per pair are retained. **Signal history is not currently included in App Backup.**
 
+### Copy to my radios
+
+If only one of your radios has heard a node, the others cannot message it. Open the node in **Nodes**, or under its person in **Contacts**, and tap **Copy to my radios**. Tick the radios that should get it and tap **Copy**. This works for Meshtastic and MeshCore, between radios of the same network.
+
+- A connected radio gets the node at once. A radio that is not connected shows **Will be copied when this radio connects**; **Cancel** stops that.
+- The radio that heard the node does not need to be connected. The app remembers the public details each radio reports. For a node last loaded before this version, connect a radio that knows it once; the copy then continues by itself.
+- Only public details are copied: name, type and public key. Heard times, routes, position, channels and settings are not. The node is marked **Imported** until the radio hears it. Meshtastic firmware also stars it, so that it is not removed when the radio's list fills up.
+- Meshtastic radios need firmware 2.6.8 or newer.
+- Copying does not extend range. The other radio must use the same LoRa settings and be able to reach the node, directly or through the mesh.
+- The other side must also know the radio you send from. On Meshtastic, if the first message fails, wait a few seconds and send it again. On MeshCore, send a **Flood Routed** advert from that radio first.
+
 ### MT Ping
 
 **MT Ping** checks that a Meshtastic node can be reached, without bothering anyone. Open a node in **Nodes** and tap **MT Ping**. Nothing appears on the other radio's screen or in the other person's app.

@@ -382,6 +382,12 @@ button.reaction-chip { color:var(--text); cursor:pointer; font:inherit; }
 .mt-ping-record p { margin:4px 0; }
 .mt-ping-ok > p:first-of-type { color:#4caf50; }
 .mt-ping-failed > p:first-of-type { color:#ff9800; }
+.node-copy-radio { display:flex; flex-direction:column; gap:4px; padding:8px; border:1px solid var(--border); border-radius:5px; }
+.node-copy-radio .contact-check { margin:0; }
+.node-copy-radio .contact-check input { width:auto; min-height:0; }
+.node-copy-radio p { margin:0; }
+.node-copy-has > p { color:#4caf50; }
+.node-copy-failed > p { color:#ff9800; }
 .signal-tools { display:flex; flex-wrap:wrap; gap:6px; }
 .signal-tools > * { flex:1 1 140px; min-width:0; }
 .signal-plot svg { display:block; width:100%; height:auto; min-height:100px; }

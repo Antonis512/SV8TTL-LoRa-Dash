@@ -347,3 +347,7 @@ Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQual
 4. Reconnect B: the node is still there. The official Meshtastic app also lists it.
 5. Repeat 1 and 3 with two MeshCore radios. An existing contact must keep its route and favorite star.
 6. Repeat 1 in Greek on a small (320 px wide) screen.
+
+## Connect Selected button — 22 December 2026
+
+1. Config → My Nodes with two radios disconnected and nothing ticked: **Connect Selected** and **Disconnect Selected** are both dimmed. Tick a disconnected radio: **Connect Selected** turns the same amber as the other buttons and connects it. Tick only a connected radio: **Disconnect Selected** is amber and **Connect Selected** is dimmed.

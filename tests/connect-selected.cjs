@@ -25,10 +25,17 @@ const path=require('node:path');
  assert.match(await page.locator('#hdr-time').innerText(),/^\d\d:\d\d - \d\d\/\d\d\/\d{4}$/);
  await page.evaluate(()=>{switchTab('settings');showSettingsPage('nodes');});
  assert.equal(await page.getByRole('button',{name:'View messages',exact:true}).count(),3);
+ // An available button must look like the other active buttons; only an unavailable one is dimmed.
+ const look=id=>page.locator('#'+id).evaluate(e=>{const s=getComputedStyle(e);return [s.color,s.backgroundColor,s.borderTopColor,s.opacity].join('|');});
+ const activeLook=await look('connect-all-available');
+ assert.notEqual(await look('connect-selected'),activeLook);
+ assert.notEqual(await look('disconnect-selected'),activeLook);
  assert.equal(await page.locator('#connect-selected').isDisabled(),true);
  // WebView input must update actions without waiting for a later change event.
  await page.locator('#my-nodes-list input').first().evaluate(input=>{input.checked=true;input.dispatchEvent(new Event('input',{bubbles:true}));});
  assert.equal(await page.locator('#connect-selected').isEnabled(),true);
+ assert.equal(await look('connect-selected'),activeLook);
+ assert.notEqual(await look('disconnect-selected'),activeLook);
  await page.evaluate(()=>onRadioState(fixture));
  assert.equal(await page.locator('#my-nodes-list input').first().isChecked(),true);
  assert.equal(await page.locator('#connect-selected').isEnabled(),true);

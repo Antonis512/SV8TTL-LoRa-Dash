@@ -762,6 +762,7 @@ function nodeDetails(radio, entry) {
   nodeButton(details,geofenceNodeActionLabel(radioType(radio),entry.id),'',radio,entry,()=>toggleNodeGeofence(radioType(radio),entry.id));
   nodeButton(details,tr('Enter Name'),'',radio,entry,()=>enterNodeName(radio,entry));
   nodeButton(details,tr('Assign to Contact'),'',radio,entry,()=>assignNodeToContact(radio,entry));
+  if(nodeCopyAvailable(radio,entry))nodeButton(details,tr('Copy to my radios'),'',radio,entry,()=>openNodeCopy(radioType(radio),entry.id,entry.name));
   if(entry.id!==state[radio].ownId) nodeButton(details,tr('Forget Node'),'',radio,entry,()=>forgetNode(radio,entry));
   if(entry.ownRadio){
     if(nodeMessageable(radio,entry))nodeButton(details,tr('DM'),'dm',radio,entry,()=>openDmForNode(radio,entry));

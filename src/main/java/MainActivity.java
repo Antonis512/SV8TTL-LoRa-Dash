@@ -266,6 +266,68 @@ public final class MainActivity extends Activity {
             recordMtPing(radio,peer,MtPingBook.entry(wall,"failed",scheduled).put("detail",error.getMessage()));
         }
     }
+    // "Copy to my radios": adds a node one radio knows to the user's other radios of the same network.
+    private NodeCopyBook nodeCopies;
+    private void initNodeCopies(){
+        SharedPreferences saved=getSharedPreferences("node_copies",0);
+        nodeCopies=new NodeCopyBook(new NodeCopyBook.Store(){
+            public Map<String,String> all(){Map<String,String> all=new java.util.HashMap<>();for(Map.Entry<String,?> e:saved.getAll().entrySet())if(e.getValue() instanceof String)all.put(e.getKey(),(String)e.getValue());return all;}
+            public void put(String key,String value){saved.edit().putString(key,value).apply();}
+            public void remove(java.util.Collection<String> keys){SharedPreferences.Editor edit=saved.edit();for(String key:keys)edit.remove(key);edit.apply();}
+        });
+        java.util.Set<String> listed=new java.util.HashSet<>();
+        try(Cursor c=chatStore.getReadableDatabase().rawQuery("SELECT DISTINCT radio,id FROM map_nodes",null)){
+            while(c.moveToNext())listed.add(c.getString(0)+":"+c.getString(1));
+            nodeCopies.prune(listed);
+        }catch(RuntimeException error){debug("Saved node details not tidied: "+error.getClass().getSimpleName());}
+    }
+    /** Adds one waiting node to this radio when it is idle. A connection lost half-way leaves it waiting for the next one. */
+    private boolean pumpNodeCopies(RadioSession s){
+        if(nodeCopies==null||!s.connected||s.loading||s.ownId.isEmpty()||s.protocol==null||!s.copyInFlight.isEmpty()||!s.removeInFlight.isEmpty()||!s.favoriteInFlight.isEmpty()||!s.ignoreInFlight.isEmpty()
+            ||s.protocol.favoriteAdmin().blocked()||(radioCopyUi!=null&&radioCopyUi.busy(s)))return false;
+        long now=SystemClock.elapsedRealtime();if(now<s.copyPumpAt)return false;s.copyPumpAt=now+1000;
+        String radio=s.meshcore?"mc":"mt";
+        for(String id:nodeCopies.pending(radio,s.ownId)){
+            NodeContact contact=nodeCopies.contact(radio,id);if(contact==null)continue; // Until a radio that knows it reports its details.
+            if(s.protocol.hasContact(contact)){nodeCopies.clear(radio,s.ownId,id);pushNodeCopy(radio,id);continue;}
+            try{
+                byte[] frame=s.protocol.addToRadio(contact);
+                s.copyInFlight=id;
+                if(!s.knownNodes.containsKey(id))markCopied(s,contact,true);
+                debug(s.key+" adding node "+id+" known by another radio");
+                s.send(frame);pushNodeCopy(radio,id);return true;
+            }catch(UnsupportedOperationException never){nodeCopies.failed(radio,s.ownId,id,never.getMessage());pushNodeCopy(radio,id);}
+            catch(IllegalArgumentException busy){return false;}
+        }
+        return false;
+    }
+    /** Like a node added with Import node: listed as Imported and announced as neither heard nor new. */
+    private void markCopied(RadioSession s,NodeContact contact,boolean copied){
+        SharedPreferences.Editor edit=getPreferences(0).edit();String setting="imported_contact:"+s.ownId+":"+contact.id;
+        if(copied)edit.putBoolean(setting,true);else edit.remove(setting);
+        if(copied&&!s.meshcore)edit.putBoolean("mt_seen_identity:"+s.ownId+":"+contact.id,true);
+        edit.apply();
+    }
+    private void pushNodeCopy(String radio,String id){
+        if(!pageReady||closing||nodeCopies==null)return;
+        try{
+            NodeContact contact=nodeCopies.contact(radio,id);
+            Map<String,JSONObject> radios=new LinkedHashMap<>();
+            for(ChatStore.KnownRadio known:chatStore.radios())if(known.radio.equals(radio)&&!known.id.equalsIgnoreCase(id))
+                radios.put(known.id,new JSONObject().put("id",known.id).put("name",known.name.isEmpty()?known.id:known.name).put("connected",false).put("listed",chatStore.nodeListed(radio,known.id,id)));
+            for(RadioSession s:sessions.values())if(s.meshcore==radio.equals("mc")&&s.connected&&!s.loading&&s.protocol!=null&&!s.ownId.isEmpty()&&!s.ownId.equalsIgnoreCase(id))
+                radios.put(s.ownId,new JSONObject().put("id",s.ownId).put("name",s.ownName.isEmpty()?s.name:s.ownName).put("connected",true)
+                    .put("listed",contact==null?s.knownNodes.containsKey(id):s.protocol.hasContact(contact)).put("copying",id.equals(s.copyInFlight)));
+            JSONArray list=new JSONArray();
+            for(JSONObject r:radios.values()){
+                String device=r.getString("id"),failure=nodeCopies.failure(radio,device,id);boolean connected=r.getBoolean("connected"),has=r.getBoolean("listed");
+                String state=r.optBoolean("copying")?"copying":connected&&has?"has":nodeCopies.pending(radio,device,id)?"pending":!failure.isEmpty()?"failed":has?"had":"missing";
+                list.put(new JSONObject().put("id",device).put("name",r.getString("name")).put("connected",connected).put("state",state).put("detail",failure));
+            }
+            JSONObject d=new JSONObject().put("radio",radio).put("id",id).put("ready",contact!=null).put("hasKey",contact!=null&&contact.hasKey()).put("radios",list);
+            web.evaluateJavascript("window.onNodeCopy&&window.onNodeCopy("+d+")",null);
+        }catch(JSONException ignored){}
+    }
     private void finishMtPing(long token,String error,int hops,Float snr,Integer rssi,int proof){
         MtPingAttempt a=mtPingAttempts.remove(token);if(a==null)return;
         RadioSession s=sessions.get(a.sessionKey);if(s!=null&&s.protocol!=null)s.protocol.expireRequest(token);
@@ -814,6 +876,8 @@ public final class MainActivity extends Activity {
         // 30-day clean-up of the radio's own node list, one node at a time.
         final java.util.Set<String> failedRemovals=new java.util.HashSet<>();
         String removeInFlight="";
+        String copyInFlight="";
+        long copyPumpAt;
         long removeCheckAt;
         String rfLabel="";
         String ownRadioUsage="",ownBattery="";
@@ -1146,7 +1210,7 @@ public final class MainActivity extends Activity {
             knownNodes.clear(); pendingSends.clear(); connected = false;
             radioFavorites.clear();failedFavorites.clear();favoriteInFlight="";favoriteToken="";favoritePumpAt=0;
             radioIgnored.clear();ignoreInFlight="";
-            failedRemovals.clear();removeInFlight="";removeCheckAt=0;
+            failedRemovals.clear();removeInFlight="";removeCheckAt=0;copyInFlight="";copyPumpAt=0;
             nodePositions.clear();latestPositionReports.clear();ignoredPositionReports.clear();
             ownLatitude = Double.NaN; ownLongitude = Double.NaN;
             channelNames.clear();
@@ -1254,7 +1318,7 @@ public final class MainActivity extends Activity {
                     if(radioCopyUi!=null&&radioCopyUi.busy(RadioSession.this)){main.postDelayed(this,250);return;}
                     byte[] next=protocol.poll(RadioSession.this);
                     if(next!=null) sendTracked(next);
-                    else if(!pumpFavorites(RadioSession.this)&&!pumpRadioCleanup(RadioSession.this)&&protocol instanceof MeshCoreProtocol){
+                    else if(!pumpFavorites(RadioSession.this)&&!pumpNodeCopies(RadioSession.this)&&!pumpRadioCleanup(RadioSession.this)&&protocol instanceof MeshCoreProtocol){
                         byte[] stats=((MeshCoreProtocol)protocol).pollRadioUsage();
                         if(stats!=null)send(stats);
                     }
@@ -1849,6 +1913,25 @@ public final class MainActivity extends Activity {
                 publish();sendContactNodes();
             });
         }
+        @Override public void publicContact(NodeContact contact,boolean stored){main.post(()->{if(nodeCopies!=null&&!closing)nodeCopies.learn(contact,stored);});}
+        @Override public void radioAdded(String id,boolean success,String message){
+            int attempt=generation;
+            main.post(()->{
+                if(generation!=attempt||!id.equals(copyInFlight)||nodeCopies==null)return;
+                copyInFlight="";
+                String radio=meshcore?"mc":"mt";NodeContact contact=nodeCopies.contact(radio,id);
+                debug(key+" "+(success?"Added node from another radio: ":"Node from another radio not added: ")+id+(success?"":" ("+message+")"));
+                if(success){
+                    if(contact!=null&&protocol!=null)protocol.contactAdded(contact,knownNodes.containsKey(id),this);
+                    nodeCopies.clear(radio,ownId,id);
+                    nodeActionResult(ui("Node copied to ")+(ownName.isEmpty()?name:ownName),key);
+                }else{
+                    if(contact!=null&&!knownNodes.containsKey(id))markCopied(this,contact,false);
+                    nodeCopies.failed(radio,ownId,id,message);
+                }
+                pushNodeCopy(radio,id);publish();sendContactNodes();
+            });
+        }
         @Override public void ignored(String id,boolean value){
             int attempt=generation;
             main.post(()->{
@@ -2314,6 +2397,7 @@ public final class MainActivity extends Activity {
         try {sendChain=new SendChain(getFilesDir());}catch(Exception error){debug("Cannot restore sending chain: "+error.getClass().getSimpleName());}
         initPersistentJobs();
         initMtPings();
+        initNodeCopies();
         main.postDelayed(chainRunner,1000);
         main.postDelayed(splitRunner,100);
         // Android 15+ draws apps edge to edge. Keep the entire web viewport inside
@@ -2558,6 +2642,23 @@ public final class MainActivity extends Activity {
                 } catch(JSONException ignored){}
             });
         }
+        @JavascriptInterface public void nodeCopyOpen(String radio,String id){main.post(()->{if(NodeCopyBook.validNode(radio,id))pushNodeCopy(radio,id);});}
+        /** devices: JSON array of the user's own radio IDs that should get the node, now or when they next connect. */
+        @JavascriptInterface public void nodeCopyStart(String radio,String id,String devices){main.post(()->{
+            if(nodeCopies==null||!NodeCopyBook.validNode(radio,id))return;
+            try{
+                java.util.Set<String> chosen=new java.util.HashSet<>();JSONArray list=new JSONArray(devices);for(int i=0;i<list.length();i++)chosen.add(list.getString(i));
+                java.util.Set<String> own=new java.util.HashSet<>();for(ChatStore.KnownRadio known:chatStore.radios())if(known.radio.equals(radio))own.add(known.id);
+                for(RadioSession s:sessions.values())if(s.meshcore==radio.equals("mc")&&!s.ownId.isEmpty())own.add(s.ownId);
+                for(String device:own)if(chosen.contains(device)&&!device.equalsIgnoreCase(id))nodeCopies.request(radio,device,id);
+                for(RadioSession s:sessions.values())s.copyPumpAt=0;
+            }catch(JSONException ignored){return;}
+            pushNodeCopy(radio,id);
+        });}
+        @JavascriptInterface public void nodeCopyCancel(String radio,String id,String device){main.post(()->{
+            if(nodeCopies==null||device==null||!NodeCopyBook.validNode(radio,id))return;
+            nodeCopies.clear(radio,device,id);pushNodeCopy(radio,id);
+        });}
         @JavascriptInterface public void mtPingOpen(String key,String peer){main.post(()->{
             RadioSession s=session(key);if(s==null||s.meshcore||s.ownId.isEmpty()||!MtPingBook.validNode(peer))return;
             pushMtPing(s.ownId,peer,"");
@@ -2971,6 +3072,7 @@ public final class MainActivity extends Activity {
                 try {
                     chatStore.forgetNode(radio,id,senderName);
                     ContactsStore.forgetNode(chatStore,radio,id);
+                    if(nodeCopies!=null)nodeCopies.forget(radio,id);
                     SharedPreferences.Editor editor=getPreferences(0).edit().remove("node_name_"+radio+":"+id);
                     if(!senderName.isEmpty())editor.remove("node_name_"+radio+":heard-name:"+senderName);
                     for(String setting:getPreferences(0).getAll().keySet())

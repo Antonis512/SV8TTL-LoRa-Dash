@@ -4,15 +4,15 @@ import java.security.SecureRandom;
 import java.util.Arrays;
 import java.util.function.LongSupplier;
 
-/** Serialized node flags: favorites on MT/MC, ignore on MT, and removing an old node from the radio. MC timeouts lock the session. */
+/** Serialized node flags: favorites on MT/MC, ignore on MT, removing an old node from the radio, and adding a node another radio knows. MC timeouts lock the session. */
 final class FavoriteAdmin {
     private final boolean mc;
     private final LongSupplier clock;
     private int stage;
     private long ownNode, requestId, deadline;
     private String target;
-    private boolean desired, stalled, ignore, remove;
-    private byte[] key, queued;
+    private boolean desired, stalled, ignore, remove, add;
+    private byte[] key, queued, contact;
     FavoriteAdmin(boolean mc, LongSupplier clock) { this.mc=mc;this.clock=clock; }
     boolean active(){return stage!=0;}
     boolean blocked(){return active()||stalled;}
@@ -22,7 +22,7 @@ final class FavoriteAdmin {
         if(blocked())throw new IllegalArgumentException("Wait for the current node update, or reconnect after its timeout");
         if(mc&&(publicKey==null||publicKey.length!=32))throw new IllegalArgumentException("Reload this contact from the radio first");
         if(!mc&&(ownNode==0||!id.matches("![0-9a-fA-F]{8}")))throw new IllegalArgumentException("Wait for the radio identity and node data");
-        ignore=false;remove=false;target=id;desired=value;key=publicKey==null?null:publicKey.clone();stage=1;deadline=clock.getAsLong()+15000;
+        ignore=false;remove=false;add=false;contact=null;target=id;desired=value;key=publicKey==null?null:publicKey.clone();stage=1;deadline=clock.getAsLong()+15000;
         return mc?readContact():admin(new ProtoWire.Writer().varint(3,1).build(),true);
     }
     byte[] startIgnored(String id,boolean value){
@@ -37,6 +37,16 @@ final class FavoriteAdmin {
         if(!mc)return frame; // MT: same admin session-key round trip as favorites, then remove_by_nodenum.
         stage=4;byte[] command=new byte[33];command[0]=15;System.arraycopy(key,0,command,1,32);return command;
     }
+    /**
+     * Adds a node from another radio's list: MT AdminMessage add_contact (66), MC CMD_ADD_UPDATE_CONTACT (9).
+     * MC first asks for the contact, so an existing one keeps its route and flags, and reads it back after writing.
+     */
+    byte[] startAdd(NodeContact node){
+        if(node.mc!=mc)throw new IllegalArgumentException("Choose radios of the same family.");
+        if(!mc&&node.id.equals(String.format("!%08x",ownNode)))throw new IllegalArgumentException("This is the radio itself");
+        byte[] frame=start(node.nodeId(),false,mc?Arrays.copyOfRange(node.contact,1,33):null);
+        add=true;contact=node.contact.clone();if(mc)stage=5;return frame;
+    }
     private byte[] readContact(){byte[] frame=new byte[33];frame[0]=30;System.arraycopy(key,0,frame,1,32);return frame;}
     private byte[] admin(byte[] payload,boolean response){
         requestId=Integer.toUnsignedLong(new SecureRandom().nextInt());if(requestId==0)requestId=1;
@@ -50,6 +60,7 @@ final class FavoriteAdmin {
     }
     private void finish(RadioProtocol.Events events,boolean success,String message){
         stage=0;queued=null;
+        if(add){events.radioAdded(target,success,success?"":message.replace("Favorite update","Node copy").replace("favorite update","node copy").replace("Favorite was not changed","The node was not added"));return;}
         if(remove){events.radioRemoved(target,success,success?"Old node removed from radio.":message.replace("Favorite update","Node removal").replace("favorite update","node removal"));return;}
         if(ignore){
             if(success)events.ignored(target,desired);
@@ -67,6 +78,15 @@ final class FavoriteAdmin {
         if(remove&&stage==4){
             if(type==0){finish(events,true,"");return true;}
             if(type==1){finish(events,false,"Radio rejected node removal (code "+(frame.length>1?(frame[1]&255):"unknown")+").");return true;}
+            return false;
+        }
+        if(add){
+            int code=type==1&&frame.length>1?frame[1]&255:-1;
+            if(type==1&&stage==5&&code==2){queued=contact.clone();stage=6;deadline=clock.getAsLong()+15000;return true;}
+            if(type==1){finish(events,false,stage==6&&code==3?"The radio's contact list is full.":"Radio rejected the node (code "+(code<0?"unknown":code)+").");return true;}
+            if(type==0&&stage==6){stage=7;deadline=clock.getAsLong()+15000;queued=readContact();return true;}
+            // The contact is on the radio. Not consumed, so the protocol lists it like any contact the radio reports.
+            if(type==3&&stage!=6&&frame.length>=132&&Arrays.equals(key,Arrays.copyOfRange(frame,1,33)))finish(events,true,"");
             return false;
         }
         if(type==1){finish(events,false,"Radio rejected favorite update (code "+(frame.length>1?(frame[1]&255):"unknown")+").");return true;}
@@ -96,6 +116,7 @@ final class FavoriteAdmin {
             if(!owner)return;
             if(passkey==null||passkey.length==0){finish(events,false,"Radio did not provide an admin session key. Favorite was not changed.");return;}
             stage=2;deadline=clock.getAsLong()+15000;
+            if(add){queued=admin(new ProtoWire.Writer().bytes(66,contact).bytes(101,passkey).build(),false);return;}
             queued=admin(new ProtoWire.Writer().varint(remove?38:ignore?(desired?47:48):(desired?39:40),Long.parseUnsignedLong(target.substring(1),16)).bytes(101,passkey).build(),false);
         }
     }

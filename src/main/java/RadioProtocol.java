@@ -63,6 +63,10 @@ interface RadioProtocol {
         default void favorite(String id,boolean value) {}
         default void favoriteResult(String id,boolean value,boolean success,String message) {}
         default void radioRemoved(String id,boolean success,String message) {}
+        /** A node from another of the user's radios was added to this one, or was already there. */
+        default void radioAdded(String id,boolean success,String message) {}
+        /** A node's public contact details. stored: from the radio's own node list, not only heard over the air. */
+        default void publicContact(NodeContact contact,boolean stored) {}
         default void ignored(String id,boolean value) {}
         default void ignoreResult(String id,boolean value,boolean success,String message) {}
         default void usageSample(Float air,Float channel) {}
@@ -117,6 +121,11 @@ interface RadioProtocol {
     byte[] setFavorite(String id,boolean value);
     default byte[] setIgnored(String id,boolean value){throw new IllegalArgumentException("Ignore on radio requires Meshtastic");}
     default byte[] removeFromRadio(String id){throw new IllegalArgumentException("Removing nodes is not supported by this radio");}
+    /** Whether the radio already has this node, with a public key when the contact has one. */
+    default boolean hasContact(NodeContact contact){return false;}
+    /** UnsupportedOperationException: this radio can never do it; IllegalArgumentException: busy, try again later. */
+    default byte[] addToRadio(NodeContact contact){throw new UnsupportedOperationException("Adding nodes is not supported by this radio.");}
+    default void contactAdded(NodeContact contact,boolean listed,Events events){}
     default byte[] addChannel(String name,String mode,String secret){return channelAdmin().start(name,mode,secret);}
     default byte[] nextCommand() { return null; }
 }
@@ -124,6 +133,36 @@ interface RadioProtocol {
 final class MeshtasticProtocol implements RadioProtocol {
     private final java.util.Map<String,byte[]> publicContacts=new java.util.HashMap<>();
     @Override public NodeContact shareContact(String id){return NodeContact.mt(publicContacts.get(id));}
+    private void reportContact(String id,boolean stored,Events events){
+        NodeContact contact;
+        try{contact=NodeContact.mt(publicContacts.get(id));}catch(IllegalArgumentException incomplete){return;}
+        events.publicContact(contact,stored);
+    }
+    private String firmware="";
+    /** AdminMessage add_contact exists since firmware 2.6.8; older firmware confirms the packet but ignores it. */
+    static boolean canAddContacts(String version){
+        java.util.regex.Matcher m=java.util.regex.Pattern.compile("(\\d+)\\.(\\d+)\\.(\\d+).*").matcher(version);
+        if(!m.matches())return true;
+        int[] need={2,6,8};
+        for(int i=0;i<3;i++){int part=m.group(i+1).length()>6?Integer.MAX_VALUE:Integer.parseInt(m.group(i+1));if(part!=need[i])return part>need[i];}
+        return true;
+    }
+    @Override public boolean hasContact(NodeContact contact){
+        byte[] own=publicContacts.get(contact.id);
+        return own!=null&&(!contact.hasKey()||RadioCopyData.bytes(RadioCopyData.bytes(own,2),8).length==32);
+    }
+    @Override public byte[] addToRadio(NodeContact contact){
+        if((connectivityAdmin.blocked()||loraAdmin.blocked())||configuring||channelAdmin.blocked())throw new IllegalArgumentException("Wait for radio loading or settings setup");
+        if(!canAddContacts(firmware))throw new UnsupportedOperationException("This radio needs Meshtastic firmware 2.6.8 or newer.");
+        return favoriteAdmin.startAdd(contact);
+    }
+    /** The radio confirmed the new node but does not report it again until it reconnects, so list it now. */
+    @Override public void contactAdded(NodeContact contact,boolean listed,Events events){
+        byte[] user=RadioCopyData.bytes(contact.contact,2);
+        // Firmware marks an added contact as a favorite so that it is not evicted.
+        if(!listed)readNode(new ProtoWire.Writer().varint(1,RadioCopyData.number(contact.contact,1)).bytes(2,user).varint(10,1).build(),events);
+        else{publicContacts.put(contact.id,contact.contact.clone());events.favorite(contact.id,true);}
+    }
     private final SecureRandom random = new SecureRandom();
     private final java.util.function.LongSupplier clock;
     private long configNonce, configStarted, configProgressAt;
@@ -275,7 +314,7 @@ final class MeshtasticProtocol implements RadioProtocol {
     }
 
     private final java.util.Map<String,String> longNames = new java.util.HashMap<>();
-    @Override public void forgetNode(String id) {longNames.remove(id);}
+    @Override public void forgetNode(String id) {longNames.remove(id);publicContacts.remove(id);}
 
     private String reportedName(String id, String longName, String shortName) {
         if (!longName.trim().isEmpty()) longNames.put(id, longName);
@@ -420,7 +459,9 @@ final class MeshtasticProtocol implements RadioProtocol {
                 else if (root.field == 5) {readConfig(root.bytes(), events);if(configStage==1)configProgress(events);}
                 else if (root.field == 10) {readChannel(root.bytes(), events);if(configStage==1)configProgress(events);}
                 else if (root.field == 9||root.field==13||root.field==15||root.field==17) {
-                    root.bytes();if(configStage==1)configProgress(events);
+                    boolean metadata=root.field==13;byte[] value=root.bytes();
+                    if(metadata)firmware=RadioCopyData.text(value,1);
+                    if(configStage==1)configProgress(events);
                 }
                 else if (root.field == 11) {
                     ProtoWire.Reader queue=new ProtoWire.Reader(root.bytes()); long id=0; int result=0;
@@ -500,7 +541,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         }
         if(num==0||num==0xffffffffL)return false;
         String id = "!" + String.format("%08x", num);
-        if(publicUser!=null)publicContacts.put(id,new ProtoWire.Writer().varint(1,num).bytes(2,publicUser).build());
+        if(publicUser!=null){publicContacts.put(id,new ProtoWire.Writer().varint(1,num).bytes(2,publicUser).build());reportContact(id,true,events);}
         if(configuring&&num!=0){configNodeIds.add(num);configNodes=configNodeIds.size();}
         String suppliedName = name.trim().isEmpty() ? shortName.trim() : name.trim();
         events.nodeName(id,suppliedName,num==myNode?System.currentTimeMillis():0);
@@ -858,7 +899,7 @@ final class MeshtasticProtocol implements RadioProtocol {
                 }
             }
         } else if (port == 4 && body != null) {
-            if(from!=0&&from!=0xffffffffL)publicContacts.put(sender,new ProtoWire.Writer().varint(1,from).bytes(2,body).build());
+            if(from!=0&&from!=0xffffffffL){publicContacts.put(sender,new ProtoWire.Writer().varint(1,from).bytes(2,body).build());reportContact(sender,false,events);}
             ProtoWire.Reader user = new ProtoWire.Reader(body);
             String name = "", shortName = "", role = "Client", model = "";
             while (user.next()) {
@@ -1016,6 +1057,12 @@ final class MeshCoreProtocol implements RadioProtocol {
         if(!channelsLoaded||busyForSend()||syncRequested||pending!=null||traceTag!=0||channelAdmin.blocked()||connectivityAdmin.blocked()||loraAdmin.blocked())
             throw new IllegalArgumentException("Wait for MeshCore loading and current radio commands to finish");
         return favoriteAdmin.startRemove(id,contactKeys.get(id));
+    }
+    @Override public boolean hasContact(NodeContact contact){return contactKeys.containsKey(contact.nodeId());}
+    @Override public byte[] addToRadio(NodeContact contact){
+        if(!channelsLoaded||busyForSend()||syncRequested||pending!=null||traceTag!=0||channelAdmin.blocked()||connectivityAdmin.blocked()||loraAdmin.blocked())
+            throw new IllegalArgumentException("Wait for MeshCore loading and current radio commands to finish");
+        return favoriteAdmin.startAdd(contact);
     }
     @Override public ChannelAdmin channelAdmin(){return channelAdmin;}
     @Override public byte[] addChannel(String name,String mode,String secret){
@@ -1360,6 +1407,7 @@ final class MeshCoreProtocol implements RadioProtocol {
             contactTypes.put(id.toString(),packet[33]&255);
             contactKeys.put(id.toString(), java.util.Arrays.copyOfRange(packet, 1, 33));
             contactNames.put(id.toString(),new String(packet,100,end-100,StandardCharsets.UTF_8));
+            try{events.publicContact(shareContact(id.toString()),true);}catch(IllegalArgumentException incomplete){/* No usable public details. */}
             int encodedPath = packet[35] & 255;
             int hops = encodedPath == 0xff ? -1 : encodedPath & 0x3f;
             if(hops>=0) knownRoutes.add(id.toString()); else knownRoutes.remove(id.toString());

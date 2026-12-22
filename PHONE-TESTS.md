@@ -338,3 +338,12 @@ Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQual
 4. Close and reopen MT Ping: schedules and log are still there; the node shows "Last ping: …". **Cancel** removes a schedule; **Clear ping log** empties the log.
 5. With firmware 2.8.1+ on both radios: the ping log and DM ticks show **verified** / "Delivered to recipient · verified". With older firmware they show the normal result.
 6. Repeat 1 and 4 in Greek on a small (320 px wide) screen.
+
+## Copy to my radios — 22 December 2026
+
+1. Connect once the MT radio that knows a node (A), then disconnect it. Connect another MT radio (B) that does not know the node. Contacts → the person → the node → **Copy to my radios** → tick B → **Copy**: B shows "✓ Already has this node" within a few seconds, and the node appears in Nodes for B with **Imported**.
+2. Send a DM to that node from B. If the first one fails, wait a few seconds and send again: it must show delivered.
+3. Tick a radio that is off: it shows "Will be copied when this radio connects". Connect it: the node is added by itself. **Cancel** before connecting: nothing is added.
+4. Reconnect B: the node is still there. The official Meshtastic app also lists it.
+5. Repeat 1 and 3 with two MeshCore radios. An existing contact must keep its route and favorite star.
+6. Repeat 1 in Greek on a small (320 px wide) screen.

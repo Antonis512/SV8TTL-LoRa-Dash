@@ -12,6 +12,11 @@ final class NodeContact {
     final String id,name,link;
     final byte[] contact;
     private NodeContact(boolean mc,String id,String name,String link,byte[] contact){this.mc=mc;this.id=id;this.name=name;this.link=link;this.contact=contact;}
+    /** The ID the app uses for this node: MeshCore nodes go by the first 6 bytes of their public key. */
+    String nodeId(){return mc?id.substring(0,12):id;}
+    private byte[] key(){return mc?Arrays.copyOfRange(contact,1,33):RadioCopyData.bytes(RadioCopyData.bytes(contact,2),8);}
+    boolean hasKey(){return key().length==32;}
+    boolean sameKey(NodeContact other){return Arrays.equals(key(),other.key());}
     static NodeContact mt(byte[] shared){
         if(shared==null||shared.length>1024)throw invalid();
         long num=RadioCopyData.number(shared,1);

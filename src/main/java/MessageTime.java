@@ -26,7 +26,18 @@ final class MessageTime {
      * @param live      false for messages the radio had queued before the phone connected
      */
     static long incoming(long heardAt, long phoneNow, long repliedAt, boolean live) {
-        boolean trusted = known(heardAt) && (!live || Math.abs(heardAt - phoneNow) <= LIVE_SKEW);
+        return incoming(heardAt, phoneNow, repliedAt, live, 0);
+    }
+
+    /**
+     * @param queuedSince the newest message time saved for this radio before this connection, 0 when unknown.
+     *                    A Meshtastic radio hands over the packets it held for the phone only after its
+     *                    configuration, when the app already treats packets as live. A radio time between
+     *                    this and now is when such a waiting packet really arrived, so it is kept.
+     */
+    static long incoming(long heardAt, long phoneNow, long repliedAt, boolean live, long queuedSince) {
+        boolean waited = known(queuedSince) && heardAt >= queuedSince - LIVE_SKEW && heardAt <= phoneNow + LIVE_SKEW;
+        boolean trusted = known(heardAt) && (!live || waited || Math.abs(heardAt - phoneNow) <= LIVE_SKEW);
         // A message is never newer than the moment the phone got it (a clock a little ahead would sort it after later messages).
         long at = trusted ? Math.min(heardAt, phoneNow) : phoneNow;
         return known(repliedAt) && repliedAt > at ? repliedAt : at;

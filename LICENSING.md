@@ -1,5 +1,9 @@
 # Licensing and provenance for SV8TTL LoRa Dash
 
+## 22 December 2026 — 0.11.9 publication authorized
+
+The user authorized building and publishing 0.11.9 with "Copy to my radios", the radio's receive time on Meshtastic messages that waited for the phone, and the Connect Selected button style (pull requests 66 to 68), together with the debug APK and updater manifest. The APK is built and signed by the repository's Release workflow with the existing signing key, held as an encrypted GitHub secret. This release adds no third-party dependencies and retains the existing provenance, notices and signing configuration.
+
 ## 21 December 2026 — 0.11.8 publication authorized
 
 The user authorized building and publishing 0.11.8 with MT Ping, verified Meshtastic acknowledgments and the received-message time cap (pull requests 64 and 65), together with the debug APK and updater manifest. This release adds no third-party dependencies and retains the existing provenance, notices and signing configuration.

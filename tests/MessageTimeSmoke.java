@@ -15,6 +15,11 @@ public class MessageTimeSmoke {
   check(MessageTime.incoming(now+120,now,0,true)==now,"A radio clock slightly ahead never dates a message after its arrival");
   check(MessageTime.meshcore(now+120,now,true,0)==now&&MessageTime.meshcore(now+300,now,false,0)==now,"A MeshCore sender a few minutes ahead takes the arrival time");
   check(MessageTime.meshcore(now-5,now,true,0)==now-5,"A sender slightly behind keeps its time");
+  long lastSaved=now-6*3600;
+  check(MessageTime.incoming(now-3*3600,now,0,true,lastSaved)==now-3*3600,"A packet that waited on the radio after config keeps the radio's receive time");
+  check(MessageTime.incoming(now-9*3600,now,0,true,lastSaved)==now,"A radio time before the last saved message is still a wrong clock");
+  check(MessageTime.incoming(0,now,0,true,lastSaved)==now,"No radio time still uses the phone's time");
+  check(MessageTime.incoming(now+120,now,0,true,lastSaved)==now,"Still never after the phone got it");
   System.out.println("Message time checks passed: radio time kept when sane, missing or wrong time uses phone time, replies after their message");
  }
 }

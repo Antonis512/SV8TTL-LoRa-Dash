@@ -828,7 +828,7 @@ public final class MainActivity extends Activity {
         final Map<Long,Long> expectedAcks=new java.util.LinkedHashMap<Long,Long>(){
             @Override protected boolean removeEldestEntry(Map.Entry<Long,Long> eldest){return size()>64;}
         };
-        /** Newest message time saved for this MeshCore radio before this connection; queued messages are not older. */
+        /** Newest message time saved for this radio before this connection; messages that waited on the radio are not older. */
         long queuedSince;
         /** MeshCore messages saved under the phone's time instead of the sender's, by sender time, so a repeat is still recognised. */
         final Map<String,Boolean> retimedMessages=new java.util.LinkedHashMap<String,Boolean>(){
@@ -844,7 +844,7 @@ public final class MainActivity extends Activity {
             return retimedMessages.containsKey(channel+"\n"+peer+"\n"+sender+"\n"+senderAt+"\n"+text);
         }
         void rememberQueuedSince() {
-            queuedSince=meshcore&&!ownId.isEmpty()&&chatStore!=null?chatStore.latestMessageTime("mc",ownId,System.currentTimeMillis()/1000):0;
+            queuedSince=!ownId.isEmpty()&&chatStore!=null?chatStore.latestMessageTime(meshcore?"mc":"mt",ownId,System.currentTimeMillis()/1000):0;
         }
         final ArrayDeque<SplitSend> splitSends=new ArrayDeque<>();
         final MapShapeShare.Assembler shapeParts=new MapShapeShare.Assembler();
@@ -1526,11 +1526,12 @@ public final class MainActivity extends Activity {
         /** storeForward: a Store & Forward replay; it gets a "Via S&F" mark and a debug log line saying whether it was new. */
         private void saveMtIncoming(int channel,String sender,String peer,String text,long heardAt,int hops,long packetId,long replyId,boolean reaction,boolean storeForward) {
             int attempt=generation;String device=ownId;boolean startup=loading;boolean deduplicate=heardAt>0||loading;
-            long arrival=System.currentTimeMillis()/1000;
+            long arrival=System.currentTimeMillis()/1000,since=queuedSince;
             radioWorker.execute(()->{
                 if(generation!=attempt)return;
                 // No radio time (often a Store & Forward replay) or a radio clock that is off: use the phone's; never sort a reply before its message.
-                long receivedAt=MessageTime.incoming(heardAt,arrival,replyId==0?0:chatStore.packetTime("mt",device,replyId),!startup);
+                // A packet that waited on the radio while the phone was away keeps the time the radio received it.
+                long receivedAt=MessageTime.incoming(heardAt,arrival,replyId==0?0:chatStore.packetTime("mt",device,replyId),!startup,since);
                 try {
                     if(reaction?chatStore.hasPacket("mt",device,packetId):
                             deduplicate&&chatStore.hasMessage("mt",device,peer.isEmpty()?channel:-1,peer,sender,text,heardAt,false)||chatStore.hasIncomingPacket("mt",device,sender,packetId)){

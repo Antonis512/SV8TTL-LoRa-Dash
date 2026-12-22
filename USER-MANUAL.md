@@ -1,7 +1,7 @@
 # SV8TTL LoRa Dash
 
 **Beta · User manual**  
-Current source manual · 21 December 2026 · application version **0.11.8 (92)**
+Current source manual · 22 December 2026 · application version **0.11.9 (93)**
 
 Language: **English** · [Ελληνικά](USER-MANUAL-el.md)
 
@@ -14,6 +14,14 @@ SV8TTL LoRa Dash is a standalone Android app for connecting to MeshCore and Mesh
 This is an independent Android adaptation based on OverMesh Lite, incorporating original OverMesh assets. It is not an official OverMesh release. Credits and notices are available in **Config → About** and [LICENSE](LICENSE).
 
 The pictures show the app interface rendered at phone size with fictional names, IDs, messages and readings. Physical radio and phone checks are tracked in [PHONE-TESTS.md](PHONE-TESTS.md).
+
+## Changes in 0.11.9
+
+22 December 2026. Full list: [release notes](docs/notes/BUILD-0.11.9.md).
+
+- **Copy to my radios**: give a node that only one of your radios has heard to your other radios of the same network, so they can message it too. Open the node in **Nodes** or under its person in **Contacts**. See [Copy to my radios](#copy-to-my-radios).
+- **Message times**: Meshtastic messages that waited on the radio while your phone was away show the time the radio received them, not the time you connected.
+- **Connect Selected** in **Config → My Nodes** no longer looks greyed out when a disconnected radio is ticked.
 
 ## Changes in 0.11.8
 

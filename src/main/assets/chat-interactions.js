@@ -112,10 +112,16 @@ function deliveryLabel(value) {
     unconfirmed:'Delivery unconfirmed',failed:'Failed'};
   return tr(labels[value]||value);
 }
+// A linked contact's name replaces the private Enter Name label. Own messages keep the radio's name.
+function messageContactNames(radio,message,identity) {
+  return message.own||!identity.id?[]:window.contactNamesForNode?.(radioType(radio),identity.id)||[];
+}
 function appendMessageMeta(bubble,radio,message,channelMessage=false) {
   const meta=node('div','meta');
   const identity=messageIdentity(radio,message);
-  meta.appendChild(node('strong','message-sender',namedNode(radio,identity.id,identity.name)));
+  const contacts=messageContactNames(radio,message,identity);
+  meta.appendChild(node('strong','message-sender',contacts.length?identity.name:namedNode(radio,identity.id,identity.name)));
+  if(contacts.length)meta.appendChild(node('span','message-contact-name',' · '+contacts.join(' / ')));
   meta.appendChild(node('span','message-time',' · '+message.time));
   bubble.appendChild(meta);
 }
@@ -162,7 +168,8 @@ function showReplyPrompt(radio,message,where) {
 }
 function showMessageMenu(radio,message,where) {
   const identity=messageIdentity(radio,message),key=state[radio].key;
-  const card=dialogCard(tr('Message actions · ')+namedNode(radio,identity.id,identity.name));
+  const contacts=messageContactNames(radio,message,identity);
+  const card=dialogCard(tr('Message actions · ')+(contacts.length?identity.name+' · '+contacts.join(' / '):namedNode(radio,identity.id,identity.name)));
   if(radioType(radio)==='mc'&&message.own&&!where.peer) {
     const count=Number.isInteger(message.heardRepeats)?message.heardRepeats:-1;
     card.appendChild(node('p','',count<0?tr('Heard repeats are unavailable for this message.'):

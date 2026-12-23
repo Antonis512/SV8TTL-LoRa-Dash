@@ -268,6 +268,7 @@ input,textarea,[contenteditable="true"] { user-select:text; -webkit-user-select:
 .gesture-target { touch-action:pan-y; }
 .dm-context-overlay { z-index:1600; }
 .message-sender { color:#d7a5ff; font-weight:750; }
+.message-contact-name { color:var(--accent); overflow-wrap:anywhere; }
 .message-delivery { color:var(--muted); font-size:10px; margin:3px 0 5px; overflow-wrap:anywhere; }
 .composer-font-tools { display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:5px; padding:4px; border-top:1px solid var(--border); font-size:10px; flex-shrink:0; }
 .composer-font-tools button { min-width:32px; min-height:30px; background:var(--bg3); color:var(--accent); border:1px solid var(--border); border-radius:5px; }

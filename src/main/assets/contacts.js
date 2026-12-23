@@ -7,7 +7,18 @@ const contactClone=x=>JSON.parse(JSON.stringify(x));
 const contactId=()=> 'person-'+crypto.randomUUID();
 const contactById=id=>contactItems.find(x=>x.id===id);
 const contactPeople=()=>contactItems.filter(x=>x.kind!=='category'&&!x.deletedAt);
-window.contactNamesForNode=(radio,id)=>contactPeople().filter(c=>(c.nodes||[]).some(n=>n.radio===radio&&String(n.id).toLowerCase()===String(id).toLowerCase())).map(contactName);
+// Chat asks for every message it draws, so the names are indexed once per contacts update.
+let contactNodeNames=null;
+window.contactNamesForNode=(radio,id)=>{
+  if(!contactNodeNames){
+    contactNodeNames=new Map();
+    for(const c of contactPeople())for(const key of new Set((c.nodes||[]).map(n=>contactNodeIdentity(n.radio,n.id)))){
+      if(!contactNodeNames.has(key))contactNodeNames.set(key,[]);
+      contactNodeNames.get(key).push(contactName(c));
+    }
+  }
+  return contactNodeNames.get(contactNodeIdentity(radio,id))||[];
+};
 const contactCategories=()=>contactItems.filter(x=>x.kind==='category'&&!x.deletedAt);
 const contactName=c=>c.displayName||[c.name,c.surname].filter(Boolean).join(' ')||c.alias||'Unnamed';
 const contactNorm=x=>String(x??'').normalize('NFD').replace(/\p{M}/gu,'').toLocaleLowerCase().replace(/ς/g,'σ');
@@ -33,11 +44,12 @@ window.onContactError=message=>{contactSaving=false;contactSaveDone=null;contact
 window.onContactNotice=contactNotice;
 window.resetContactPreferences=()=>{contactPrefsLoaded=false;AndroidBridge.loadContacts();};
 window.onContactsData=data=>{
-  contactItems=Array.isArray(data.items)?data.items:[];
+  contactItems=Array.isArray(data.items)?data.items:[];contactNodeNames=null;
   if(!contactPrefsLoaded){contactView={...contactView,...data.view};contactPrefsLoaded=true;el('contacts-search').value=contactView.query;el('contacts-favorites').checked=contactView.favorites;el('contacts-sort').value=contactView.sort;el('contacts-network').value=contactView.network;}
   window.renderSilenceTargets?.();
   renderContacts();window.memberContactsChanged?.();window.mapContactsChanged?.();
   if(activeTab==='nodes')renderNodes();
+  if(state?.left&&(activeTab==='chat'||document.body.classList.contains('tactical-chat')))renderChat();
   if(el('contacts-dialog').open)contactPickerRefresh?.();
 };
 window.onContactNodes=radios=>{contactRadios=radios||[];installContactRadios();window.renderSilenceTargets?.();if(activeTab==='contacts')renderContacts();if(activeTab==='nodes')contactKeepScroll(el('tab-nodes'),renderNodes);};

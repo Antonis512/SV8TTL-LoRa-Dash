@@ -1,7 +1,7 @@
 # SV8TTL LoRa Dash
 
 **Beta · User manual**  
-Current source manual · 22 December 2026 · application version **0.11.9 (93)**
+Current source manual · 23 December 2026 · application version **0.11.10 (94)**
 
 Language: **English** · [Ελληνικά](USER-MANUAL-el.md)
 
@@ -14,6 +14,12 @@ SV8TTL LoRa Dash is a standalone Android app for connecting to MeshCore and Mesh
 This is an independent Android adaptation based on OverMesh Lite, incorporating original OverMesh assets. It is not an official OverMesh release. Credits and notices are available in **Config → About** and [LICENSE](LICENSE).
 
 The pictures show the app interface rendered at phone size with fictional names, IDs, messages and readings. Physical radio and phone checks are tracked in [PHONE-TESTS.md](PHONE-TESTS.md).
+
+## Changes in 0.11.10
+
+23 December 2026. Full list: [release notes](docs/notes/BUILD-0.11.10.md).
+
+- **Contact names in Chat**: received messages show the name of the contact a node is linked to, beside the sender's name, in channels and DMs. If the node also has a name set with **Enter Name**, Chat shows the contact name.
 
 ## Changes in 0.11.9
 

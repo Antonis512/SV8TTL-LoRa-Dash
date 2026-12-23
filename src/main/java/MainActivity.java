@@ -2470,6 +2470,7 @@ public final class MainActivity extends Activity {
                 }
                 if(pageReady&&!mapPackStatus.isEmpty())mapPackImportStatus(mapPackStatus,mapPackStatusBusy,mapPackStatusPercent);
                 if(pageReady&&!closing){sendMecpPacks();checkMecpPacks(false);}
+                if(pageReady&&!closing)sendContacts(); // Chat shows linked contact names from the start.
             }
         });
         web.addJavascriptInterface(new Bridge(), "AndroidBridge");

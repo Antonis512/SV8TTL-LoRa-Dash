@@ -351,3 +351,9 @@ Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQual
 ## Connect Selected button — 22 December 2026
 
 1. Config → My Nodes with two radios disconnected and nothing ticked: **Connect Selected** and **Disconnect Selected** are both dimmed. Tick a disconnected radio: **Connect Selected** turns the same amber as the other buttons and connects it. Tick only a connected radio: **Disconnect Selected** is amber and **Connect Selected** is dimmed.
+
+## Contact names in Chat — 23 December 2026
+
+1. Assign an MT node to a contact, close the app fully and reopen it on **Chat** without opening Nodes or Contacts: that node's messages show **node name · contact name**, the contact name in orange, in the channel and in DMs.
+2. Give the same node an **Enter Name** too: Chat shows only the contact name. Unassign the node: Chat shows the **Enter Name** again.
+3. Repeat 1 with a MeshCore contact, in Greek on a small (320 px wide) screen.

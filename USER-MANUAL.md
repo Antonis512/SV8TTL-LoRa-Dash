@@ -196,7 +196,7 @@ Physical phone/radio validation remains pending.
 
 The channel selectors beneath the device names now use brighter, bolder text. Choices still come from the selected radio.
 
-In **Nodes**, linked contact names appear beside the node name. Expand a node to see its latest recorded signal report for the receiving radio: SNR, RSSI when available, time and reception settings. Green, yellow, orange and red indicate progressively poorer readings using Meshtastic signal-meter thresholds. SNR depends on the recorded spreading factor/preset; unknown settings remain unrated. Relayed readings describe the final hop. MeshCore V3 direct messages provide SNR but not RSSI; older or missing samples remain unavailable.
+In **Nodes**, linked contact names appear beside the node name. In **Chat**, they appear beside the sender's name in channels and DMs; if the node also has a name set with **Enter Name**, Chat shows the contact name. Expand a node to see its latest recorded signal report for the receiving radio: SNR, RSSI when available, time and reception settings. Green, yellow, orange and red indicate progressively poorer readings using Meshtastic signal-meter thresholds. SNR depends on the recorded spreading factor/preset; unknown settings remain unrated. Relayed readings describe the final hop. MeshCore V3 direct messages provide SNR but not RSSI; older or missing samples remain unavailable.
 
 **Heard directly (0 hops)** filters by the latest recorded reception with zero incoming hops, excluding MQTT. It does not guarantee current reachability. The availability field has been removed.
 

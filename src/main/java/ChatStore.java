@@ -39,7 +39,7 @@ final class ChatStore extends SQLiteOpenHelper {
         final String name;
         SavedChannel(int index, String name) { this.index=index; this.name=name; }
     }
-    ChatStore(Context context) { super(context, "chat-history.db", null, 30); setWriteAheadLoggingEnabled(true); }
+    ChatStore(Context context) { super(context, "chat-history.db", null, 31); setWriteAheadLoggingEnabled(true); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, radio TEXT NOT NULL, " +
                 "node_id TEXT NOT NULL DEFAULT '', channel INTEGER NOT NULL, sender TEXT NOT NULL, " +
@@ -55,6 +55,7 @@ final class ChatStore extends SQLiteOpenHelper {
         createHistoryIndex(db);
         createSignalHistory(db);
         createTraceHistory(db);
+        createReceptionSettings(db);
         createLogTable(db);
         createMapTables(db);
         MapLocationHistory.create(db);
@@ -181,6 +182,7 @@ final class ChatStore extends SQLiteOpenHelper {
         if(oldVersion<28)repairMeshCoreTimes(db);
         if(oldVersion<29)db.execSQL("ALTER TABLE messages ADD COLUMN via TEXT NOT NULL DEFAULT ''");
         if(oldVersion<30)createTraceHistory(db);
+        if(oldVersion<31)createReceptionSettings(db);
     }
     /**
      * MeshCore messages were saved under the sender's clock. A sender without a set clock put them before
@@ -259,6 +261,49 @@ final class ChatStore extends SQLiteOpenHelper {
     }
     private void addHeardSettings(SQLiteDatabase db) {
         db.execSQL("ALTER TABLE node_heard ADD COLUMN settings TEXT NOT NULL DEFAULT ''");
+    }
+    /** Which LoRa settings each of the user's radios had, and from when (seconds). A node has the settings of the radio that heard it. */
+    private void createReceptionSettings(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS reception_settings(radio TEXT NOT NULL,device TEXT NOT NULL,since INTEGER NOT NULL,settings TEXT NOT NULL,PRIMARY KEY(radio,device,since))");
+    }
+    /**
+     * Remember the radio's settings and give them to its nodes saved without any.
+     * since=0: these settings were seen at an unknown time, after everything already recorded.
+     */
+    void recordReceptionSettings(String radio,String device,String settings,long since) {
+        if(device.isEmpty()||settings.isEmpty())return;
+        String[] args={radio,device};
+        SQLiteDatabase db=getWritableDatabase();db.beginTransactionNonExclusive();
+        try {
+            String last="";long lastSince=0;
+            try(Cursor c=db.rawQuery("SELECT settings,since FROM reception_settings WHERE radio=? AND device=? ORDER BY since DESC LIMIT 1",args)){
+                if(c.moveToFirst()){last=c.getString(0);lastSince=c.getLong(1);}
+            }
+            long evidence=lastSince;
+            // First time: receptions saved with their settings show what the radio used before.
+            if(last.isEmpty())try(Cursor c=db.rawQuery("SELECT heard,settings FROM node_heard WHERE radio=? AND node_id=? AND settings NOT IN ('','"+ReceptionSettings.MQTT+"') ORDER BY heard",args)){
+                while(c.moveToNext()){
+                    evidence=c.getLong(0);
+                    if(!c.getString(1).equals(last)){last=c.getString(1);insertReceptionSettings(db,radio,device,evidence,last);}
+                }
+            }
+            if(!settings.equals(last))insertReceptionSettings(db,radio,device,since>0?since:evidence+1,settings);
+            db.execSQL("UPDATE node_heard SET settings=COALESCE("+
+                    "(SELECT s.settings FROM reception_settings s WHERE s.radio=node_heard.radio AND s.device=node_heard.node_id AND s.since<=node_heard.heard ORDER BY s.since DESC LIMIT 1),"+
+                    "(SELECT s.settings FROM reception_settings s WHERE s.radio=node_heard.radio AND s.device=node_heard.node_id ORDER BY s.since LIMIT 1),'') "+
+                    "WHERE settings='' AND radio=? AND node_id=?",args);
+            db.setTransactionSuccessful();
+        } finally {db.endTransaction();}
+    }
+    private void insertReceptionSettings(SQLiteDatabase db,String radio,String device,long since,String settings) {
+        ContentValues v=new ContentValues();v.put("radio",radio);v.put("device",device);v.put("since",since);v.put("settings",settings);
+        db.insertWithOnConflict("reception_settings",null,v,SQLiteDatabase.CONFLICT_REPLACE);
+    }
+    /** The radio's settings at that time; before the first known ones, the first known ones. Empty only if never known. */
+    String receptionSettings(String radio,String device,long seconds) {
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT settings FROM reception_settings WHERE radio=? AND device=? "+
+                "ORDER BY since<=CAST(? AS INTEGER) DESC,CASE WHEN since<=CAST(? AS INTEGER) THEN -since ELSE since END LIMIT 1",
+                new String[]{radio,device,Long.toString(seconds),Long.toString(seconds)})){return c.moveToFirst()?c.getString(0):"";}
     }
     private void createGeofenceNodeSettings(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE IF NOT EXISTS geofence_node_settings(radio TEXT NOT NULL,node TEXT NOT NULL,excluded INTEGER NOT NULL,edited INTEGER NOT NULL,PRIMARY KEY(radio,node))");
@@ -484,9 +529,11 @@ final class ChatStore extends SQLiteOpenHelper {
     void heard(String radio,String nodeId,String peer,long seconds,String settings) {
         if(nodeId.isEmpty()||seconds<=0||seconds>System.currentTimeMillis()/1000+300) return;
         long previous=lastHeard(radio,nodeId,peer);
+        if(seconds>=previous&&settings.isEmpty())settings=receptionSettings(radio,nodeId,seconds);
         if(seconds==previous&&!settings.isEmpty()) {
             ContentValues knownSettings=new ContentValues();knownSettings.put("settings",settings);
-            getWritableDatabase().update("node_heard",knownSettings,"radio=? AND node_id=? AND peer=? AND settings=''",new String[]{radio,nodeId,peer});
+            getWritableDatabase().update("node_heard",knownSettings,"radio=? AND node_id=? AND peer=?"+
+                    (settings.equals(ReceptionSettings.MQTT)?"":" AND settings=''"),new String[]{radio,nodeId,peer});
         }
         if(seconds<=previous) return;
         ContentValues v=new ContentValues();v.put("radio",radio);v.put("node_id",nodeId);v.put("peer",peer);v.put("heard",seconds);v.put("settings",settings);
@@ -743,6 +790,7 @@ final class ChatStore extends SQLiteOpenHelper {
             db.delete("messages","radio=? AND node_id=?",args);
             db.delete("channel_names","radio=? AND node_id=?",args);
             db.delete("node_heard","radio=? AND node_id=?",args);
+            db.delete("reception_settings","radio=? AND device=?",args);
             db.delete("signal_history","node_id=?",new String[]{("mc".equals(radio)?"mc:":"")+id});
             db.delete("trace_history","radio=? AND node_id=?",args);
             db.delete("known_radios","radio=? AND id=?",args);

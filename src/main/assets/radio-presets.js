@@ -41,6 +41,7 @@ const meshtasticPresets = [
 
 function heardProfile(network, raw) {
   if (!raw) return 'Settings: Unknown';
+  if (raw === 'MQTT') return 'Settings: via MQTT';
   const settings = raw.replace(/^Custom · /, '');
   const mc = network === 'mc';
   const fields = mc

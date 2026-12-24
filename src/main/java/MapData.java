@@ -30,6 +30,8 @@ final class MapData {
     static boolean valid(double lat,double lon){return NodePosition.valid(lat,lon);}
     /** Set by the app; without it (e.g. a bare backup helper) nodes are never removed, only old positions. */
     volatile java.util.function.Supplier<MapLocationHistory.NodeKeep> nodeKeep;
+    /** (own radio, node): true for a node the user added by hand, which the radio may never have heard. */
+    volatile java.util.function.BiPredicate<String,String> neverHeard=(device,node)->false;
     void prune(){java.util.function.Supplier<MapLocationHistory.NodeKeep> k=nodeKeep;MapLocationHistory.prune(db(),System.currentTimeMillis(),k==null?null:k.get());}
     void sharedLocation(String radio,String device,String stream,String sender,String label,int channel,double lat,double lon,long time){
         MapLocationHistory.record(db(),radio,device,stream,sender,label,channel,lat,lon,time,System.currentTimeMillis());
@@ -92,9 +94,16 @@ final class MapData {
     }
     JSONArray nodes() throws JSONException {
         JSONArray out=new JSONArray();
+        java.util.Map<String,String> current=new java.util.HashMap<>();
+        try(Cursor c=db().rawQuery("SELECT radio,device,settings FROM reception_settings ORDER BY since",null)){
+            while(c.moveToNext())current.put(c.getString(0)+":"+c.getString(1),c.getString(2));
+        }
         try(Cursor c=db().rawQuery("SELECT n.radio,n.device,n.id,n.name,n.role,n.lat,n.lon,n.position_at,COALESCE((SELECT MAX(h.heard_at) FROM map_heard h WHERE h.radio=n.radio AND h.device=n.device AND h.node=n.id),0) , r.settings,n.position_time,n.gps_time,n.position_received,n.precision_bits,n.position_source FROM map_nodes n LEFT JOIN node_heard r ON r.radio=n.radio AND r.node_id=n.device AND r.peer=n.id ORDER BY n.name,n.id",null)){
             while(c.moveToNext()){
                 JSONObject item=new JSONObject().put("radio",c.getString(0)).put("device",c.getString(1)).put("id",c.getString(2)).put("name",c.getString(3)).put("role",c.getString(4)).put("positionAt",c.getLong(7)).put("lastHeard",c.getLong(8)).put("receivingRf",c.getString(9));
+                // No heard time (the radio had no clock, or it is the user's own radio): the radio's present settings.
+                if(item.optString("receivingRf").isEmpty()&&!neverHeard.test(c.getString(1),c.getString(2)))
+                    item.put("receivingRf",current.getOrDefault(c.getString(0)+":"+c.getString(1),""));
                 if(!c.isNull(5)&&!c.isNull(6))item.put("lat",c.getDouble(5)).put("lon",c.getDouble(6));
                 positionJson(item,new NodePosition(c.isNull(5)?Double.NaN:c.getDouble(5),c.isNull(6)?Double.NaN:c.getDouble(6),c.getLong(10),c.getLong(11),c.getLong(12)>0?c.getLong(12):c.getLong(7),c.getInt(13),c.getString(14)));out.put(item);
             }

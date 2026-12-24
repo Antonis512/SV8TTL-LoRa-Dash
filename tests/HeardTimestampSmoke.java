@@ -8,9 +8,10 @@ public final class HeardTimestampSmoke {
     static void check(boolean ok,String why){if(!ok)throw new AssertionError(why);}
     static void little(byte[] b,int at,long n){for(int i=0;i<4;i++)b[at+i]=(byte)(n>>>(8*i));}
     public static void main(String[] args){
+        List<Object> internet=new ArrayList<>();
         List<Long> heard=new ArrayList<>(),signals=new ArrayList<>(),messages=new ArrayList<>();
         RadioProtocol.Events events=(RadioProtocol.Events)Proxy.newProxyInstance(RadioProtocol.Events.class.getClassLoader(),new Class[]{RadioProtocol.Events.class},(p,m,a)->{
-            if(m.getName().equals("lastHeard"))heard.add((long)a[1]);
+            if(m.getName().equals("lastHeard")){heard.add((long)a[1]);internet.add(a.length>3?a[3]:null);}
             if(m.getName().equals("signalSample"))signals.add((long)a[1]);
             if(m.getName().equals("directMessage"))messages.add((long)a[2]);
             return null;
@@ -37,6 +38,10 @@ public final class HeardTimestampSmoke {
         check(signals.get(2)==old+120&&messages.get(0)==old+120,"Queued MC message retains sender timestamp");
         little(dm,12,0);mc.receive(dm,events);
         check(signals.get(3)==0&&messages.get(1)==0,"Undated queued MC message remains unknown");
+        int before=internet.size();
+        mt.receive(new ProtoWire.Writer().bytes(4,new ProtoWire.Writer().varint(1,456).fixed32(5,old).varint(8,1).build()).build(),events);
+        mt.receive(new ProtoWire.Writer().bytes(2,new ProtoWire.Writer().fixed32(1,456).fixed32(7,old).varint(14,1).build()).build(),events);
+        check(internet.get(0).equals(false)&&internet.subList(before,before+2).equals(List.of(true,true)),"MQTT nodes and packets are marked as such; radio ones are not");
         System.out.println("Heard timestamps: MT snapshots/queued packets and MC contacts/queued messages preserve supplied times; missing timestamps remain zero");
     }
 }

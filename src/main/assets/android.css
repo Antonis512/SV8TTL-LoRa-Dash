@@ -383,7 +383,7 @@ button.reaction-chip { color:var(--text); cursor:pointer; font:inherit; }
 .trace-legend i { width:22px; height:0; }
 .dm-context-card .trace-readout { width:100%; margin-top:6px; padding:6px 8px; font-size:12px; text-align:left; }
 .dm-context-card .trace-date { display:flex; flex-direction:column; gap:4px; font-size:12px; }
-.dm-context-card .trace-date input { width:100%; box-sizing:border-box; }
+.dm-context-card .trace-date input { width:100%; box-sizing:border-box; color-scheme:dark; }
 .trace-record summary span { display:block; margin-top:4px; }
 .trace-record.trace-failed summary span { color:#ff9800; }
 .trace-record > button { width:100%; margin-top:8px; }

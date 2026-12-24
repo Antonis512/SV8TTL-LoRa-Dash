@@ -813,6 +813,7 @@ function nodeDetails(radio, entry) {
     nodeButton(reports,tr('Statistics'),'',radio,entry,()=>openSignalHistory(state[radio].key,entry.id,true));
     details.appendChild(reports);
   }
+  if(entry.id!==state[radio].ownId)nodeButton(details,tr('Traceroute history'),'',radio,entry,()=>openTraceHistory(radioType(radio),state[radio].ownId,entry.id,entry.name));
   if(state[radio].lastTrace?.target===entry.id) nodeButton(details,state[radio].lastTrace.action==='discovery'?tr('Last path discovery'):tr('Last trace'),'',radio,entry,()=>onTraceResult(state[radio].lastTrace));
   return details;
 }

@@ -990,6 +990,8 @@ public final class MainActivity extends Activity {
         final Map<Long,String> pendingMtTraces=new LinkedHashMap<>();
         String traceTarget="",pendingTraceKind="tr";
         JSONObject lastTrace;
+        /** When each unfinished trace was sent, by request: {wall clock, elapsedRealtime}. */
+        final Map<Long,long[]> traceSentAt=new LinkedHashMap<>();
 
         void track(ChatEntry entry, long token) {
             trackedMessages.put(token,entry);
@@ -1287,8 +1289,15 @@ public final class MainActivity extends Activity {
                     entry.delivery="unconfirmed"; chatStore.setDelivery(entry.id,entry.delivery);
                 }
             }
-            for(Long token:pendingMtTraces.keySet())if(protocol!=null)protocol.expireRequest(token);
-            pendingMtTraces.clear();
+            for(Map.Entry<Long,String> trace:pendingMtTraces.entrySet()) {
+                if(protocol!=null)protocol.expireRequest(trace.getKey());
+                // Does nothing for the newest one, which showTrace recorded above.
+                try {
+                    recordTrace(this,trace.getKey(),trace.getValue(),traceBase(this,trace.getKey(),trace.getValue())
+                            .put("note","Radio disconnected before the trace completed. Reconnect and try again.").put("forward",new JSONArray()).put("backward",new JSONArray()));
+                } catch(JSONException ignored) {}
+            }
+            pendingMtTraces.clear();traceSentAt.clear();
             trackedMessages.clear(); outgoingWrites.clear(); pendingTrace=0; lastTrace=null;
             for (ChatEntry entry : pendingSends) {
                 entry.delivery = "unconfirmed";
@@ -2643,6 +2652,22 @@ public final class MainActivity extends Activity {
                 } catch(JSONException ignored){}
             });
         }
+        @JavascriptInterface public void traceHistory(String radio,String device,String peer,long start,long end){main.post(()->{
+            if(validTraceScope(radio,device,peer))sendTraceHistory(radio,device,peer,start,end,-1);
+        });}
+        /** Deletes the saved traceroutes sent from start through end, for one node or (empty radio) for all of them. */
+        @JavascriptInterface public void deleteTraces(String radio,String device,String peer,long start,long end){main.post(()->{
+            if(!validTraceScope(radio,device,peer)||end<start)return;
+            int[] deleted=new int[1];
+            storeRadioUpdate(()->deleted[0]=chatStore.deleteTraces(radio,device,peer,start,end));
+            flushRadioStorage(()->sendTraceHistory(radio,device,peer,start,end,deleted[0]));
+        });}
+        @JavascriptInterface public void deleteTrace(long id,String radio,String device,String peer,long start,long end){main.post(()->{
+            if(!validTraceScope(radio,device,peer))return;
+            int[] deleted=new int[1];
+            storeRadioUpdate(()->deleted[0]=chatStore.deleteTrace(id));
+            flushRadioStorage(()->sendTraceHistory(radio,device,peer,start,end,deleted[0]));
+        });}
         @JavascriptInterface public void nodeCopyOpen(String radio,String id){main.post(()->{if(NodeCopyBook.validNode(radio,id))pushNodeCopy(radio,id);});}
         /** devices: JSON array of the user's own radio IDs that should get the node, now or when they next connect. */
         @JavascriptInterface public void nodeCopyStart(String radio,String id,String devices){main.post(()->{
@@ -5151,6 +5176,7 @@ public final class MainActivity extends Activity {
                 }
                 int timeout=requestTimeoutSeconds("ping".equals(action)?"ping":"trace");
                 session.pendingTrace=token; session.traceTarget=id;session.pendingTraceKind=session.meshcore && "tr".equals(action)?"discovery":action;
+                session.traceSentAt.put(token,new long[]{System.currentTimeMillis(),SystemClock.elapsedRealtime()});
                 showTracePending(session,token,id,timeout);
                 main.postDelayed(() -> {
                     if(session.generation!=generation) return;
@@ -5197,7 +5223,7 @@ public final class MainActivity extends Activity {
         } catch (IllegalArgumentException | ActivityNotFoundException error) {
             if(!session.meshcore&&"tr".equals(action)) {
                 long token=session.protocol.lastRequestId();mtTracerouteAllowance.submissionFailed(session.key,token);
-                session.pendingMtTraces.remove(token);session.protocol.expireRequest(token);if(session.pendingTrace==token)session.pendingTrace=0;publish();
+                session.pendingMtTraces.remove(token);session.traceSentAt.remove(token);session.protocol.expireRequest(token);if(session.pendingTrace==token)session.pendingTrace=0;publish();
             }
             if("signal".equals(action)){session.pendingSignal=0;session.signalNotice(id,"Error: "+error.getMessage(),false);}nodeActionResult(error.getMessage(),session.key);
         }
@@ -5900,7 +5926,7 @@ public final class MainActivity extends Activity {
     }
     private JSONObject traceBase(RadioSession s,long token,String target) throws JSONException {
         NodeEntry contact=s.knownNodes.get(target);
-        return new JSONObject().put("key",s.key).put("radio",s.meshcore?"mc":"mt").put("requestId",token)
+        return new JSONObject().put("key",s.key).put("radio",s.meshcore?"mc":"mt").put("device",s.ownId).put("requestId",token)
                 .put("action",s.pendingTraceKind).put("target",target).put("name",contact==null||contact.name.isEmpty()?target:contact.name);
     }
     private void showTracePending(RadioSession s,long token,String target,int timeout) {
@@ -5937,9 +5963,34 @@ public final class MainActivity extends Activity {
             JSONObject result=traceBase(s,trace.requestId,trace.target).put("pending",false).put("note",trace.note)
                     .put("forward",traceNodes(s,trace.forward,trace.forwardSnr))
                     .put("backward",traceNodes(s,trace.backward,trace.backwardSnr));
+            recordTrace(s,trace.requestId,trace.target,result);
             s.lastTrace=result; publish();
             if(pageReady) web.evaluateJavascript("window.onTraceResult("+result+")",null);
         } catch(JSONException error) {nodeActionResult(ui("Could not display trace route"));}
+    }
+    /** Saves a finished traceroute or path discovery, answered or not. A MeshCore zero-hop Ping is not a route. */
+    private void recordTrace(RadioSession s,long token,String target,JSONObject result) throws JSONException {
+        long[] sent=s.traceSentAt.remove(token);
+        if(sent==null||s.ownId.isEmpty()||"ping".equals(result.optString("action")))return;
+        JSONObject body=new JSONObject().put("action",result.getString("action")).put("name",result.getString("name")).put("note",result.optString("note"))
+                .put("forward",result.getJSONArray("forward")).put("backward",result.getJSONArray("backward"));
+        if(result.getJSONArray("forward").length()>0)body.put("ms",Math.max(0,SystemClock.elapsedRealtime()-sent[1]));
+        String radio=s.meshcore?"mc":"mt",device=s.ownId,json=body.toString();
+        storeRadioUpdate(()->chatStore.saveTrace(radio,device,target,sent[0],json));
+    }
+    private static boolean validTraceScope(String radio,String device,String peer) {
+        return radio!=null&&device!=null&&peer!=null&&(radio.isEmpty()||(radio.equals("mc")||radio.equals("mt"))&&!device.isEmpty()&&!peer.isEmpty());
+    }
+    /** Reads saved traceroutes off the main thread, after pending writes; an empty radio means all nodes. */
+    private void sendTraceHistory(String radio,String device,String peer,long start,long end,int deleted) {
+        flushRadioStorage(null);
+        radioWorker.execute(()->{
+            try {
+                JSONObject data=new JSONObject().put("radio",radio).put("device",device).put("peer",peer).put("start",start).put("end",end).put("deleted",deleted)
+                        .put("total",chatStore.traceCount(radio,device,peer,start,end)).put("rows",chatStore.traces(radio,device,peer,start,end)).put("sources",chatStore.traceSources());
+                main.post(()->{if(pageReady&&!closing)web.evaluateJavascript("window.onTraceHistory("+data+")",null);});
+            } catch(Exception error) {main.post(()->nodeActionResult(ui("Could not read saved traceroutes")));}
+        });
     }
     private String readNotice(java.io.InputStream input) throws java.io.IOException {
         java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();byte[] buffer=new byte[8192];int count;

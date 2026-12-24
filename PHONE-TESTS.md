@@ -357,3 +357,12 @@ Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQual
 1. Assign an MT node to a contact, close the app fully and reopen it on **Chat** without opening Nodes or Contacts: that node's messages show **node name · contact name**, the contact name in orange, in the channel and in DMs.
 2. Give the same node an **Enter Name** too: Chat shows only the contact name. Unassign the node: Chat shows the **Enter Name** again.
 3. Repeat 1 with a MeshCore contact, in Greek on a small (320 px wide) screen.
+
+## Traceroute history — 24 December 2026
+
+1. Update over the old version: chats and signal history are still there. Nodes → an MT node → **TR**. When it answers, tap **Traceroute history** in the result: the traceroute is listed with the right time, hops and seconds.
+2. Send 2–3 more, one to a node that is off: it is saved as **✗ No reply** and is not in the graphs. Close the app fully and reopen: all are still there, also with the radio disconnected.
+3. Tap the graphs: the nearest traceroute is shown; tapping that line opens its route with SNR per hop.
+4. **Choose dates** → pick a range → **Delete … traceroutes** → confirm: only those are gone. **Config → Traceroute history** → All nodes shows the rest.
+5. MeshCore: **Path Discovery** on a contact, then **Traceroute history**: saved the same way, without SNR.
+6. Repeat 1, 3 and 4 in Greek on a small (320 px wide) screen.

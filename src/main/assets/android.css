@@ -374,6 +374,19 @@ button.reaction-chip { color:var(--text); cursor:pointer; font:inherit; }
 #signal-history { width:min(720px,100%); }
 #signal-history h2 { font-size:17px; margin:0; }
 #signal-history h3 { font-size:14px; margin:8px 0; }
+#trace-history { width:min(720px,100%); }
+#trace-history h2 { font-size:17px; margin:0; overflow-wrap:anywhere; }
+#trace-history h3 { font-size:14px; margin:8px 0; }
+.trace-plot svg { max-width:520px; touch-action:pan-y; }
+.trace-legend { display:flex; flex-wrap:wrap; gap:4px 16px; font-size:12px; color:var(--muted); }
+.trace-legend span { display:flex; align-items:center; gap:6px; }
+.trace-legend i { width:22px; height:0; }
+.dm-context-card .trace-readout { width:100%; margin-top:6px; padding:6px 8px; font-size:12px; text-align:left; }
+.dm-context-card .trace-date { display:flex; flex-direction:column; gap:4px; font-size:12px; }
+.dm-context-card .trace-date input { width:100%; box-sizing:border-box; color-scheme:dark; }
+.trace-record summary span { display:block; margin-top:4px; }
+.trace-record.trace-failed summary span { color:#ff9800; }
+.trace-record > button { width:100%; margin-top:8px; }
 #mt-ping .mt-ping-heading { font-size:14px; margin:6px 0 0; }
 #mt-ping input.mt-ping-time { width:100%; box-sizing:border-box; }
 .mt-ping-schedule { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 8px; border:1px solid var(--border); border-radius:5px; font-size:13px; }

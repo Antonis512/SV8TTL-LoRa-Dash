@@ -316,20 +316,29 @@ window.onTraceResult=function(result) {
   card.classList.add('trace-card');card.dataset.requestId=result.requestId;
   if(result.pending) card.appendChild(node('p','',discovery?tr('Discovering paths… waiting for the contact to reply.'):result.action==='ping'?tr('Pinging… waiting for the radio’s reply.'):tr('Tracing… waiting for the radio’s reply.')));
   else {
-    if(result.note) card.appendChild(node('p','help',result.note));
-    for(const [label,hops] of [['Outward route',result.forward||[]],['Return route',result.backward||[]]]) {
-      const group=node('section','trace-direction');group.appendChild(node('h3','',label));
-      if(!hops.length) group.appendChild(node('p','',tr('Not reported')));
-      hops.forEach((hop,index)=>{
-        if(index) group.appendChild(node('div','trace-link',discovery?'↓':'↓ '+(Number.isFinite(hop.snr)?hop.snr+' dB':tr('SNR unavailable'))));
-        const row=node('div','trace-hop');row.append(node('strong','',hop.name),node('small','',hop.id));group.appendChild(row);
-      });
-      card.appendChild(group);
-    }
+    if(result.note) card.appendChild(node('p','help',traceNote(result.note)));
+    appendTraceRoutes(card,result);
   }
   if(result.pending)requestCountdown(card,result.remainingMs);
+  if(result.action!=='ping'&&result.device)dialogAction(card,tr('Traceroute history'),()=>openTraceHistory(result.radio,result.device,result.target,result.name));
   dialogAction(card,tr('Close'),()=>el('dm-context').hidden=true);
 };
+function appendTraceRoutes(card,result) {
+  for(const [label,hops] of [['Outward route',result.forward||[]],['Return route',result.backward||[]]]) {
+    const group=node('section','trace-direction');group.appendChild(node('h3','',tr(label)));
+    if(!hops.length) group.appendChild(node('p','',tr('Not reported')));
+    hops.forEach((hop,index)=>{
+      if(index) group.appendChild(node('div','trace-link',result.action==='discovery'?'↓':'↓ '+(Number.isFinite(hop.snr)?hop.snr+' dB':tr('SNR unavailable'))));
+      const row=node('div','trace-hop');row.append(node('strong','',hop.id==='!ffffffff'?tr(hop.name):hop.name),node('small','',hop.id));group.appendChild(row);
+    });
+    card.appendChild(group);
+  }
+}
+/** Radio notes arrive in English; the timeout ones carry the number of seconds. */
+function traceNote(note) {
+  const timeout=/^(No (?:trace|Path Discovery) reply within )(\d+)( seconds\..*)$/.exec(note||'');
+  return timeout?tr(timeout[1])+timeout[2]+tr(timeout[3]):tr(note);
+}
 function changeComposerFont(delta) {
   composerFontStep=Math.max(0,Math.min(6,composerFontStep+delta));
   applyComposerFont();window.fitChatComposer?.();AndroidBridge.setTextSize('composer',composerFontStep);

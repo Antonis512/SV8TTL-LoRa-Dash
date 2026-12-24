@@ -4,7 +4,7 @@ const {DatabaseSync}=require('node:sqlite');
 const source=fs.readFileSync('src/main/java/ChatStore.java','utf8');
 const method=source.split('void forgetNode(')[1].split('private void createSignalHistory')[0];
 const db=new DatabaseSync(':memory:');
-const tables=['messages','node_heard','map_nodes','map_positions','map_heard','map_geofence_state','map_shared_positions','signal_history'];
+const tables=['messages','node_heard','map_nodes','map_positions','map_heard','map_geofence_state','map_shared_positions','trace_history','signal_history'];
 for(const table of tables){
   db.exec(`CREATE TABLE ${table}(radio TEXT,peer TEXT,sender TEXT,own INTEGER,body TEXT,id TEXT,node TEXT)`);
   const insert=db.prepare(`INSERT INTO ${table} VALUES(?,?,?,?,?,?,?)`);

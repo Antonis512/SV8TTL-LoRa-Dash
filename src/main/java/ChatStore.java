@@ -39,7 +39,7 @@ final class ChatStore extends SQLiteOpenHelper {
         final String name;
         SavedChannel(int index, String name) { this.index=index; this.name=name; }
     }
-    ChatStore(Context context) { super(context, "chat-history.db", null, 29); setWriteAheadLoggingEnabled(true); }
+    ChatStore(Context context) { super(context, "chat-history.db", null, 30); setWriteAheadLoggingEnabled(true); }
     @Override public void onCreate(SQLiteDatabase db) {
         db.execSQL("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, radio TEXT NOT NULL, " +
                 "node_id TEXT NOT NULL DEFAULT '', channel INTEGER NOT NULL, sender TEXT NOT NULL, " +
@@ -54,6 +54,7 @@ final class ChatStore extends SQLiteOpenHelper {
         addHeardSettings(db);
         createHistoryIndex(db);
         createSignalHistory(db);
+        createTraceHistory(db);
         createLogTable(db);
         createMapTables(db);
         MapLocationHistory.create(db);
@@ -179,6 +180,7 @@ final class ChatStore extends SQLiteOpenHelper {
         if(oldVersion<27)repairUntimedReplays(db);
         if(oldVersion<28)repairMeshCoreTimes(db);
         if(oldVersion<29)db.execSQL("ALTER TABLE messages ADD COLUMN via TEXT NOT NULL DEFAULT ''");
+        if(oldVersion<30)createTraceHistory(db);
     }
     /**
      * MeshCore messages were saved under the sender's clock. A sender without a set clock put them before
@@ -345,6 +347,7 @@ final class ChatStore extends SQLiteOpenHelper {
             for(String table:new String[]{"map_positions","map_heard","map_geofence_state"})
                 db.delete(table,"radio=? AND node=?",new String[]{radio,peer});
             db.delete("signal_history","peer=? AND "+("mc".equals(radio)?"node_id LIKE 'mc:%'":"node_id NOT LIKE 'mc:%'"),new String[]{peer});
+            db.delete("trace_history","radio=? AND peer=?",new String[]{radio,peer});
             db.setTransactionSuccessful();
         } finally {db.endTransaction();}
     }
@@ -391,6 +394,57 @@ final class ChatStore extends SQLiteOpenHelper {
         } finally {db.endTransaction();}
     }
     void clearSignals(String ownId,String peer) {getWritableDatabase().delete("signal_history","node_id=? AND peer=?",new String[]{ownId,peer});}
+    /** Finished traceroutes (MT) and path discoveries (MC): one row per request, answered or not. time = when it was sent. */
+    private void createTraceHistory(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS trace_history(id INTEGER PRIMARY KEY AUTOINCREMENT,radio TEXT NOT NULL,node_id TEXT NOT NULL,peer TEXT NOT NULL,time INTEGER NOT NULL,body TEXT NOT NULL)");
+        db.execSQL("CREATE INDEX IF NOT EXISTS trace_peer ON trace_history(radio,node_id,peer,time)");
+    }
+    static final int TRACE_LIMIT=1000, TRACE_PAGE=500;
+    void saveTrace(String radio,String nodeId,String peer,long time,String body) {
+        if(nodeId.isEmpty()||peer.isEmpty())return;
+        SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
+        try {
+            ContentValues values=new ContentValues();values.put("radio",radio);values.put("node_id",nodeId);values.put("peer",peer);values.put("time",time);values.put("body",body);
+            db.insertOrThrow("trace_history",null,values);
+            db.execSQL("DELETE FROM trace_history WHERE radio=? AND node_id=? AND peer=? AND id NOT IN (SELECT id FROM trace_history WHERE radio=? AND node_id=? AND peer=? ORDER BY time DESC,id DESC LIMIT "+TRACE_LIMIT+")",
+                    new Object[]{radio,nodeId,peer,radio,nodeId,peer});
+            db.setTransactionSuccessful();
+        } finally {db.endTransaction();}
+    }
+    /** An empty radio selects every saved node. */
+    private static String traceFilter(String radio) {return radio.isEmpty()?"time BETWEEN ? AND ?":"time BETWEEN ? AND ? AND radio=? AND node_id=? AND peer=?";}
+    private static String[] traceArgs(String radio,String nodeId,String peer,long start,long end) {
+        return radio.isEmpty()?new String[]{Long.toString(start),Long.toString(end)}:new String[]{Long.toString(start),Long.toString(end),radio,nodeId,peer};
+    }
+    int traceCount(String radio,String nodeId,String peer,long start,long end) {
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT COUNT(*) FROM trace_history WHERE "+traceFilter(radio),traceArgs(radio,nodeId,peer,start,end))){return c.moveToFirst()?c.getInt(0):0;}
+    }
+    /** Newest first, at most TRACE_PAGE rows. */
+    org.json.JSONArray traces(String radio,String nodeId,String peer,long start,long end) {
+        org.json.JSONArray rows=new org.json.JSONArray();
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,radio,node_id,peer,time,body FROM trace_history WHERE "+traceFilter(radio)+" ORDER BY time DESC,id DESC LIMIT "+TRACE_PAGE,traceArgs(radio,nodeId,peer,start,end))) {
+            while(c.moveToNext())try{rows.put(new org.json.JSONObject(c.getString(5)).put("id",c.getLong(0)).put("radio",c.getString(1)).put("device",c.getString(2)).put("peer",c.getString(3)).put("time",c.getLong(4)));}
+            catch(org.json.JSONException ignored){}
+        }
+        return rows;
+    }
+    /** Every radio/node pair that has saved traceroutes, most recently traced first, with the name saved last. */
+    org.json.JSONArray traceSources() throws org.json.JSONException {
+        org.json.JSONArray rows=new org.json.JSONArray();
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT t.radio,t.node_id,t.peer,t.body,COALESCE(k.name,'') FROM trace_history t LEFT JOIN known_radios k ON k.radio=t.radio AND k.id=t.node_id "+
+                "WHERE t.id IN (SELECT MAX(id) FROM trace_history GROUP BY radio,node_id,peer) ORDER BY t.time DESC",null)) {
+            while(c.moveToNext()) {
+                String name="";try{name=new org.json.JSONObject(c.getString(3)).optString("name");}catch(org.json.JSONException ignored){}
+                rows.put(new org.json.JSONObject().put("radio",c.getString(0)).put("device",c.getString(1)).put("peer",c.getString(2))
+                        .put("name",name.isEmpty()?c.getString(2):name).put("deviceName",c.getString(4).isEmpty()?c.getString(1):c.getString(4)));
+            }
+        }
+        return rows;
+    }
+    int deleteTraces(String radio,String nodeId,String peer,long start,long end) {
+        return getWritableDatabase().delete("trace_history",traceFilter(radio),traceArgs(radio,nodeId,peer,start,end));
+    }
+    int deleteTrace(long id) {return getWritableDatabase().delete("trace_history","id=?",new String[]{Long.toString(id)});}
     void pendingSettings(String json) {ContentValues v=new ContentValues();v.put("id",1);v.put("body",json);getWritableDatabase().insertWithOnConflict("pending_backup_settings",null,v,SQLiteDatabase.CONFLICT_REPLACE);}
     String pendingSettings() {try(Cursor c=getReadableDatabase().rawQuery("SELECT body FROM pending_backup_settings WHERE id=1",null)){return c.moveToFirst()?c.getString(0):null;}}
     void clearPendingSettings(){getWritableDatabase().delete("pending_backup_settings","id=1",null);}
@@ -690,6 +744,7 @@ final class ChatStore extends SQLiteOpenHelper {
             db.delete("channel_names","radio=? AND node_id=?",args);
             db.delete("node_heard","radio=? AND node_id=?",args);
             db.delete("signal_history","node_id=?",new String[]{("mc".equals(radio)?"mc:":"")+id});
+            db.delete("trace_history","radio=? AND node_id=?",args);
             db.delete("known_radios","radio=? AND id=?",args);
             db.setTransactionSuccessful();
         } finally { db.endTransaction(); }

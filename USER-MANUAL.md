@@ -573,6 +573,17 @@ Choose a connected destination of the matching radio family, review the name/ID 
 
 Meshtastic **Signal Quality** stores reception history separately for each receiving radio and remote node. Direct SNR/RSSI graphs exclude relayed and unknown-route receptions. Node statistics are separate and can be requested explicitly; unsupported requests may time out. The latest 1,000 records per pair are retained. **Signal history is not currently included in App Backup.**
 
+### Traceroute history
+
+The app saves every Meshtastic traceroute and MeshCore path discovery you send, answered or not. Open a node in **Nodes** and tap **Traceroute history**, or use the same button on a finished traceroute. **Config → Radios → Traceroute history** shows all nodes together.
+
+- Two graphs show how the route changes over time: **Hops** (solid line out, dashed line back; 0 is direct) and **Round trip** in seconds. Tap a graph to read the nearest traceroute, then tap the line below it to open that record.
+- **Saved traceroutes** lists each one with its date, hops and time. Tap it to see the full route, with the SNR of each hop when the radio reports it. **✗ No reply** means no answer arrived within the Traceroute timeout.
+- **New traceroute** sends one from here. All Meshtastic traceroutes share a 30-second wait.
+- Choose a node (or **All nodes**) and a period at the top: the last 24 hours, 7 days, 30 days, all dates, or **Choose dates**.
+- **To delete by date**, choose the node and the dates, then tap **Delete … traceroutes** at the bottom and confirm. Exactly the traceroutes of that node and period are deleted. To delete a single one, open it and tap **Delete this traceroute**.
+- The newest 1,000 per radio and node are kept on this phone, also when the radio is not connected. They are not included in App Backup. Forgetting a node deletes its traceroutes.
+
 ### Copy to my radios
 
 If only one of your radios has heard a node, the others cannot message it. Open the node in **Nodes**, or under its person in **Contacts**, and tap **Copy to my radios**. Tick the radios that should get it and tap **Copy**. This works for Meshtastic and MeshCore, between radios of the same network.

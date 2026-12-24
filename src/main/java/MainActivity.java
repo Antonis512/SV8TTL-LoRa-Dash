@@ -119,6 +119,7 @@ public final class MainActivity extends Activity {
         for(Map.Entry<String,?> entry:getPreferences(0).getAll().entrySet())if(entry.getKey().startsWith(prefix)&&Boolean.TRUE.equals(entry.getValue()))return true;
         return false;
     }
+    private boolean importedNode(String radio,String id){return getPreferences(0).getBoolean("imported_contact:"+radio+":"+id,false)||importedShortId(radio,id);}
     private void ensureRadioCopy(){
         if(radioCopyUi==null)radioCopyUi=new RadioCopyUi(this,new RadioCopyUi.Host(){
             public void checkAccess(){
@@ -1485,9 +1486,14 @@ public final class MainActivity extends Activity {
                 if(settingsGeneration!=generation || !label.equals(rfLabel)) settingsSince=System.currentTimeMillis()/1000;
                 settingsGeneration=generation;
                 rfLabel=label;if(!ownId.isEmpty())getPreferences(0).edit().putString("radio_rf:"+(meshcore?"mc":"mt")+":"+ownId,label).apply();
-                publishRadioUpdate();
+                rememberReceptionSettings();publishRadioUpdate();
                 if(pageReady&&web!=null)web.evaluateJavascript("if(!document.getElementById('tab-map').hidden)AndroidBridge.loadMap()",null);
             });
+        }
+        private void rememberReceptionSettings() {
+            if(ownId.isEmpty()||rfLabel.isEmpty()||settingsGeneration!=generation)return;
+            String radio=meshcore?"mc":"mt",device=ownId,label=rfLabel;long since=settingsSince;
+            storeUpdate(()->chatStore.recordReceptionSettings(radio,device,label,since));
         }
         @Override public void syncComplete() {
             int currentGeneration=generation;
@@ -1559,6 +1565,7 @@ public final class MainActivity extends Activity {
                     if(settingsGeneration!=generation)rfLabel=getPreferences(0).getString("radio_rf:"+radio+":"+id,"");
                     loadSessionHistory(this);
                     if(loading)rememberQueuedSince();
+                    rememberReceptionSettings();
                 }
                 if(!rfLabel.isEmpty())getPreferences(0).edit().putString("radio_rf:"+radio+":"+id,rfLabel).apply();
                 NodeEntry local = knownNodes.get(id);
@@ -1648,18 +1655,17 @@ public final class MainActivity extends Activity {
                 });}
             });
         }
-        @Override public void lastHeard(String id,long seconds,boolean viaRadio) {
+        @Override public void lastHeard(String id,long seconds,boolean viaRadio,boolean mqtt) {
             int currentGeneration=generation;
             main.post(()->{if(generation!=currentGeneration)return;
                 if(ownId.isEmpty()){
                     if(seconds>earlyHeardTimes.getOrDefault(id,0L)){
-                        earlyHeardTimes.put(id,seconds);earlyHeardSettings.put(id,viaRadio?observedSettings(seconds):"");
+                        earlyHeardTimes.put(id,seconds);earlyHeardSettings.put(id,mqtt?ReceptionSettings.MQTT:viaRadio?observedSettings(seconds):"");
                     }
                     return;
                 }
-                boolean imported=getPreferences(0).getBoolean("imported_contact:"+ownId+":"+id,false)||importedShortId(ownId,id);
-                if(imported&&(loading||!viaRadio))return; // Imported snapshots are not reception evidence.
-                String radio=meshcore?"mc":"mt",device=ownId,settings=viaRadio?observedSettings(seconds):"";
+                if(importedNode(ownId,id)&&(loading||!viaRadio))return; // Imported snapshots are not reception evidence.
+                String radio=meshcore?"mc":"mt",device=ownId,settings=mqtt?ReceptionSettings.MQTT:viaRadio?observedSettings(seconds):"";
                 storeUpdate(()->chatStore.heard(radio,device,id,seconds,settings));publishRadioUpdate();
             });
         }
@@ -1672,14 +1678,16 @@ public final class MainActivity extends Activity {
                         .put("phoneTime",seconds<=0).put("hops",hops).put("stats",stats).put("requested",requested).put("mqtt",mqtt)
                         .put("settings",ReceptionSettings.signalObserved(rfLabel,generation,settingsGeneration,settingsSince,seconds,phoneReceipt/1000)).put("timeSource",meshcore?"message":"reception");
                     if(snr!=null)sample.put("snr",snr);if(rssi!=null)sample.put("rssi",rssi);
-                    String device=(meshcore?"mc:":"")+ownId,json=sample.toString();
+                    String device=(meshcore?"mc:":"")+ownId;
                     String radio=meshcore?"mc":"mt",receiver=ownId,settings=sample.optString("settings");
                     // The signal chart may use phone receipt time for an undated report.
                     // That is not evidence of when the radio heard this node (queued reports
                     // can arrive on reconnect). Preserve the radio/message timestamp here.
                     long heardSeconds=seconds;
+                    long sampleSeconds=seconds>0?seconds:phoneReceipt/1000;
                     storeUpdate(()->{
-                        chatStore.saveSignal(device,target,json);
+                        if(settings.isEmpty()&&!mqtt)try{sample.put("settings",chatStore.receptionSettings(radio,receiver,sampleSeconds));}catch(JSONException ignored){}
+                        chatStore.saveSignal(device,target,sample.toString());
                         if(!mqtt&&!target.equals(receiver))chatStore.heard(radio,receiver,target,heardSeconds,settings);
                     });
                     if(!loading)flushRadioStorage(()->{
@@ -2397,6 +2405,8 @@ public final class MainActivity extends Activity {
         contactActions=new ContactActions(this,(event,value)->contactEvent(event,value));
         mapData = new MapData(chatStore,true);
         mapData.nodeKeep=this::nodesKeptPastRetention;
+        mapData.neverHeard=this::importedNode;
+        radioWorker.execute(this::fillReceptionSettings);
         mapSnapshotWorker.execute(()->{try{mapData.prune();}catch(Exception e){debug("Map retention deferred");}});
         main.postDelayed(mapRetentionRunner,60000);
         satelliteCredentials = new SatelliteCredentials(this);
@@ -4929,13 +4939,16 @@ public final class MainActivity extends Activity {
                 channelsJson.put(new JSONObject().put("index",saved.index).put("name",saved.name));
         }
         JSONArray nodesJson = new JSONArray();
+        // For nodes with no heard time: the present settings of the radio that lists them.
+        String rfNow=sessionRfLabel(session);
         Map<String,String> heardSettings=session.loading?java.util.Collections.emptyMap():chatStore.heardSettings(session.meshcore?"mc":"mt",session.ownId);
         Map<String,Long> heardTimes=session.loading?java.util.Collections.emptyMap():chatStore.heardTimes(session.meshcore?"mc":"mt",session.ownId);
         Map<String,JSONObject> lastSignals=session.loading?java.util.Collections.emptyMap():chatStore.latestSignals((session.meshcore?"mc:":"")+session.ownId);
         if(!session.loading)for (NodeEntry node : session.knownNodes.values())
             {
+                boolean imported=importedNode(session.ownId,node.id);
                 JSONObject item = new JSONObject().put("id", node.id).put("name", node.name)
-                        .put("imported",getPreferences(0).getBoolean("imported_contact:"+session.ownId+":"+node.id,false)||importedShortId(session.ownId,node.id)).put("heardSettings",heardSettings.getOrDefault(node.id,"")).put("lastHeard",heardTimes.getOrDefault(node.id,0L)).put("role", node.role).put("model", node.model).put("hops", node.hops).put("lastSignal",lastSignals.get(node.id))
+                        .put("imported",imported).put("heardSettings",heardSettings.getOrDefault(node.id,imported?"":rfNow)).put("lastHeard",heardTimes.getOrDefault(node.id,0L)).put("role", node.role).put("model", node.model).put("hops", node.hops).put("lastSignal",lastSignals.get(node.id))
                         .put("favoritePending",favoritePending(session.meshcore?"mc":"mt",session.ownId,node.id))
                         .put("ignored",!session.meshcore&&session.radioIgnored.getOrDefault(node.id,false)).put("ignorePending",node.id.equals(session.ignoreInFlight))
                         .put("roomAccess",session.roomAccess.getOrDefault(node.id,"")).put("roomLoggingIn",node.id.equals(session.roomLoginTarget))
@@ -4948,7 +4961,7 @@ public final class MainActivity extends Activity {
             }
         if(!session.ownId.isEmpty()&&!session.knownNodes.containsKey(session.ownId)){
             nodesJson.put(new JSONObject().put("id",session.ownId).put("name",session.ownName).put("role","Own radio")
-                .put("ownRadio",true).put("hops",-1).put("lastHeard",0).put("savedOnly",!session.connected)
+                .put("ownRadio",true).put("heardSettings",rfNow).put("hops",-1).put("lastHeard",0).put("savedOnly",!session.connected)
                 .put("favorite",getPreferences(0).getBoolean("own_favorite:"+session.ownId,false))
                 .put("ownStats",session.ownBattery+" · "+session.ownRadioUsage));
         }
@@ -4958,7 +4971,7 @@ public final class MainActivity extends Activity {
             while(c.moveToNext()) {
                 String id=c.getString(0);if(session.knownNodes.containsKey(id))continue;
                 JSONObject item=new JSONObject().put("id",id).put("name",c.getString(1)).put("role",c.getString(2))
-                        .put("model","").put("hops",-1).put("savedOnly",true).put("heardSettings",heardSettings.getOrDefault(id,"")).put("lastSignal",lastSignals.get(id))
+                        .put("model","").put("hops",-1).put("savedOnly",true).put("heardSettings",heardSettings.getOrDefault(id,importedNode(session.ownId,id)?"":rfNow)).put("lastSignal",lastSignals.get(id))
                         .put("lastHeard",heardTimes.getOrDefault(id,0L))
                         .put("favoritePending",favoritePending(radio,session.ownId,id))
                         .put("favorite",getPreferences(0).getBoolean("radio_favorite:"+radio+":"+session.ownId+":"+id,false));
@@ -4998,6 +5011,12 @@ public final class MainActivity extends Activity {
             conversations.put(String.valueOf(entry.getKey()), messages);
         }
         return obj.put("chats", conversations);
+    }
+    /** Nodes saved without settings by earlier versions get those of the radio that heard them. */
+    private void fillReceptionSettings(){
+        try{for(ChatStore.KnownRadio known:chatStore.radios())
+            chatStore.recordReceptionSettings(known.radio,known.id,getPreferences(0).getString("radio_rf:"+known.radio+":"+known.id,""),0);
+        }catch(Exception error){debug("Cannot fill node settings: "+error.getClass().getSimpleName());}
     }
     private String sessionRfLabel(RadioSession session){return session.rfLabel.isEmpty()&&!session.ownId.isEmpty()?getPreferences(0).getString("radio_rf:"+(session.meshcore?"mc":"mt")+":"+session.ownId,""):session.rfLabel;}
     private boolean hasUnreadDm(RadioSession session) {

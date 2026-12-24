@@ -366,3 +366,10 @@ Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQual
 4. **Choose dates** → pick a range → **Delete … traceroutes** → confirm: only those are gone. **Config → Traceroute history** → All nodes shows the rest.
 5. MeshCore: **Path Discovery** on a contact, then **Traceroute history**: saved the same way, without SNR.
 6. Repeat 1, 3 and 4 in Greek on a small (320 px wide) screen.
+
+## Node settings never unknown — 24 December 2026
+
+1. Update over the old version and open **Map** and **Nodes** without connecting a radio: nodes that showed **Settings: Unknown** now show the preset of the radio that heard them.
+2. Connect the MT radio: nodes from its own list, including ones it heard while the phone was away, show its preset (for example **Preset: Long Fast**).
+3. Change the radio's preset: nodes heard before keep the old preset; a node heard after the change shows the new one.
+4. A node received over MQTT shows **Settings: via MQTT**. Repeat 1 and 2 with a MeshCore radio.

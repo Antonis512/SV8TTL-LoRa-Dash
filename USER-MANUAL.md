@@ -624,6 +624,8 @@ The map opens in Online mode. Tap **Online ⇄** to switch to Offline mode. Node
 
 Choose **All**, **MC** or **MT** in the network filter. Narrow the view by receiving device, node role and **Heard from/to** dates. Position age and last heard time are different: hearing a node does not prove it has moved or sent a new position. Tap a node for details and its recorded position trail. **Map** in a Node action opens the same screen and focuses that node.
 
+**Preset / Settings** of a node (in **Nodes**, **Contacts** and **Map**) are the LoRa settings of your radio that heard it, at the time it heard it. If you later change the radio's preset, nodes heard before the change keep the old one until they are heard again. A node that arrived over the internet shows **via MQTT**, because no radio of yours heard it.
+
 For MT nodes sharing approximate locations, **Show shared-position uncertainty circles** displays the radius indicated by the sender's sharing precision. Several nodes can legitimately share the same approximate centre. Nearby overlapping nodes have a numbered marker; open it to select an individual node. This display control does not change what your radio broadcasts. Popups show the receiving device, coordinates, source, report/advertisement time, GPS fix time when supplied, and phone receipt time separately. A dashed marker border means the position's age is unknown. Selecting one receiving device shows its own saved observation; All devices compares the available position metadata. Previously lost precision cannot be recovered without another suitable radio report or backup.
 
 The six Map tools have short steps in the app:

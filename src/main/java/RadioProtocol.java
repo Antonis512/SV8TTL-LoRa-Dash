@@ -55,6 +55,8 @@ interface RadioProtocol {
         }
         default void lastHeard(String id,long seconds) {}
         default void lastHeard(String id,long seconds,boolean viaRadio) {lastHeard(id,seconds);}
+        /** mqtt: the report came over the internet, so no LoRa settings apply to it. */
+        default void lastHeard(String id,long seconds,boolean viaRadio,boolean mqtt) {lastHeard(id,seconds,viaRadio);}
         default void radioSettings(String label) {}
         default void loraSettingsResult(byte[] snapshot,boolean verified,String message) {}
         default void connectivityResult(ConnectivityAdmin.State state,String message,boolean reconnect) {}
@@ -513,7 +515,7 @@ final class MeshtasticProtocol implements RadioProtocol {
 
     private boolean readNode(byte[] bytes, Events events) {
         byte[] metrics = null, publicUser=null;
-        boolean favorite=false,ignored=false;
+        boolean favorite=false,ignored=false,mqtt=false;
         ProtoWire.Reader r = new ProtoWire.Reader(bytes); long num = 0, lastHeard=0; String name = ""; String role = "";
         String model = "", shortName = ""; int channel = 0, hops = -1; Position position=new Position();
         while (r.next()) {
@@ -534,6 +536,7 @@ final class MeshtasticProtocol implements RadioProtocol {
             } else if (r.field == 5) lastHeard=r.number()&0xffffffffL;
             else if (r.field == 6) metrics = r.bytes();
             else if (r.field == 7) channel = (int)r.number();
+            else if (r.field == 8) mqtt = r.number()!=0;
             else if (r.field == 9) hops = (int)r.number();
             else if (r.field == 10) favorite = r.number()!=0;
             else if (r.field == 11) ignored = r.number()!=0;
@@ -551,7 +554,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         events.node(id, name, role, model, channel, hops, lat, lon);
         events.favorite(id,favorite);
         events.ignored(id,ignored);
-        events.lastHeard(id,lastHeard,false);
+        events.lastHeard(id,lastHeard,false,mqtt);
         if (num == myNode && !name.isEmpty()) events.ownNode(id, name);
         if (num == myNode && metrics != null) readUsage(metrics, false, events);
         if (num == myNode && Double.isFinite(lat) && Double.isFinite(lon)) {
@@ -793,7 +796,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         if(!mqtt)connectivityAdmin.receiveMt(from,port,requestId,body,events);
         if(!mqtt)favoriteAdmin.receiveMt(from,port,requestId,body,events);
         String sender = "!" + String.format("%08x", from);
-        if(from!=myNode) events.lastHeard(sender,receivedAt,!mqtt);
+        if(from!=myNode) events.lastHeard(sender,receivedAt,!mqtt,mqtt);
         // Proto3 omits zero scalar values. A zero start is trustworthy with a modern Data bitfield.
         int start=Math.max(0,hopStart), remaining=Math.max(0,hopLimit);
         int hops=(start>0||hasBitfield)&&start>=remaining ? start-remaining : -1;

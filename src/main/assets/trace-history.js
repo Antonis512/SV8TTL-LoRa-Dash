@@ -37,6 +37,12 @@ function traceHops(row,back) {
   const end=hops[back?0:hops.length-1].id.toLowerCase(),ends=row.peer.toLowerCase().startsWith(end)?2:1;
   return Math.max(0,hops.length-ends);
 }
+/** The weakest reported link of a route. A return route without per-hop SNR still has its last hop, heard by the own radio. */
+function traceWeakest(row,back) {
+  const values=((back?row.backward:row.forward)||[]).map(h=>h.snr).filter(Number.isFinite);
+  if(back&&!values.length&&Number.isFinite(row.replySnr))values.push(row.replySnr);
+  return values.length?Math.min(...values):null;
+}
 function traceHopLabel(count) {return count===0?tr('direct'):trTemplate(count===1?'${count} hop':'${count} hops',[count]);}
 function traceSummary(row) {
   const out=traceHops(row,false),back=traceHops(row,true);
@@ -46,20 +52,23 @@ function traceSummary(row) {
   return parts.join(' · ');
 }
 const TRACE_OUT='#3987e5',TRACE_BACK='#d95926',TRACE_TIME='#9085e9';
-/** series: [{label,color,dashed,value}]. Time on x, from zero on y. Tapping a point opens its record. */
-function traceGraph(rows,title,unit,series,whole) {
+/**
+ * series: [{label,color,dashed,value}]. Time on x. Tapping a point opens its record.
+ * whole: whole-number steps. signal: dB values, so y covers their range instead of starting at zero.
+ */
+function traceGraph(rows,title,unit,series,{whole=false,signal=false,empty='No answered traceroutes in this period.'}={}) {
   const host=node('section','signal-plot trace-plot');host.appendChild(node('h3','',title));
   const all=rows.slice().reverse(),values=all.flatMap(r=>series.map(s=>s.value(r))).filter(Number.isFinite);
-  if(!values.length){host.appendChild(node('p','help',tr('No answered traceroutes in this period.')));return host;}
+  if(!values.length){host.appendChild(node('p','help',tr(empty)));return host;}
   const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
   svg.setAttribute('viewBox','0 0 360 150');svg.setAttribute('role','img');svg.setAttribute('aria-label',title);
   const add=(tag,attrs,text)=>{const e=document.createElementNS(ns,tag);for(const [k,v]of Object.entries(attrs))e.setAttribute(k,String(v));if(text!==undefined)e.textContent=text;svg.appendChild(e);return e;};
-  const top=Math.max(...values),raw=Math.max(top,whole?1:0.1)/4,unitStep=10**Math.floor(Math.log10(raw));
-  let step=[1,2,5,10].map(n=>n*unitStep).find(n=>n>=raw*0.999);if(whole)step=Math.max(1,Math.ceil(step));
-  const ticks=Math.max(1,Math.ceil(top/step-1e-9)),high=ticks*step;
-  const plotted=all.filter(r=>series.some(s=>Number.isFinite(s.value(r)))),start=plotted[0].time,end=plotted.at(-1).time;
-  const x=t=>start===end?196:40+306*(t-start)/(end-start),y=v=>122-110*v/high;
-  for(let i=0;i<=ticks;i++){const v=i*step;add('line',{x1:34,x2:352,y1:y(v),y2:y(v),stroke:'#39414b'});add('text',{x:29,y:y(v)+4,'text-anchor':'end',fill:'#aab2bd','font-size':11},Number(v.toFixed(2)));}
+  const top=Math.max(...values),bottom=signal?Math.min(...values):0,raw=Math.max(top-bottom,signal?4:whole?1:0.1)/4,unitStep=10**Math.floor(Math.log10(raw));
+  let step=[1,2,5,10].map(n=>n*unitStep).find(n=>n>=raw*0.999);if(whole||signal)step=Math.max(1,Math.ceil(step));
+  const low=Math.floor(bottom/step)*step,ticks=Math.max(1,Math.ceil((top-low)/step-1e-9)),high=low+ticks*step;
+  const plotted=all.filter(r=>series.some(s=>Number.isFinite(s.value(r)))),answered=all.filter(r=>traceHops(r,false)!==null),start=answered[0].time,end=answered.at(-1).time; // Same time axis on every graph.
+  const x=t=>start===end?196:40+306*(t-start)/(end-start),y=v=>122-110*(v-low)/(high-low);
+  for(let i=0;i<=ticks;i++){const v=low+i*step;add('line',{x1:34,x2:352,y1:y(v),y2:y(v),stroke:'#39414b'});add('text',{x:29,y:y(v)+4,'text-anchor':'end',fill:'#aab2bd','font-size':11},Number(v.toFixed(2)));}
   for(const s of series){
     const points=plotted.filter(r=>Number.isFinite(s.value(r)));
     add('polyline',{points:points.map(r=>x(r.time)+','+y(s.value(r))).join(' '),fill:'none',stroke:s.color,'stroke-width':2,'stroke-linejoin':'round',...(s.dashed?{'stroke-dasharray':'5 4'}:{})});
@@ -130,9 +139,12 @@ function renderTraceHistory() {
     const rows=data.rows,answered=rows.filter(r=>traceHops(r,false)!==null);
     if(current&&rows.length){
       card.append(
-        traceGraph(rows,tr('Hops'),'',[{label:tr('Out'),color:TRACE_OUT,value:r=>traceHops(r,false)},{label:tr('Back'),color:TRACE_BACK,dashed:true,value:r=>traceHops(r,true)}],true),
-        traceGraph(rows,tr('Round trip (seconds)'),' s',[{label:'',color:TRACE_TIME,value:r=>traceHops(r,false)===null||!Number.isFinite(r.ms)?null:r.ms/1000}],false));
-      card.appendChild(node('p','help',tr('Tap a graph to read a traceroute. Hops are the relays in between; 0 is direct.')));
+        traceGraph(rows,tr('Hops'),'',[{label:tr('Out'),color:TRACE_OUT,value:r=>traceHops(r,false)},{label:tr('Back'),color:TRACE_BACK,dashed:true,value:r=>traceHops(r,true)}],{whole:true}),
+        traceGraph(rows,tr('Round trip (seconds)'),' s',[{label:'',color:TRACE_TIME,value:r=>traceHops(r,false)===null||!Number.isFinite(r.ms)?null:r.ms/1000}]),
+        traceGraph(rows,tr('SNR of the weakest link (dB)'),' dB',[{label:tr('Out'),color:TRACE_OUT,value:r=>traceWeakest(r,false)},{label:tr('Back'),color:TRACE_BACK,dashed:true,value:r=>traceWeakest(r,true)}],{signal:true,empty:'No SNR reported in this period.'}),
+        traceGraph(rows,tr('RSSI of the reply at your radio (dBm)'),' dBm',[{label:'',color:TRACE_BACK,value:r=>r.replyRssi}],{signal:true,empty:'No RSSI saved in this period. It is saved for new traceroutes.'}));
+      card.append(node('p','help',tr('Tap a graph to read a traceroute. Hops are the relays in between; 0 is direct.')),
+        node('p','help',tr('RSSI is known only for the last hop, as your radio hears the reply.')+(view.radio==='mc'?' '+tr('Path Discovery gives only that hop’s SNR too.'):'')));
     }
     card.appendChild(node('h3','',tr('Saved traceroutes')));
     if(rows.length)card.appendChild(node('p','help',trTemplate('Answered: ${answered} of ${count}',[answered.length,rows.length])));

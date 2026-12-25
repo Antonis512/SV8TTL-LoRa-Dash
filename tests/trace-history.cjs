@@ -22,13 +22,13 @@ const path=require('node:path');
   await page.evaluate(()=>{
    const own={id:'!11111111',name:'SV8TTL /P'},far={id:'!22222222',name:'Hortiatis Router'},hop=(id,name,snr)=>({id,name,...(snr===undefined?{}:{snr})});
    const day=86400000,now=Date.now();let id=1;
-   const mt=(ago,out,back,ms)=>({id:id++,radio:'mt',device:own.id,peer:far.id,name:far.name,time:now-ago,action:'tr',note:'',ms,
-    forward:[own,...Array.from({length:out},(_,i)=>hop('!3333333'+i,'Relay '+(i+1),6.25-i)),hop(far.id,far.name,-3.5)],
-    backward:back===null?[]:[far,...Array.from({length:back},(_,i)=>hop('!4444444'+i,'Relay '+(i+4),2.5)),hop(own.id,own.name,1)]});
+   const mt=(ago,out,back,ms)=>({id:id++,radio:'mt',device:own.id,peer:far.id,name:far.name,time:now-ago,action:'tr',note:'',ms,...(ago<4*day?{replySnr:1,replyRssi:-104+out*3}:{}),
+    forward:[own,...Array.from({length:out},(_,i)=>hop('!3333333'+i,'Relay '+(i+1),6.25-i)),hop(far.id,far.name,-3.5-ago/day%4)],
+    backward:back===null?[]:[far,...Array.from({length:back},(_,i)=>hop('!4444444'+i,'Relay '+(i+4),2.5)),hop(own.id,own.name,1-ago/day%3)]});
    window.saved=[mt(3600000,2,3,6400),mt(day,1,2,4100),
     {id:id++,radio:'mt',device:own.id,peer:far.id,name:far.name,time:now-2*day,action:'tr',note:'No trace reply within 60 seconds. The route or destination may be unavailable.',forward:[],backward:[]},
     mt(3*day,3,3,9800),mt(5*day,0,0,1900),mt(12*day,2,null,5200),mt(40*day,1,1,3300),
-    {id:id++,radio:'mc',device:'abcdefabcdef',peer:'aabbccddeeff',name:'MC friend',time:now-day,action:'discovery',note:'',ms:2200,forward:[hop('abcdefabcdef','SV8TTL MC'),hop('77','Rep'),hop('aabbccddeeff','MC friend')],backward:[hop('aabbccddeeff','MC friend'),hop('abcdefabcdef','SV8TTL MC')]},
+    {id:id++,radio:'mc',device:'abcdefabcdef',peer:'aabbccddeeff',name:'MC friend',time:now-day,action:'discovery',note:'',ms:2200,replySnr:-2.25,replyRssi:-111,forward:[hop('abcdefabcdef','SV8TTL MC'),hop('77','Rep'),hop('aabbccddeeff','MC friend')],backward:[hop('aabbccddeeff','MC friend'),hop('abcdefabcdef','SV8TTL MC')]},
     {id:id++,radio:'mc',device:'abcdefabcdef',peer:'aabbccddeeff',name:'MC friend',time:now-2*day,action:'trace-path',note:'',ms:2000,forward:[hop('abcdefabcdef','SV8TTL MC'),hop('77','Rep')],backward:[hop('77','Rep',4),hop('abcdefabcdef','SV8TTL MC',3)]}].sort((a,b)=>b.time-a.time);
    const radio=(r,o)=>({radio:r,key:r+'-receiver',name:o.name,ownName:o.name,ownId:o.id,connected:true,loading:false,scanning:false,scanProgress:0,channels:[{index:0,name:'Local'}],nodes:[r==='mt'?{...far,role:'Router'}:{id:'aabbccddeeff',name:'MC friend',role:'User'}],directs:{},chats:{}});
    window.fixture={mt:radio('mt',own),mc:radio('mc',{id:'abcdefabcdef',name:'SV8TTL MC'}),myNodes:[],sound:{mode:'shared',shared:{}},mtTracerouteCooldownMs:0};
@@ -41,8 +41,8 @@ const path=require('node:path');
   await history.scrollIntoViewIfNeeded();await shot('node-menu-en-360');
   await history.click();
   assert.equal(await card.locator('.trace-record').count(),7);
-  assert.equal(await card.locator('.trace-plot').count(),2);
-  assert.deepEqual(await card.locator('.trace-plot').evaluateAll(p=>p.map(e=>e.querySelectorAll('circle').length)),[6+5,6],'Unanswered and unreported legs are not plotted as 0');
+  assert.equal(await card.locator('.trace-plot').count(),4);
+  assert.deepEqual(await card.locator('.trace-plot').evaluateAll(p=>p.map(e=>e.querySelectorAll('circle').length)),[6+5,6,6+5,3],'Unanswered and unreported legs are not plotted as 0');
   const summaries=await card.locator('.trace-record summary span').allInnerTexts();
   assert.equal(summaries[0],'Out: 2 hops · Back: 3 hops · 6.4 s');
   assert.equal(summaries[2],'✗ No reply');assert.equal(summaries[4],'Out: direct · Back: direct · 1.9 s');
@@ -60,6 +60,12 @@ const path=require('node:path');
   await newest.locator('.trace-hop').first().waitFor();
   assert.equal(await newest.locator('.trace-hop').count(),4+5);assert((await newest.innerText()).includes('↓ 6.25 dB'));
   await newest.evaluate(e=>e.scrollIntoView());await shot('route-en-360');
+  assert((await newest.innerText()).includes('Reply as heard by your radio: SNR 1 dB · RSSI -98 dBm'));
+  await card.locator('.trace-plot').nth(2).evaluate(e=>e.scrollIntoView());await shot('signal-en-360');
+  for(const [i,text] of [[2,'Out: -3.5 dB · Back: 1 dB'],[3,'-98 dBm']]){
+   const plot=card.locator('.trace-plot').nth(i),b=await plot.locator('svg').boundingBox();await page.mouse.click(b.x+b.width-10,b.y+30);
+   assert((await plot.locator('.trace-readout').innerText()).includes(text),text);
+  }
   // New request goes to the right radio and node, and the MT cooldown applies.
   await card.getByRole('button',{name:'New traceroute',exact:true}).click();
   assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['nodeAction','mt-receiver','!22222222','tr','']);
@@ -97,6 +103,7 @@ const path=require('node:path');
   assert(await card.getByRole('button',{name:'Delete 6 traceroutes',exact:true}).isVisible());
   await card.getByLabel('Node',{exact:true}).selectOption({label:'MC · MC friend ← SV8TTL MC'});
   assert.deepEqual(await card.locator('.trace-record summary span').allInnerTexts(),['Out: 1 hop · Back: direct · 2.2 s','Out: 1 hop · Back: 1 hop · 2.0 s']);
+  assert.deepEqual(await card.locator('.trace-plot').evaluateAll(p=>p.map(e=>e.querySelectorAll('circle').length)),[4,2,2,1],'Path discovery has only the SNR of its reply');
   assert(await card.getByRole('button',{name:'New path discovery',exact:true}).isEnabled());
   // A disconnected radio still shows its history but cannot send.
   await page.evaluate(()=>{onRadioState({...fixture,devices:[]});renderTraceHistory();});
@@ -108,6 +115,7 @@ const path=require('node:path');
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&el('trace-history').scrollWidth<=el('trace-history').clientWidth),'No sideways scroll at '+width);
   }
   await page.setViewportSize({width:320,height:640});await shot('window-el-320');
+  await card.locator('.trace-plot').nth(2).evaluate(e=>e.scrollIntoView());await shot('signal-el-320');
   await card.getByLabel('Περίοδος ιστορικού ιχνηλατήσεων').selectOption('dates');
   assert(await page.evaluate(()=>el('trace-history').scrollWidth<=el('trace-history').clientWidth));
   const day=ago=>page.evaluate(n=>{const d=new Date(Date.now()-n*86400000);return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);},ago);

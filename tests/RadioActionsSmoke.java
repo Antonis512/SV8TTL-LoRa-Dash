@@ -120,14 +120,19 @@ public final class RadioActionsSmoke {
         byte[] back=new byte[4];le(back,0,0xeeeeeeeeL);
         byte[] route=new ProtoWire.Writer().fixed32(1,0x11111111).bytes(2,packedInts(-4,16)).bytes(3,back).bytes(4,packedInts(8,-128)).build();
         mt.receive(packet(0xabcdef12L,traceId+1,70,route),events);check(traces.isEmpty(),"Stale trace ignored");
-        mt.receive(packet(0xabcdef12L,traceId,70,route),events);
+        ProtoWire.Reader wrapped=new ProtoWire.Reader(packet(0xabcdef12L,traceId,70,route));wrapped.next();byte[] answer=wrapped.bytes();
+        byte[] signal=new ProtoWire.Writer().fixed32(8,Float.floatToIntBits(-3.25f)).varint(12,-101).build();
+        byte[] heard=Arrays.copyOf(answer,answer.length+signal.length);System.arraycopy(signal,0,heard,answer.length,signal.length);
+        mt.receive(new ProtoWire.Writer().bytes(2,heard).build(),events);
         TraceResult result=traces.get(0);
         check(result.forward.equals(List.of("!12345678","!11111111","!abcdef12")),"MT forward route");
         check(result.backward.equals(List.of("!abcdef12","!eeeeeeee","!12345678")),"MT return route");
         check(result.forwardSnr.equals(List.of(-4,16))&&result.backwardSnr.equals(List.of(8,-128)),"Signed packed SNR");
+        check(result.replySnr==-3.25f&&result.replyRssi==-101,"MT reply signal at the own radio");
         mt.nodeCommand("tr","!abcdef12","",0);traceId=mt.lastRequestId();
         mt.receive(packet(0xabcdef12L,traceId,70,new byte[0]),events);
         check(traces.get(1).backward.isEmpty(),"Missing return data must not invent a direct route");
+        check(traces.get(1).replyRssi==null&&traces.get(1).replySnr==null,"Unreported signal stays unknown");
 
         MeshCoreProtocol mc=new MeshCoreProtocol();
         byte[] self=new byte[60];self[0]=5;Arrays.fill(self,4,36,(byte)0x99);mc.receive(self,events);
@@ -145,7 +150,12 @@ public final class RadioActionsSmoke {
         byte[] accepted=new byte[10];accepted[0]=6;le(accepted,2,traceId);mc.receive(accepted,events);
         byte[] reply=new byte[19];reply[0]=(byte)0x89;reply[2]=3;le(reply,4,traceId);
         System.arraycopy(trace,10,reply,12,3);reply[15]=8;reply[16]=-4;reply[17]=12;reply[18]=16;
+        // Reception logs: the TRACE on its way (2 of 3 hops), then the returned one, then another tag.
+        byte[] log=new byte[20];log[0]=(byte)0x88;log[3]=(9<<2)|2;log[1]=40;log[2]=-50;log[4]=2;le(log,7,traceId);mc.receive(log,events);
+        log=new byte[20];log[0]=(byte)0x88;log[3]=(9<<2)|2;log[1]=16;log[2]=-97;log[4]=3;le(log,8,traceId);mc.receive(log,events);
+        log=log.clone();log[2]=-20;le(log,8,traceId+1);mc.receive(log,events);
         mc.receive(reply,events);result=traces.get(2);
+        check(result.replyRssi==-97&&result.replySnr==4f,"MC trace RSSI comes from its own returned packet");
         check(result.forward.size()==3&&result.backward.size()==3,"MC split outward/return");
         check(result.forwardSnr.equals(List.of(8,-4))&&result.backwardSnr.equals(List.of(12,16)),"MC signed SNR and final hop");
         byte[] discovery=mc.nodeCommand("tr","bbbbbbbbbbbb","",0);traceId=mc.lastRequestId();
@@ -153,7 +163,11 @@ public final class RadioActionsSmoke {
         mc.receive(accepted,events);
         byte[] paths=new byte[]{(byte)0x8d,0,(byte)0xbb,(byte)0xbb,(byte)0xbb,(byte)0xbb,(byte)0xbb,(byte)0xbb,1,(byte)0xaa,65,0x11,0x22};
         mc.receive(Arrays.copyOf(paths,11),events);check(traces.size()==3,"Truncated route ignored");
+        // The returned path as heard: the copy over the reported route counts, a copy over another route does not.
+        byte[] returned=new byte[24];returned[0]=(byte)0x88;returned[1]=-9;returned[2]=-112;returned[3]=(8<<2)|1;returned[4]=65;returned[5]=0x11;returned[6]=0x22;returned[7]=(byte)0x99;returned[8]=(byte)0xbb;
+        mc.receive(returned,events);returned=returned.clone();returned[2]=-60;returned[6]=0x33;mc.receive(returned,events);
         mc.receive(paths,events);result=traces.get(3);
+        check(result.replyRssi==-112&&result.replySnr==-2.25f,"MC discovery signal matched to the reported route");
         check(result.requestId==traceId&&result.forward.get(1).equals("aa")&&result.backward.get(1).equals("1122"),"MC distinct outward and return widths");
         check(result.forward.size()==3&&result.backward.size()==3&&result.forwardSnr.isEmpty(),"MC discovery endpoints without invented SNR");
         check(Arrays.equals(mc.advert("zero"),new byte[]{7,0}),"Zero hop advert command");mc.receive(new byte[]{0},events);

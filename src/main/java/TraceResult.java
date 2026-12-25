@@ -14,6 +14,9 @@ final class TraceResult {
         this.requestId=requestId; this.target=target; this.forward=forward; this.backward=backward;
         this.forwardSnr=forwardSnr; this.backwardSnr=backwardSnr; this.note=note;
     }
+    /** How strongly the reply arrived at the own radio, over its last hop only; null when the radio did not say. */
+    Float replySnr;Integer replyRssi;
+    TraceResult reply(Float snr,Integer rssi) {replySnr=snr;replyRssi=rssi;return this;}
     static List<Long> repeated(ProtoWire.Reader reader, boolean fixed) {
         List<Long> values=new ArrayList<>();
         if(reader.wire!=2) { values.add(reader.number()); return values; }

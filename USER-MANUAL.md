@@ -584,7 +584,7 @@ Meshtastic **Signal Quality** stores reception history separately for each recei
 
 The app saves every Meshtastic traceroute and MeshCore path discovery you send, answered or not. Open a node in **Nodes** and tap **Traceroute history**, or use the same button on a finished traceroute. **Config → Radios → Traceroute history** shows all nodes together.
 
-- Two graphs show how the route changes over time: **Hops** (solid line out, dashed line back; 0 is direct) and **Round trip** in seconds. Tap a graph to read the nearest traceroute, then tap the line below it to open that record.
+- Four graphs show how the route changes over time: **Hops** (solid line out, dashed line back; 0 is direct), **Round trip** in seconds, **SNR of the weakest link** out and back, and **RSSI of the reply** at your radio. Traceroutes report SNR for every hop but no RSSI, so RSSI covers only the last hop into your radio, and only traceroutes sent from this version on. A MeshCore path discovery has no SNR per hop; there, SNR too is only that of the reply. Tap a graph to read the nearest traceroute, then tap the line below it to open that record.
 - **Saved traceroutes** lists each one with its date, hops and time. Tap it to see the full route, with the SNR of each hop when the radio reports it. **✗ No reply** means no answer arrived within the Traceroute timeout.
 - **New traceroute** sends one from here. All Meshtastic traceroutes share a 30-second wait.
 - Choose a node (or **All nodes**) and a period at the top: the last 24 hours, 7 days, 30 days, all dates, or **Choose dates**.

@@ -333,6 +333,10 @@ function appendTraceRoutes(card,result) {
     });
     card.appendChild(group);
   }
+  const signal=[];
+  if(Number.isFinite(result.replySnr))signal.push('SNR '+result.replySnr+' dB');
+  if(Number.isFinite(result.replyRssi))signal.push('RSSI '+result.replyRssi+' dBm');
+  if(signal.length)card.appendChild(node('p','help',tr('Reply as heard by your radio: ')+signal.join(' · ')));
 }
 /** Radio notes arrive in English; the timeout ones carry the number of seconds. */
 function traceNote(note) {

@@ -376,6 +376,6 @@ Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQual
 
 ## SNR and RSSI in Traceroute history — 25 December 2026
 
-1. Send an MT traceroute, then open **Traceroute history**: the SNR and RSSI graphs have a point for it. Opening its record shows "Reply as heard by your radio: SNR … · RSSI …"; that SNR matches the last hop of the return route.
+1. Send an MT traceroute, then open **Traceroute history**: the SNR and RSSI graphs have a point for it. Opening its record shows "We heard them: SNR … · RSSI …" (matches the last hop of the return route) and "They heard us: SNR …" (matches the last hop of the outward route), with "through …" when there were relays. A direct node has no "through".
 2. Older traceroutes appear in the SNR graph but not in the RSSI graph.
-3. MeshCore: **Path Discovery** on a contact, and **Trace learned repeaters**: both save the reply's SNR and RSSI.
+3. MeshCore: **Path Discovery** on a contact, and **Trace learned repeaters**: both save how we heard them. How they heard us is reported only by a trace to a repeater.

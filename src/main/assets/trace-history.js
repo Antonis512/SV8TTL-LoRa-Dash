@@ -37,11 +37,24 @@ function traceHops(row,back) {
   const end=hops[back?0:hops.length-1].id.toLowerCase(),ends=row.peer.toLowerCase().startsWith(end)?2:1;
   return Math.max(0,hops.length-ends);
 }
-/** The weakest reported link of a route. A return route without per-hop SNR still has its last hop, heard by the own radio. */
-function traceWeakest(row,back) {
-  const values=((back?row.backward:row.forward)||[]).map(h=>h.snr).filter(Number.isFinite);
-  if(back&&!values.length&&Number.isFinite(row.replySnr))values.push(row.replySnr);
-  return values.length?Math.min(...values):null;
+/**
+ * The signal at each end of an answered trace. heard: the reply at the own radio; heardUs: the request at the other node.
+ * With relays, each is the signal of the last relay before that end, named in via.
+ */
+function traceEnds(row) {
+  const out=row.forward||[],back=row.backward||[],target=String(row.peer||row.target).toLowerCase();
+  const via=hops=>hops.length>2?(hops.at(-2).id==='!ffffffff'?tr(hops.at(-2).name):hops.at(-2).name):'';
+  // A MeshCore learned-repeater trace can turn around before the node: then the node itself never heard it.
+  const lastId=String(out.at(-1)?.id||'').toLowerCase(),reached=out.length>1&&!!lastId&&target.startsWith(lastId);
+  const last=back.at(-1)?.snr;
+  return {heard:{snr:Number.isFinite(last)?last:row.replySnr,rssi:row.replyRssi,via:via(back)},heardUs:{snr:reached?out.at(-1).snr:undefined,via:reached?via(out):''}};
+}
+/** The two directions as text, under a trace result and in a saved record. */
+function appendTraceSignal(card,row) {
+  const {heard,heardUs}=traceEnds(row),through=via=>via?' · '+tr('through ')+via:'';
+  const values=[Number.isFinite(heard.snr)&&'SNR '+heard.snr+' dB',Number.isFinite(heard.rssi)&&'RSSI '+heard.rssi+' dBm'].filter(Boolean);
+  card.append(node('p','help',tr('We heard them: ')+(values.length?values.join(' · ')+through(heard.via):tr('Not reported'))),
+    node('p','help',tr('They heard us: ')+(Number.isFinite(heardUs.snr)?'SNR '+heardUs.snr+' dB'+through(heardUs.via):tr('Not reported'))));
 }
 function traceHopLabel(count) {return count===0?tr('direct'):trTemplate(count===1?'${count} hop':'${count} hops',[count]);}
 function traceSummary(row) {
@@ -57,7 +70,7 @@ const TRACE_OUT='#3987e5',TRACE_BACK='#d95926',TRACE_TIME='#9085e9';
  * whole: whole-number steps. signal: dB values, so y covers their range instead of starting at zero.
  */
 function traceGraph(rows,title,unit,series,{whole=false,signal=false,empty='No answered traceroutes in this period.'}={}) {
-  const host=node('section','signal-plot trace-plot');host.appendChild(node('h3','',title));
+  const host=node('section','signal-plot trace-plot');host.appendChild(node('h3','',title+(signal?' ('+unit.trim()+')':'')));
   const all=rows.slice().reverse(),values=all.flatMap(r=>series.map(s=>s.value(r))).filter(Number.isFinite);
   if(!values.length){host.appendChild(node('p','help',tr(empty)));return host;}
   const ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg');
@@ -78,7 +91,7 @@ function traceGraph(rows,title,unit,series,{whole=false,signal=false,empty='No a
   if(start!==end)add('text',{x:352,y:143,'text-anchor':'end',fill:'#aab2bd','font-size':11},signalDate(end).replace(/:\d\d$/,''));
   const mark=add('line',{y1:12,y2:122,stroke:'#aab2bd','stroke-width':1,visibility:'hidden'});
   host.appendChild(svg);
-  if(series.length>1){
+  if(series.length>1||signal){
     const legend=node('div','trace-legend');
     for(const s of series){const item=node('span','',s.label),key=node('i');key.style.borderTop='3px '+(s.dashed?'dashed ':'solid ')+s.color;item.prepend(key);legend.appendChild(item);}
     host.appendChild(legend);
@@ -90,7 +103,7 @@ function traceGraph(rows,title,unit,series,{whole=false,signal=false,empty='No a
     const row=plotted.reduce((best,r)=>Math.abs(x(r.time)-px)<Math.abs(x(best.time)-px)?r:best);
     mark.setAttribute('x1',x(row.time));mark.setAttribute('x2',x(row.time));mark.setAttribute('visibility','visible');
     readout.hidden=false;
-    readout.textContent=signalDate(row.time)+' · '+series.map(s=>(series.length>1?s.label+': ':'')+(Number.isFinite(s.value(row))?Number(s.value(row).toFixed(1))+unit:'—')).join(' · ');
+    readout.textContent=signalDate(row.time)+' · '+series.map(s=>(s.label?s.label+': ':'')+(Number.isFinite(s.value(row))?Number(s.value(row).toFixed(1))+unit:'—')).join(' · ');
     readout.onclick=()=>{const item=document.getElementById('trace-record-'+row.id);if(item){item.open=true;item.scrollIntoView({block:'nearest'});}};
   };
   svg.onclick=pick;svg.onpointermove=event=>{if(event.pointerType==='mouse')pick(event);};
@@ -141,10 +154,11 @@ function renderTraceHistory() {
       card.append(
         traceGraph(rows,tr('Hops'),'',[{label:tr('Out'),color:TRACE_OUT,value:r=>traceHops(r,false)},{label:tr('Back'),color:TRACE_BACK,dashed:true,value:r=>traceHops(r,true)}],{whole:true}),
         traceGraph(rows,tr('Round trip (seconds)'),' s',[{label:'',color:TRACE_TIME,value:r=>traceHops(r,false)===null||!Number.isFinite(r.ms)?null:r.ms/1000}]),
-        traceGraph(rows,tr('SNR of the weakest link (dB)'),' dB',[{label:tr('Out'),color:TRACE_OUT,value:r=>traceWeakest(r,false)},{label:tr('Back'),color:TRACE_BACK,dashed:true,value:r=>traceWeakest(r,true)}],{signal:true,empty:'No SNR reported in this period.'}),
-        traceGraph(rows,tr('RSSI of the reply at your radio (dBm)'),' dBm',[{label:'',color:TRACE_BACK,value:r=>r.replyRssi}],{signal:true,empty:'No RSSI saved in this period. It is saved for new traceroutes.'}));
+        traceGraph(rows,'SNR',' dB',[{label:tr('We heard them'),color:TRACE_BACK,dashed:true,value:r=>traceEnds(r).heard.snr},{label:tr('They heard us'),color:TRACE_OUT,value:r=>traceEnds(r).heardUs.snr}],{signal:true,empty:'No SNR reported in this period.'}),
+        traceGraph(rows,'RSSI',' dBm',[{label:tr('We heard them'),color:TRACE_BACK,dashed:true,value:r=>traceEnds(r).heard.rssi}],{signal:true,empty:'No RSSI saved in this period. It is saved for new traceroutes.'}),
+        node('p','help',tr('They heard us: RSSI cannot be shown. The other node does not send it back.')));
       card.append(node('p','help',tr('Tap a graph to read a traceroute. Hops are the relays in between; 0 is direct.')),
-        node('p','help',tr('RSSI is known only for the last hop, as your radio hears the reply.')+(view.radio==='mc'?' '+tr('Path Discovery gives only that hop’s SNR too.'):'')));
+        node('p','help',tr('With relays in between, SNR and RSSI are those of the last relay before each end, not of the other node directly.')+(view.radio==='mc'?' '+tr('Path Discovery does not report how they heard us.'):'')));
     }
     card.appendChild(node('h3','',tr('Saved traceroutes')));
     if(rows.length)card.appendChild(node('p','help',trTemplate('Answered: ${answered} of ${count}',[answered.length,rows.length])));

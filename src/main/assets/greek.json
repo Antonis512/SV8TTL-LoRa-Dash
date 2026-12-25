@@ -2531,5 +2531,12 @@
   "Could not read saved traceroutes": "Δεν ήταν δυνατή η ανάγνωση των αποθηκευμένων ιχνηλατήσεων",
   "Connect this radio to send a new one.": "Συνδέστε αυτόν τον ασύρματο για νέο αίτημα.",
   "Delete ${count} traceroute from this phone? This cannot be undone.": "Να διαγραφεί ${count} ιχνηλάτηση από το τηλέφωνο; Η ενέργεια δεν αναιρείται.",
-  "Delete ${count} traceroutes from this phone? This cannot be undone.": "Να διαγραφούν ${count} ιχνηλατήσεις από το τηλέφωνο; Η ενέργεια δεν αναιρείται."
+  "Delete ${count} traceroutes from this phone? This cannot be undone.": "Να διαγραφούν ${count} ιχνηλατήσεις από το τηλέφωνο; Η ενέργεια δεν αναιρείται.",
+  "SNR of the weakest link (dB)": "SNR της πιο αδύναμης ζεύξης (dB)",
+  "RSSI of the reply at your radio (dBm)": "RSSI της απάντησης στον ασύρματό σας (dBm)",
+  "No SNR reported in this period.": "Δεν αναφέρθηκε SNR σε αυτή την περίοδο.",
+  "No RSSI saved in this period. It is saved for new traceroutes.": "Δεν υπάρχει αποθηκευμένο RSSI σε αυτή την περίοδο. Αποθηκεύεται για νέες ιχνηλατήσεις.",
+  "RSSI is known only for the last hop, as your radio hears the reply.": "Το RSSI είναι γνωστό μόνο για το τελευταίο άλμα, όπως ακούει την απάντηση ο ασύρματός σας.",
+  "Path Discovery gives only that hop’s SNR too.": "Η ανακάλυψη διαδρομής δίνει και το SNR μόνο αυτού του άλματος.",
+  "Reply as heard by your radio:": "Η απάντηση όπως την άκουσε ο ασύρματός σας:"
 }

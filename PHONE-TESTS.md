@@ -373,3 +373,9 @@ Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQual
 2. Connect the MT radio: nodes from its own list, including ones it heard while the phone was away, show its preset (for example **Preset: Long Fast**).
 3. Change the radio's preset: nodes heard before keep the old preset; a node heard after the change shows the new one.
 4. A node received over MQTT shows **Settings: via MQTT**. Repeat 1 and 2 with a MeshCore radio.
+
+## SNR and RSSI in Traceroute history — 25 December 2026
+
+1. Send an MT traceroute, then open **Traceroute history**: the SNR and RSSI graphs have a point for it. Opening its record shows "Reply as heard by your radio: SNR … · RSSI …"; that SNR matches the last hop of the return route.
+2. Older traceroutes appear in the SNR graph but not in the RSSI graph.
+3. MeshCore: **Path Discovery** on a contact, and **Trace learned repeaters**: both save the reply's SNR and RSSI.

@@ -31,6 +31,29 @@ final class MeshCoreRepeatTracker {
         }
         return new Observation(path,log[1],log[2],Arrays.copyOfRange(log,at,log.length));
     }
+    /** True when this reception log is the returned TRACE with this tag, after all of its hops. */
+    static boolean traceReply(byte[] log,long tag,int hops) {
+        int at=payloadAt(log,9);
+        if(at<0||at+4>log.length||pathLength(log)!=hops) return false;
+        long found=0;for(int i=0;i<4;i++) found|=(log[at+i]&255L)<<(i*8);
+        return found==tag;
+    }
+    /** True when this reception log is a returned path from source to destination that came over exactly this route (length byte included). */
+    static boolean pathReply(byte[] log,int destination,int source,byte[] route) {
+        int at=payloadAt(log,8);
+        return at>=0&&(log[3]&3)<2&&at+2<=log.length&&(log[at]&255)==destination&&(log[at+1]&255)==source
+                &&Arrays.equals(route,Arrays.copyOfRange(log,at-route.length,at));
+    }
+    private static int pathAt(byte[] log) {int route=log[3]&3;return route==0||route==3?8:4;}
+    private static int pathLength(byte[] log) {return log[pathAt(log)]&255;}
+    private static int payloadAt(byte[] log,int type) {
+        if(log.length<6||(log[0]&255)!=0x88||(log[3]&255)>>>6!=0||((log[3]&255)>>>2&15)!=type) return -1;
+        int at=pathAt(log);if(at>=log.length) return -1;
+        int encoded=log[at]&255;
+        // TRACE collects one SNR byte per hop here instead of node hashes.
+        at+=1+(type==9?encoded:(encoded&63)*((encoded>>>6)+1));
+        return at<log.length?at:-1;
+    }
     static byte[] decode(Observation observation,byte[] key) {
         if(observation==null||key==null||key.length!=16) return null;
         byte[] payload=observation.payload;

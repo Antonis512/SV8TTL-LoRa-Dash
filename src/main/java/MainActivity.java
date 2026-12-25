@@ -5982,6 +5982,8 @@ public final class MainActivity extends Activity {
             JSONObject result=traceBase(s,trace.requestId,trace.target).put("pending",false).put("note",trace.note)
                     .put("forward",traceNodes(s,trace.forward,trace.forwardSnr))
                     .put("backward",traceNodes(s,trace.backward,trace.backwardSnr));
+            if(trace.replySnr!=null)result.put("replySnr",trace.replySnr.doubleValue());
+            if(trace.replyRssi!=null)result.put("replyRssi",trace.replyRssi);
             recordTrace(s,trace.requestId,trace.target,result);
             s.lastTrace=result; publish();
             if(pageReady) web.evaluateJavascript("window.onTraceResult("+result+")",null);
@@ -5993,6 +5995,7 @@ public final class MainActivity extends Activity {
         if(sent==null||s.ownId.isEmpty()||"ping".equals(result.optString("action")))return;
         JSONObject body=new JSONObject().put("action",result.getString("action")).put("name",result.getString("name")).put("note",result.optString("note"))
                 .put("forward",result.getJSONArray("forward")).put("backward",result.getJSONArray("backward"));
+        for(String signal:new String[]{"replySnr","replyRssi"})if(result.has(signal))body.put(signal,result.get(signal));
         if(result.getJSONArray("forward").length()>0)body.put("ms",Math.max(0,SystemClock.elapsedRealtime()-sent[1]));
         String radio=s.meshcore?"mc":"mt",device=s.ownId,json=body.toString();
         storeRadioUpdate(()->chatStore.saveTrace(radio,device,target,sent[0],json));

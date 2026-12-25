@@ -963,7 +963,7 @@ final class MeshtasticProtocol implements RadioProtocol {
             if(hasBack) { back.add(0,sender); back.add("!"+String.format("%08x",myNode)); }
             traceTargets.remove(requestId);
             events.trace(new TraceResult(requestId,sender,forward,back,snr,backSnr,
-                    hasBack?"":"Return route not reported by this firmware."));
+                    hasBack?"":"Return route not reported by this firmware.").reply(mqtt?null:signalSnr,mqtt?null:signalRssi));
         }
     }
     private String routingError(int code) {
@@ -1161,6 +1161,16 @@ final class MeshCoreProtocol implements RadioProtocol {
     private String operation="", traceTarget="", ownKey="";
     private long sequence=0, lastId=0, pendingId=0, traceTag=0;
     private long discoveryId=0;
+    /** Latest reception logs while a trace or path discovery waits, newest last: the only place MeshCore gives RSSI. */
+    private final java.util.ArrayDeque<byte[]> traceLogs=new java.util.ArrayDeque<>();
+    private TraceResult withReplySignal(TraceResult result,java.util.function.Predicate<byte[]> isReply) {
+        java.util.Iterator<byte[]> newest=traceLogs.descendingIterator();
+        while(newest.hasNext()) {
+            byte[] log=newest.next();
+            if(isReply.test(log)) {result.reply(log[1]/4f,log[2]==0?null:Integer.valueOf(log[2]));break;}
+        }
+        traceLogs.clear();return result;
+    }
     private String discoveryTarget="";
     private int traceTurn=0;
     private boolean tracePing=false;
@@ -1281,7 +1291,7 @@ final class MeshCoreProtocol implements RadioProtocol {
             return packet;
         }
         if ("tr".equals(action)) {
-            begin("discovery"); discoveryId=lastId; discoveryTarget=id;
+            begin("discovery"); traceLogs.clear(); discoveryId=lastId; discoveryTarget=id;
             byte[] packet=new byte[34]; packet[0]=52;
             System.arraycopy(key,0,packet,2,32);
             return packet;
@@ -1535,6 +1545,7 @@ final class MeshCoreProtocol implements RadioProtocol {
             if(initialSync) events.syncComplete();
         }
         else if (type == 0x88) {
+            if(traceTag!=0||discoveryId!=0) {if(traceLogs.size()>=32)traceLogs.removeFirst();traceLogs.addLast(packet.clone());}
             MeshCoreRepeatTracker.Observation observation=MeshCoreRepeatTracker.observe(packet);
             if(observation!=null) {
                 long id=repeats.match(packet);
@@ -1569,18 +1580,22 @@ final class MeshCoreProtocol implements RadioProtocol {
         }
         else if(type==0x8d && packet.length>=10 && discoveryId!=0 && hex(packet,2,6).equals(discoveryTarget)) {
             java.util.List<String> outward=new java.util.ArrayList<>(),back=new java.util.ArrayList<>();
-            int offset=8;
+            int offset=8;byte[] returned=new byte[0];
             for(java.util.List<String> route:java.util.Arrays.asList(outward,back)) {
                 if(offset>=packet.length) return;
                 int encoded=packet[offset++]&255, width=(encoded>>>6)+1, count=encoded&63;
                 if(width>3||count*width>64||offset+count*width>packet.length) return;
+                returned=java.util.Arrays.copyOfRange(packet,offset-1,offset+count*width);
                 for(int i=0;i<count;i++) {route.add(hex(packet,offset,width));offset+=width;}
             }
             outward.add(0,ownKey);outward.add(discoveryTarget);
             back.add(0,discoveryTarget);back.add(ownKey);
             long id=discoveryId;discoveryId=0;operation="";
-            events.trace(new TraceResult(id,discoveryTarget,outward,back,new java.util.ArrayList<>(),new java.util.ArrayList<>(),
-                    "MeshCore path discovery reached the receiver and reported both directions. This response does not include per-hop SNR."));
+            byte[] route=returned;
+            int own=Integer.parseInt(ownKey.substring(0,2),16),source=Integer.parseInt(discoveryTarget.substring(0,2),16);
+            events.trace(withReplySignal(new TraceResult(id,discoveryTarget,outward,back,new java.util.ArrayList<>(),new java.util.ArrayList<>(),
+                    "MeshCore path discovery reached the receiver and reported both directions. This response does not include per-hop SNR."),
+                    log->MeshCoreRepeatTracker.pathReply(log,own,source,route)));
         }
         else if (type == 0x89 && packet.length >= 12 && traceTag!=0) {
             long tag=littleInt(packet,4)&0xffffffffL;
@@ -1600,7 +1615,7 @@ final class MeshCoreProtocol implements RadioProtocol {
                     "Tested repeater path, outward and back. This tests the chosen route, not a separate route discovery.":
                     "Tested path to the last learned repeater and back. MeshCore clients do not forward TRACE; the final link to this receiver is not measured.";
             if(tracePing) note="Zero-hop Ping reply in "+Math.max(0,clock.getAsLong()-traceStarted)+" ms. SNR is reported for each direction. The responder is identified by the chosen short ID; matching IDs cannot distinguish devices.";
-            events.trace(new TraceResult(traceTag,traceTarget,forward,back,snr,backSnr,note));
+            events.trace(withReplySignal(new TraceResult(traceTag,traceTarget,forward,back,snr,backSnr,note),log->MeshCoreRepeatTracker.traceReply(log,tag,count)));
             traceTag=0; tracePath=null;
         }
     }

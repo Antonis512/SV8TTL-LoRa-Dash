@@ -761,6 +761,10 @@ final class ChatStore extends SQLiteOpenHelper {
     boolean nodeListed(String radio,String device,String id) {
         try(Cursor c=getReadableDatabase().query("map_nodes",new String[]{"id"},"radio=? AND device=? AND id=? COLLATE NOCASE",new String[]{radio,device,id},null,null,null,"1")) {return c.moveToFirst();}
     }
+    /** The name last saved for this node as known by that radio, or empty. */
+    String savedNodeName(String radio,String device,String id) {
+        try(Cursor c=getReadableDatabase().query("map_nodes",new String[]{"name"},"radio=? AND device=? AND id=? COLLATE NOCASE",new String[]{radio,device,id},null,null,null,"1")) {return c.moveToFirst()?c.getString(0).trim():"";}
+    }
     List<KnownRadio> radios() {
         List<KnownRadio> result=new ArrayList<>();
         try(Cursor c=getReadableDatabase().query("known_radios",new String[]{"radio","id","name","address","last_seen"},

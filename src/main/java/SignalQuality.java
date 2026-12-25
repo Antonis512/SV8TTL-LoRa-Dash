@@ -2,6 +2,12 @@ package org.overmesh.android;
 
 /** Local display of LocalStats wire fields; missing measurements stay unknown. */
 final class SignalQuality {
+    /** Why a node statistics request cannot be sent, or empty when it can. A node the radio no longer lists is enough if saved. */
+    static String refusal(boolean connected,boolean loading,boolean knownOrSaved) {
+        if(!connected)return "Error: this radio is not connected. Connect it first.";
+        if(loading)return "Error: the radio is still loading. Wait for it to finish, then try again.";
+        return knownOrSaved?"":"Error: this node is not in the radio's list or saved on this phone.";
+    }
     static String statistics(byte[] bytes) {
         String text=describe(bytes,null,null,-1);
         return text.substring(0,text.indexOf("\nResponse reception at your radio")).trim();

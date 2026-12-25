@@ -49,6 +49,10 @@ public class SignalQualitySmoke {
   check(samples.size()==1&&samples.get(0)[0].equals("abababababab")&&(Float)samples.get(0)[2]==-7f&&samples.get(0)[3]==null&&(Integer)samples.get(0)[4]==0,"MC V3 supplies signed quarter-dB SNR and incoming flood hops, never invented RSSI");
   samples.clear();mc[10]=(byte)255;new MeshCoreProtocol().receive(mc,events);
   check((Integer)samples.get(0)[4]==-1,"MC direct-route flag does not establish zero incoming hops");
+  check(SignalQuality.refusal(true,false,true).isEmpty(),"Listed or saved node can be asked");
+  check(SignalQuality.refusal(false,true,true).contains("not connected"),"Disconnected radio is named first");
+  check(SignalQuality.refusal(true,true,false).contains("still loading"),"Loading is not reported as a missing node");
+  check(SignalQuality.refusal(true,false,false).contains("not in the radio's list"),"Unknown node has its own reason");
   System.out.println("Signal Quality request, correlation, measurements, MC reception and expiry passed");
  }
 }

@@ -2654,7 +2654,7 @@ public final class MainActivity extends Activity {
                 try {
                     NodeEntry contact=s.knownNodes.get(peer);
                     JSONObject result=new JSONObject().put("key",s.key).put("peer",peer).put("receiver",s.ownName)
-                        .put("name",contact==null?peer:contact.name).put("connected",s.connected&&!s.loading)
+                        .put("name",contact==null||contact.name.isEmpty()?savedNodeName(s,peer):contact.name).put("connected",s.connected&&!s.loading)
                         .put("requestStatus",peer.equals(s.signalTarget)?s.signalStatus:"").put("requestPending",peer.equals(s.signalTarget)&&s.pendingSignal!=0)
                         .put("remainingMs",peer.equals(s.signalTarget)&&s.pendingSignal!=0?Math.max(0,s.signalDeadline-SystemClock.elapsedRealtime()):0)
                         .put("rows",chatStore.signals(s.ownId,peer));
@@ -5118,6 +5118,11 @@ public final class MainActivity extends Activity {
         }catch(Exception error){debug("MECP copy for ATAK not sent: "+error.getMessage());}
     }
 
+    /** The name saved on the phone for a node the radio may no longer list, or its id. */
+    private String savedNodeName(RadioSession session, String id) {
+        String name = chatStore.savedNodeName(session.meshcore ? "mc" : "mt", session.ownId, id);
+        return name.isEmpty() ? id : name;
+    }
     private void nodeAction(RadioSession session, String id, String action, String text) {
         if (session == null || id == null || action == null) return;
         if(action.equals("ignore")||action.equals("unignore")){setNodeIgnoredOnRadio(session,id,action.equals("ignore"));return;}
@@ -5127,7 +5132,9 @@ public final class MainActivity extends Activity {
             return;
         }
         if("signal".equals(action)) {
-            if(session.meshcore||!session.connected||session.loading||session.ownId.isEmpty()||!session.knownNodes.containsKey(id)) {session.signalNotice(id,"Error: connect the MT radio and reload this contact first.",false);return;}
+            String refused=SignalQuality.refusal(!session.meshcore&&session.connected,session.loading||session.ownId.isEmpty(),
+                    session.knownNodes.containsKey(id)||chatStore.nodeListed("mt",session.ownId,id));
+            if(!refused.isEmpty()) {session.signalNotice(id,refused,false);return;}
             if(session.pendingSignal!=0){
                 if(id.equals(session.signalTarget))session.signalNotice(id,"Request already sent. Waiting for response…",true);
                 else if(pageReady)web.evaluateJavascript("window.onSignalRequestResult("+JSONObject.quote(session.key)+","+JSONObject.quote(id)+",'Another Signal Quality request is pending on this radio. Wait for its result.',false)",null);
@@ -5135,7 +5142,11 @@ public final class MainActivity extends Activity {
             }
         }
         if (session.ownId.isEmpty() || session.loading) { nodeActionResult(ui("Wait for the radio to finish loading")); return; }
-        NodeEntry entry = session.knownNodes.get(id);
+        NodeEntry listed = session.knownNodes.get(id);
+        // Statistics may also be asked from a node saved on the phone that the radio no longer lists.
+        // Channel 0 lets the radio use the channel it knows for that node, or else its primary one.
+        NodeEntry entry = listed == null && "signal".equals(action)
+                ? new NodeEntry(id, savedNodeName(session, id), "", "", 0, -1, Double.NaN, Double.NaN) : listed;
         if (entry == null || !session.connected) { nodeActionResult(ui("Connect the radio and reload this contact first")); return; }
         String key = (session.meshcore ? "mc:" : "mt:") + session.ownId + ":" + id;
         try {

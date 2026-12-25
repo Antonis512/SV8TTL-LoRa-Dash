@@ -50,6 +50,17 @@ const path=require('node:path');
   assert((await page.locator('#signal-history').textContent()).includes('Noise floor: -110'));
   await page.getByRole('button',{name:'Request node statistics',exact:true}).click();
   assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['nodeAction','MT-Device1','!12345678','signal','']);
+  // Every reason the app can give for not sending the request has a Greek text and fits a small screen.
+  const reasons=[...require('node:fs').readFileSync('src/main/java/SignalQuality.java','utf8').matchAll(/"(Error: [^"]+)"/g)].map(m=>m[1]);
+  assert.equal(reasons.length,3);
+  await page.setViewportSize({width:320,height:640});
+  for(const reason of reasons){
+    assert.equal(await page.evaluate(r=>typeof greekTranslations[r],reason),'string',reason);
+    await page.evaluate(r=>onSignalRequestResult('MT-Device1','!12345678',r,false),reason);
+    assert.equal(await page.locator('.signal-request-status').innerText(),reason);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  }
+  await page.setViewportSize({width:390,height:780});
   await page.evaluate(()=>onSignalSampleSaved('MT-Device1','!12345678'));
   assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['signalHistory','MT-Device1','!12345678',false]);
   await page.evaluate(()=>onSignalHistory({...fixture,rows:[...fixture.rows,{time:Date.now()-3*86400000,hops:3,stats:'Older statistics'}]}));

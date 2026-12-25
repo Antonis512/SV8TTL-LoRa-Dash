@@ -45,7 +45,7 @@ function traceEnds(row) {
   const out=row.forward||[],back=row.backward||[],target=String(row.peer||row.target).toLowerCase();
   const via=hops=>hops.length>2?(hops.at(-2).id==='!ffffffff'?tr(hops.at(-2).name):hops.at(-2).name):'';
   // A MeshCore learned-repeater trace can turn around before the node: then the node itself never heard it.
-  const reached=out.length>1&&target.startsWith(out.at(-1).id.toLowerCase());
+  const lastId=String(out.at(-1)?.id||'').toLowerCase(),reached=out.length>1&&!!lastId&&target.startsWith(lastId);
   const last=back.at(-1)?.snr;
   return {heard:{snr:Number.isFinite(last)?last:row.replySnr,rssi:row.replyRssi,via:via(back)},heardUs:{snr:reached?out.at(-1).snr:undefined,via:reached?via(out):''}};
 }

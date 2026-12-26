@@ -1,5 +1,9 @@
 # Licensing and provenance for SV8TTL LoRa Dash
 
+## 26 December 2026 — 0.11.12 publication authorized
+
+The user authorized building and publishing 0.11.12 with SNR and RSSI traceroute graphs and the node statistics request fix (pull requests 76 to 78), together with the debug APK and updater manifest. The APK is built and signed by the repository's Release workflow with the existing signing key, held as an encrypted GitHub secret. This release adds no third-party dependencies and retains the existing provenance, notices and signing configuration.
+
 ## 24 December 2026 — 0.11.11 publication authorized
 
 The user authorized building and publishing 0.11.11 with traceroute history and node reception settings (pull requests 73 and 74), together with the debug APK and updater manifest. The APK is built and signed by the repository's Release workflow with the existing signing key, held as an encrypted GitHub secret. This release adds no third-party dependencies and retains the existing provenance, notices and signing configuration.

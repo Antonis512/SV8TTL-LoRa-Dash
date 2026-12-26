@@ -1,11 +1,11 @@
 'use strict';
 // MT Ping: a silent Meshtastic reachability check for one node (MtPingBook.java, MainActivity.sendMtPing).
 let mtPingView=null;
-function openMtPing(key,peer) {
-  mtPingView={key,peer,message:''};
+function openMtPing(key,peer,radio='') {
+  mtPingView={key,peer,radio,message:''};
   const card=dialogCard(tr('MT Ping'));card.id='mt-ping';
   card.appendChild(node('p','',tr('Loading…')));
-  AndroidBridge.mtPingOpen(key,peer);
+  AndroidBridge.mtPingOpen(key,peer,radio);
 }
 function mtPingViewOpen(radio,peer) {
   const view=mtPingView;
@@ -60,14 +60,14 @@ function renderMtPing() {
   dialogAction(card,tr('Schedule'),()=>{
     const at=new Date(when.value).getTime();
     if(!Number.isFinite(at)){view.message='Choose a date and time';renderMtPing();return;}
-    view.when=when.value;AndroidBridge.mtPingSchedule(view.key,data.peer,at);
+    view.when=when.value;AndroidBridge.mtPingSchedule(view.key,data.peer,at,data.radio);
   });
   card.appendChild(node('p','help',tr('Each scheduled ping is sent once at its time while the app is running and this radio is connected.')));
   if(data.schedules.length){
     for(const item of data.schedules){
       const row=node('div','mt-ping-schedule');
       row.appendChild(node('span','',signalDate(item.at)));
-      const cancel=node('button','',tr('Cancel'));cancel.type='button';cancel.onclick=()=>AndroidBridge.mtPingCancel(view.key,data.peer,item.id);
+      const cancel=node('button','',tr('Cancel'));cancel.type='button';cancel.onclick=()=>AndroidBridge.mtPingCancel(view.key,data.peer,item.id,data.radio);
       row.appendChild(cancel);card.appendChild(row);
     }
   } else card.appendChild(node('p','help',tr('No pings scheduled.')));
@@ -87,7 +87,7 @@ function renderMtPing() {
     card.appendChild(item);
   }
   card.appendChild(node('p','help',tr('Stored on this phone: newest 50 pings per node.')));
-  if(data.log.length)dialogAction(card,tr('Clear ping log'),()=>AndroidBridge.mtPingClear(view.key,data.peer));
+  if(data.log.length)dialogAction(card,tr('Clear ping log'),()=>AndroidBridge.mtPingClear(view.key,data.peer,data.radio));
   dialogAction(card,tr('Close'),()=>{el('dm-context').hidden=true;mtPingView=null;});
   card.scrollTop=oldScroll;
 }

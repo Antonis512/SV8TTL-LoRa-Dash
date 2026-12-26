@@ -2695,27 +2695,33 @@ public final class MainActivity extends Activity {
             if(nodeCopies==null||device==null||!NodeCopyBook.validNode(radio,id))return;
             nodeCopies.clear(radio,device,id);pushNodeCopy(radio,id);
         });}
-        @JavascriptInterface public void mtPingOpen(String key,String peer){main.post(()->{
-            RadioSession s=session(key);if(s==null||s.meshcore||s.ownId.isEmpty()||!MtPingBook.validNode(peer))return;
-            pushMtPing(s.ownId,peer,"");
+        /** The MT radio whose ping log this is: the session's own ID, or the saved radio ID while it is not connected. */
+        private String mtPingRadio(String key,String radio){
+            RadioSession s=session(key);
+            if(s!=null&&!s.meshcore&&!s.ownId.isEmpty())return s.ownId;
+            return s==null||!s.meshcore?(MtPingBook.validNode(radio)?radio:""):"";
+        }
+        @JavascriptInterface public void mtPingOpen(String key,String peer,String radio){main.post(()->{
+            String own=mtPingRadio(key,radio);if(own.isEmpty()||!MtPingBook.validNode(peer))return;
+            pushMtPing(own,peer,"");
         });}
         @JavascriptInterface public void mtPingNow(String key,String peer){main.post(()->{
             RadioSession s=session(key);if(s==null||s.meshcore||s.ownId.isEmpty()||!MtPingBook.validNode(peer))return;
             if(!s.connected||s.loading||s.protocol==null){pushMtPing(s.ownId,peer,"Connect the radio and wait for it to finish loading.");return;}
             try{sendMtPing(s,peer,false);}catch(JSONException ignored){}
         });}
-        @JavascriptInterface public void mtPingSchedule(String key,String peer,double at){main.post(()->{
-            RadioSession s=session(key);if(s==null||s.meshcore||s.ownId.isEmpty()||mtPings==null)return;
-            try{mtPings.schedule(s.ownId,peer,(long)at,System.currentTimeMillis());saveMtPings();pushMtPing(s.ownId,peer,"Ping scheduled.");}
-            catch(IllegalArgumentException|JSONException error){pushMtPing(s.ownId,peer,error.getMessage());}
+        @JavascriptInterface public void mtPingSchedule(String key,String peer,double at,String radio){main.post(()->{
+            String own=mtPingRadio(key,radio);if(own.isEmpty()||mtPings==null)return;
+            try{mtPings.schedule(own,peer,(long)at,System.currentTimeMillis());saveMtPings();pushMtPing(own,peer,"Ping scheduled.");}
+            catch(IllegalArgumentException|JSONException error){pushMtPing(own,peer,error.getMessage());}
         });}
-        @JavascriptInterface public void mtPingCancel(String key,String peer,String id){main.post(()->{
-            RadioSession s=session(key);if(s==null||s.meshcore||mtPings==null)return;
-            if(mtPings.cancel(id))saveMtPings();pushMtPing(s.ownId,peer,"");
+        @JavascriptInterface public void mtPingCancel(String key,String peer,String id,String radio){main.post(()->{
+            String own=mtPingRadio(key,radio);if(own.isEmpty()||mtPings==null)return;
+            if(mtPings.cancel(id))saveMtPings();pushMtPing(own,peer,"");
         });}
-        @JavascriptInterface public void mtPingClear(String key,String peer){main.post(()->{
-            RadioSession s=session(key);if(s==null||s.meshcore||mtPings==null)return;
-            mtPings.clearLog(s.ownId,peer);saveMtPings();pushMtPing(s.ownId,peer,"");publish();
+        @JavascriptInterface public void mtPingClear(String key,String peer,String radio){main.post(()->{
+            String own=mtPingRadio(key,radio);if(own.isEmpty()||mtPings==null)return;
+            mtPings.clearLog(own,peer);saveMtPings();pushMtPing(own,peer,"");publish();
         });}
         /** The newest answered or failed ping for the node's "Last ping" line, or "". */
         @JavascriptInterface public String mtPingLast(String radio,String peer){

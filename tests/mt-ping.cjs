@@ -39,8 +39,21 @@ const fs=require('node:fs');
   assert.equal(await page.locator('#fixture-node').getByRole('button',{name:'MT Ping',exact:true}).count(),1);
   assert.equal(await page.locator('#fixture-own').getByRole('button',{name:'MT Ping',exact:true}).count(),0,'No ping to the own radio');
   assert.match(await page.locator('#fixture-node .mt-ping-last').innerText(),/Last ping: ✓ Replied in 3\.2 s · 2 hops · verified/);
+  // Radio disconnected or node only saved on the phone: the saved log still opens.
+  await page.evaluate(()=>{
+   state.mt.connected=false;
+   for(const [id,entry] of [['fixture-offline',{id:'!12345678',name:'Hilltop',role:'Router',hops:2,channel:0}],['fixture-saved',{id:'!12345678',name:'Hilltop',role:'Router',savedOnly:true}]]){
+    const d=nodeDetails('mt',entry);d.id=id;document.getElementById('fixture-host').appendChild(d);
+   }
+   state.mt.connected=true;
+  });
+  for(const id of ['#fixture-offline','#fixture-saved']){
+   assert.equal(await page.locator(id).getByRole('button',{name:'MT Ping',exact:true}).count(),1,'MT Ping offline '+id);
+   assert.equal(await page.locator(id+' .mt-ping-last').count(),1,'Last ping offline '+id);
+  }
+  await page.evaluate(()=>{document.getElementById('fixture-offline').remove();document.getElementById('fixture-saved').remove();});
   await page.locator('#fixture-node').getByRole('button',{name:'MT Ping',exact:true}).click();
-  assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['mtPingOpen','MT-Device1','!12345678']);
+  assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['mtPingOpen','MT-Device1','!12345678','!87654321']);
   await page.evaluate(()=>{document.getElementById('fixture-host').remove();onMtPing(fixture);});
   const card=page.locator('#mt-ping');
   const text=await card.innerText();
@@ -63,11 +76,11 @@ const fs=require('node:fs');
   await page.getByRole('button',{name:'Schedule',exact:true}).click();
   const scheduled=await page.evaluate(()=>calls.at(-1));
   assert.equal(scheduled[0],'mtPingSchedule');assert.equal(scheduled[2],'!12345678');
-  assert.equal(scheduled[3],new Date('2030-05-01T09:30').getTime(),'Local time is sent as epoch ms');
+  assert.equal(scheduled[3],new Date('2030-05-01T09:30').getTime(),'Local time is sent as epoch ms');assert.equal(scheduled[4],'!87654321');
   await card.locator('.mt-ping-schedule').first().getByRole('button',{name:'Cancel',exact:true}).click();
-  assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['mtPingCancel','MT-Device1','!12345678','a']);
+  assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['mtPingCancel','MT-Device1','!12345678','a','!87654321']);
   await page.getByRole('button',{name:'Clear ping log',exact:true}).click();
-  assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['mtPingClear','MT-Device1','!12345678']);
+  assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['mtPingClear','MT-Device1','!12345678','!87654321']);
 
   // Another node's update must not repaint this window.
   await page.evaluate(()=>onMtPing({...fixture,peer:'!aaaaaaaa',name:'Other'}));

@@ -616,7 +616,7 @@ If only one of your radios has heard a node, the others cannot message it. Open 
 - **Ping now** sends one tiny packet (about 33 bytes on air, 21 bytes with firmware older than 2.5). The node's radio confirms it by itself. Only a confirmation from that node counts as a reply; a relay being heard does not.
 - A reply shows the time it took and the hops. A direct reply (0 hops) also shows SNR and RSSI. **verified** means the node's radio signed the reply (firmware 2.8.1 or newer on both radios).
 - **Schedule a ping** sends one ping at a chosen date and time, at least 1 minute ahead and within 30 days. Up to 10 per node. It is sent only if the app is running and the same MT radio is connected then; otherwise the log shows **Skipped** or **Missed**.
-- The **Ping log** keeps the newest 50 pings per node on this phone. Open it again any time with **MT Ping** on the node. The node's details also show the **Last ping** line.
+- The **Ping log** keeps the newest 50 pings per node on this phone. Open it again any time with **MT Ping** on the node, also while the radio is not connected (then only **Ping now** is unavailable). The node's details also show the **Last ping** line.
 - With firmware 2.5 or newer, your radio needs the node's public key, as for a DM. If it is missing, use **Req info** first.
 
 The **Ping** timeout below also applies to MT Ping.

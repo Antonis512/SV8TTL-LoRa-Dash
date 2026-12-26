@@ -20,9 +20,9 @@ const path=require('node:path');
   assert.equal(await page.locator('#nodes-mt-device').inputValue(),'saved:!11111111');
   assert.equal(await page.locator('#nodes-list .android-node').count(),2,'Old and unknown saved nodes visible offline');
   await page.getByRole('button',{name:/Old hilltop/}).click();
-  // Signal report / Statistics only open saved history; their "Request" buttons are disabled while disconnected (see signal-history.js).
+  // Signal report / Statistics / MT Ping only open saved history; their send buttons are disabled while disconnected (signal-history.js, mt-ping.js).
   assert.equal(await page.locator('.node-details .node-actions:not(.node-report-actions)').count(),0,'Offline node has no radio-send actions');
-  assert.deepEqual(await page.locator('.node-details .node-report-actions button').allTextContents(),['Signal report','Statistics']);
+  assert.deepEqual(await page.locator('.node-details .node-report-actions button').allTextContents(),['Signal report','Statistics','MT Ping']);
   assert.match(await page.locator('#nodes-list').innerText(),/Old hilltop[\s\S]*Last heard [\s\S]*Heard \(last known\)/);// The "Saved node · availability unknown" label was removed in 0.10.34
   await page.locator('#nodes-mt-device').selectOption('saved:!44444444');
   assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['selectDevice','mt','saved:!44444444']);

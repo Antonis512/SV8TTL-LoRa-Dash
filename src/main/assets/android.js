@@ -784,7 +784,6 @@ function nodeDetails(radio, entry) {
       nodeButton(actions, 'TR', 'tr', radio, entry);
       nodeButton(actions, tr('Req info'), 'req', radio, entry);
       nodeButton(actions, tr('Req position'), 'pos', radio, entry);
-      if(entry.id!==state[radio].ownId)nodeButton(actions,tr('MT Ping'),'',radio,entry,()=>openMtPing(state[radio].key,entry.id));
 
     } else {
       if(['Repeater','Room server'].includes(entry.role))nodeButton(actions,tr('Ping'),'ping',radio,entry,()=>showPingOptions(radio,entry));
@@ -799,8 +798,6 @@ function nodeDetails(radio, entry) {
     }
     nodeButton(actions, tr('Share'), 'share', radio, entry);
     details.appendChild(actions);
-    const lastPing=typeof mtPingLastLine==='function'?mtPingLastLine(radio,entry):null;
-    if(lastPing)details.appendChild(lastPing);
     if(radioType(radio)==='mc' && entry.role==='Room server')details.appendChild(node('p','help',roomLoginState(entry)));
     if(radioType(radio)==='mc' && entry.hops>0)details.appendChild(node('p','help',tr('Trace learned repeaters tests the saved repeater path for this contact and reports signal quality on the return trip.')));
   }
@@ -811,7 +808,11 @@ function nodeDetails(radio, entry) {
     const reports=node('div','node-actions node-report-actions');
     nodeButton(reports,tr('Signal report'),'',radio,entry,()=>openSignalHistory(state[radio].key,entry.id));
     nodeButton(reports,tr('Statistics'),'',radio,entry,()=>openSignalHistory(state[radio].key,entry.id,true));
+    // Kept outside the connected-only actions so the saved ping log opens without the radio.
+    if(entry.id!==state[radio].ownId)nodeButton(reports,tr('MT Ping'),'',radio,entry,()=>openMtPing(state[radio].key,entry.id,state[radio].ownId));
     details.appendChild(reports);
+    const lastPing=typeof mtPingLastLine==='function'?mtPingLastLine(radio,entry):null;
+    if(lastPing)details.appendChild(lastPing);
   }
   if(entry.id!==state[radio].ownId)nodeButton(details,tr('Traceroute history'),'',radio,entry,()=>openTraceHistory(radioType(radio),state[radio].ownId,entry.id,entry.name));
   if(state[radio].lastTrace?.target===entry.id) nodeButton(details,state[radio].lastTrace.action==='discovery'?tr('Last path discovery'):tr('Last trace'),'',radio,entry,()=>onTraceResult(state[radio].lastTrace));

@@ -578,7 +578,7 @@ Available actions depend on the contact and network:
 
 Choose a connected destination of the matching radio family, review the name/ID and destination, then tap **Add to radio**. Existing IDs are skipped. The app saves a private destination backup, writes the missing contact, and reads it back to verify it. Reconnect after success to refresh Nodes. If verification fails, reconnect and use Config → Copy Radio → Verify last copy before retrying. Imported entries are marked **Imported**, not treated as recently heard. Channels, settings and the destination's identity remain unchanged. Meshtastic firmware may favorite an imported contact or evict an older entry when its database is full; read-back checks existing contacts too. Importing does not independently verify public keys or establish radio reachability. **Import node backup** under Config is still the separate JSON/history backup action.
 
-Meshtastic **Signal Quality** stores reception history separately for each receiving radio and remote node. Direct SNR/RSSI graphs exclude relayed and unknown-route receptions. Node statistics are separate and can be requested explicitly; unsupported requests may time out. The latest 1,000 records per pair are retained. **Signal history is not currently included in App Backup.**
+Meshtastic **Signal Quality** stores reception history separately for each receiving radio and remote node. Direct SNR/RSSI graphs exclude relayed and unknown-route receptions. Node statistics are separate and can be requested explicitly, also from a node saved on the phone that the radio no longer lists; unsupported requests may time out. The latest 1,000 records per pair are retained. **Signal history is not currently included in App Backup.**
 
 ### Traceroute history
 

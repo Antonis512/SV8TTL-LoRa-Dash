@@ -379,3 +379,8 @@ Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQual
 1. Send an MT traceroute, then open **Traceroute history**: the SNR and RSSI graphs have a point for it. Opening its record shows "We heard them: SNR … · RSSI …" (matches the last hop of the return route) and "They heard us: SNR …" (matches the last hop of the outward route), with "through …" when there were relays. A direct node has no "through".
 2. Older traceroutes appear in the SNR graph but not in the RSSI graph.
 3. MeshCore: **Path Discovery** on a contact, and **Trace learned repeaters**: both save how we heard them. How they heard us is reported only by a trace to a repeater.
+
+## Node statistics for saved nodes — 25 December 2026
+
+1. Connect the MT radio and open a node in **Nodes** that has no **TR** button (saved on the phone, no longer in the radio's list). **Statistics → Request node statistics**: the request is sent and counts down, instead of asking to reload the contact. The window title shows the node's saved name.
+2. Leave a Statistics window open, turn the radio off and press the request button: the message says the radio is not connected.

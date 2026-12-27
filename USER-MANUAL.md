@@ -375,7 +375,7 @@ In **MeshCore DM attempts**, enter **Known route** and **Flood** counts, then pr
 
 #### Request timeouts
 
-Opens three numeric fields, from top to bottom: **Signal Quality**, **Ping**, and **Traceroute**. Each sets how long a new request waits for a response, from 5–600 seconds, with a default of 60. Changes save when a field changes; there is no separate Save button. A request already running retains its original timeout.
+Opens six numeric fields, from top to bottom: **Signal Quality**, **MT Ping**, **MC Ping** (MeshCore), **Traceroute**, **Req info** and **Req position**. Each sets how long a new request waits for a response, from 5–600 seconds. The default is 15 for MT Ping and 45 for the others. Values you have already set are kept when the app updates. Changes save when a field changes; there is no separate Save button. A request already running retains its original timeout.
 
 #### Notifications
 
@@ -619,9 +619,9 @@ If only one of your radios has heard a node, the others cannot message it. Open 
 - The **Ping log** keeps the newest 50 pings per node on this phone. Open it again any time with **MT Ping** on the node, also while the radio is not connected (then only **Ping now** is unavailable). The node's details also show the **Last ping** line.
 - With firmware 2.5 or newer, your radio needs the node's public key, as for a DM. If it is missing, use **Req info** first.
 
-The **Ping** timeout below also applies to MT Ping.
+MT Ping has its own timeout, 15 seconds by default.
 
-Under **Config → Request timeouts**, set separate waits for Signal Quality, Ping and traceroute. Changes apply to new requests. A timeout is not a measurement of poor signal.
+Under **Config → Request timeouts**, set separate waits for Signal Quality, MT Ping, MC Ping, traceroute, Req info and Req position. Changes apply to new requests. A timeout is not a measurement of poor signal.
 
 In **Config → Radios → MT utilization history**, enable recording for connected MT radios. Select devices and a time range to compare AirUtil TX and ChUtil in a graph or table. To delete records, select the individual device and choose the displayed period or its entire history.
 

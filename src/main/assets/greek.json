@@ -2452,7 +2452,6 @@
   "No pings scheduled.": "Δεν υπάρχουν προγραμματισμένα ping.",
   "Ping log": "Ιστορικό ping",
   "No pings yet.": "Δεν υπάρχουν ping ακόμη.",
-  "Stored on this phone: newest 50 pings per node.": "Αποθηκεύονται σε αυτό το τηλέφωνο: τα 50 νεότερα ping ανά κόμβο.",
   "Clear ping log": "Διαγραφή ιστορικού ping",
   "Connect the radio and wait for it to finish loading.": "Συνδέστε τον ασύρματο και περιμένετε να ολοκληρωθεί η φόρτωση.",
   "A ping to this node is already waiting for a reply.": "Ένα ping προς αυτόν τον κόμβο περιμένει ήδη απάντηση.",
@@ -2544,5 +2543,17 @@
   "through": "μέσω",
   "They heard us: RSSI cannot be shown. The other node does not send it back.": "Μας άκουσαν: το RSSI δεν μπορεί να εμφανιστεί. Ο άλλος κόμβος δεν το στέλνει πίσω.",
   "With relays in between, SNR and RSSI are those of the last relay before each end, not of the other node directly.": "Όταν υπάρχουν ενδιάμεσοι αναμεταδότες, το SNR και το RSSI είναι του τελευταίου αναμεταδότη πριν από κάθε άκρο, όχι απευθείας του άλλου κόμβου.",
-  "Path Discovery does not report how they heard us.": "Η ανακάλυψη διαδρομής δεν αναφέρει πώς μας άκουσαν."
+  "Path Discovery does not report how they heard us.": "Η ανακάλυψη διαδρομής δεν αναφέρει πώς μας άκουσαν.",
+  "My radio": "Ο ασύρματός μου",
+  "All my radios": "Όλοι οι ασύρματοί μου",
+  "Choose one of your radios to send a new request.": "Επιλέξτε έναν από τους ασυρμάτους σας για νέο αίτημα.",
+  "Choose one of your radios to send or schedule a ping.": "Επιλέξτε έναν από τους ασυρμάτους σας για αποστολή ή προγραμματισμό ping.",
+  "Scheduled pings": "Προγραμματισμένα ping",
+  "Could not read saved readings": "Δεν ήταν δυνατή η ανάγνωση των αποθηκευμένων μετρήσεων",
+  "Delete the saved statistics of this node from all your radios? Signal readings are kept.": "Διαγραφή των αποθηκευμένων στατιστικών αυτού του κόμβου από όλους τους ασυρμάτους σας; Οι μετρήσεις σήματος διατηρούνται.",
+  "Delete the saved signal readings of this node from all your radios? Node statistics are kept.": "Διαγραφή των αποθηκευμένων μετρήσεων σήματος αυτού του κόμβου από όλους τους ασυρμάτους σας; Τα στατιστικά κόμβου διατηρούνται.",
+  "Stored on this phone: newest 50 pings per radio and node.": "Αποθηκεύονται σε αυτό το τηλέφωνο: τα 50 νεότερα ping ανά ασύρματο και κόμβο.",
+  "The traceroutes of all your radios are included.": "Περιλαμβάνονται οι ιχνηλατήσεις όλων των ασυρμάτων σας.",
+  "Only the chosen radio is included.": "Περιλαμβάνεται μόνο ο επιλεγμένος ασύρματος.",
+  "Only the newest 1,000 readings are listed.": "Εμφανίζονται μόνο οι νεότερες 1.000 μετρήσεις."
 }

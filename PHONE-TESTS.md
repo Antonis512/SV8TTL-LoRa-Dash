@@ -390,3 +390,10 @@ Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQual
 1. Update over a version where you had set your own **Ping** timeout: **Config → Request timeouts** shows that value for both **MT Ping** and **MC Ping**, and your other values are unchanged.
 2. Fresh installation (or timeouts never changed): **MT Ping** shows 15 and all the others 45.
 3. **MT Ping** a node that is off: **No reply** appears after 15 seconds.
+
+## One or all of my radios in node histories — 27 December 2026
+
+1. With two of your MT radios that have heard the same node, open it in **Nodes** → **Signal report**. **My radio** starts on the radio chosen in the MT box. Choose the other radio: its readings appear, also when it is not connected.
+2. Choose **All my radios**: each reading names its radio and both graphs have one line per radio. A new packet from the node adds a reading without reopening the window.
+3. Repeat with **Statistics**, **MT Ping** and **Traceroute history** (also a MeshCore contact). With all radios there is no button to send; choosing one connected radio brings it back and sends from that radio.
+4. Delete with one radio chosen: the other radio's records stay. **Config → Traceroute history** still lists all nodes.

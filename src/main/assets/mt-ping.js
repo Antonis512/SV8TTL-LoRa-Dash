@@ -2,19 +2,23 @@
 // MT Ping: a silent Meshtastic reachability check for one node (MtPingBook.java, MainActivity.sendMtPing).
 let mtPingView=null;
 function openMtPing(key,peer,radio='') {
-  mtPingView={key,peer,radio,message:''};
+  mtPingView={key,peer,radio,all:false,message:''};
   const card=dialogCard(tr('MT Ping'));card.id='mt-ping';
   card.appendChild(node('p','',tr('Loading…')));
   AndroidBridge.mtPingOpen(key,peer,radio);
 }
 function mtPingViewOpen(radio,peer) {
   const view=mtPingView;
+  if(view?.all&&radio)return false;
   return !!view&&!el('dm-context').hidden&&!!el('mt-ping')&&view.peer.toLowerCase()===String(peer).toLowerCase()&&
     (!view.radio||view.radio.toLowerCase()===String(radio).toLowerCase());
 }
 window.onMtPing=data=>{
+  // Every ping, cancel and clear reports its own radio: with all radios shown, the whole list is read again.
+  if(mtPingView?.all&&data.radio&&mtPingView.peer.toLowerCase()===data.peer.toLowerCase()&&!el('dm-context').hidden&&el('mt-ping')){AndroidBridge.mtPingOpenAll(data.peer);return;}
   if(!mtPingViewOpen(data.radio,data.peer))return;
-  mtPingView.radio=data.radio;mtPingView.data=data;
+  if(!data.radio!==mtPingView.all)return;
+  mtPingView.radio=data.radio;mtPingView.key=data.key||'';mtPingView.data=data;
   if(data.message)mtPingView.message=data.message;
   else if(data.pending)mtPingView.message='Ping sent. Waiting for the node to confirm…';
   else if(mtPingView.message==='Ping sent. Waiting for the node to confirm…')mtPingView.message='';
@@ -42,7 +46,13 @@ function renderMtPing() {
   const oldScroll=card.scrollTop;clear(card);
   card.appendChild(node('strong','',tr('MT Ping · ')+data.name));
   card.appendChild(node('p','help',tr('Sends a tiny silent packet that the node\'s radio confirms by itself. Nothing is shown on the other side. Only a confirmation from this node counts as a reply.')));
-  card.appendChild(node('p','help',tr('Your MT radio: ')+(data.receiver||data.radio)));
+  const series=radioSeries(data.radios),all=view.all,by=id=>all?' · '+ownRadioLabel(series,id):'';
+  radioChoice(card,series,data.radio,radio=>{
+    Object.assign(view,{radio,all:!radio,key:'',message:''});
+    if(radio)AndroidBridge.mtPingOpen('',data.peer,radio);else AndroidBridge.mtPingOpenAll(data.peer);
+  });
+  if(all)card.appendChild(node('p','help',tr('Choose one of your radios to send or schedule a ping.')));
+  else {
   const now=dialogAction(card,data.pending?tr('Waiting for reply…'):tr('Ping now'),()=>{
     view.message='Ping sent. Waiting for the node to confirm…';AndroidBridge.mtPingNow(view.key,data.peer);
   });
@@ -50,8 +60,10 @@ function renderMtPing() {
   if(!data.connected)card.appendChild(node('p','help',tr('Connect this radio to ping. Scheduled pings are sent only while it is connected.')));
   const status=node('p','signal-request-status',tr(view.message||''));status.setAttribute('role','status');card.appendChild(status);
   if(data.pending)requestCountdown(card,data.remainingMs||0);
+  }
 
-  card.appendChild(node('h3','mt-ping-heading',tr('Schedule a ping')));
+  card.appendChild(node('h3','mt-ping-heading',tr(all?'Scheduled pings':'Schedule a ping')));
+  if(!all){
   const when=node('input','form-input mt-ping-time');when.type='datetime-local';when.setAttribute('aria-label',tr('Ping time'));
   const soon=new Date(Date.now()+10*60000);soon.setSeconds(0,0);
   const local=d=>new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,16);
@@ -63,20 +75,21 @@ function renderMtPing() {
     view.when=when.value;AndroidBridge.mtPingSchedule(view.key,data.peer,at,data.radio);
   });
   card.appendChild(node('p','help',tr('Each scheduled ping is sent once at its time while the app is running and this radio is connected.')));
+  }
   if(data.schedules.length){
     for(const item of data.schedules){
       const row=node('div','mt-ping-schedule');
-      row.appendChild(node('span','',signalDate(item.at)));
-      const cancel=node('button','',tr('Cancel'));cancel.type='button';cancel.onclick=()=>AndroidBridge.mtPingCancel(view.key,data.peer,item.id,data.radio);
+      row.appendChild(node('span','',signalDate(item.at)+by(item.radio)));
+      const cancel=node('button','',tr('Cancel'));cancel.type='button';cancel.onclick=()=>AndroidBridge.mtPingCancel(view.key,data.peer,item.id,all?item.radio:data.radio);
       row.appendChild(cancel);card.appendChild(row);
     }
   } else card.appendChild(node('p','help',tr('No pings scheduled.')));
 
   card.appendChild(node('h3','mt-ping-heading',tr('Ping log')));
   if(!data.log.length)card.appendChild(node('p','help',tr('No pings yet.')));
-  for(const entry of data.log){
+  for(const entry of all?data.log.slice().sort((a,b)=>b.time-a.time):data.log){
     const item=node('div','signal-record mt-ping-record mt-ping-'+entry.result);
-    item.appendChild(node('strong','',signalDate(entry.time)+(entry.scheduled?tr(' · scheduled'):'')));
+    item.appendChild(node('strong','',signalDate(entry.time)+(entry.scheduled?tr(' · scheduled'):'')+by(entry.radio)));
     item.appendChild(node('p','',mtPingSummary(entry)));
     const signal=[];
     if(Number.isFinite(entry.snr))signal.push(tr('SNR ')+entry.snr+' dB');
@@ -86,8 +99,8 @@ function renderMtPing() {
     if(entry.detail)item.appendChild(node('p','help',tr(entry.detail)));
     card.appendChild(item);
   }
-  card.appendChild(node('p','help',tr('Stored on this phone: newest 50 pings per node.')));
-  if(data.log.length)dialogAction(card,tr('Clear ping log'),()=>AndroidBridge.mtPingClear(view.key,data.peer,data.radio));
+  card.appendChild(node('p','help',tr('Stored on this phone: newest 50 pings per radio and node.')));
+  if(data.log.length)dialogAction(card,tr('Clear ping log'),()=>{for(const id of all?data.radios.map(r=>r.id):[data.radio])AndroidBridge.mtPingClear(all?'':view.key,data.peer,id);});
   dialogAction(card,tr('Close'),()=>{el('dm-context').hidden=true;mtPingView=null;});
   card.scrollTop=oldScroll;
 }

@@ -19,7 +19,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{pat
  await page.evaluate(()=>onTraceResult({radio:'mt',name:'Node',requestId:1,pending:false,note:'Done'}));
  assert.equal(await page.locator('.request-countdown').count(),0);
  for(const statistics of [false,true]){
-  await page.evaluate(statistics=>{openSignalHistory('mt','!22222222',statistics);onSignalHistory({key:'mt',peer:'!22222222',name:'Node',rows:[],connected:true,requestPending:true,remainingMs:65000});},statistics);
+  await page.evaluate(statistics=>{openSignalHistory('!11111111','!22222222',statistics);onSignalHistory({key:'mt',device:'!11111111',receivers:[{id:'!11111111',name:'Base',key:'mt'}],peer:'!22222222',name:'Node',rows:[],connected:true,requestPending:true,remainingMs:65000});},statistics);
   assert.equal(await page.locator('.request-countdown').innerText(),'Time remaining: 1:05');
   await page.getByLabel(statistics?'Statistics history period':'Signal history period').selectOption('0');
   assert.equal(await page.locator('.request-countdown').innerText(),'Time remaining: 1:05');

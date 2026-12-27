@@ -8,7 +8,8 @@ const block=source.split('private void createTraceHistory(')[1].split('void save
 for(const m of block.matchAll(/execSQL\("([^"]+)"\)/g))db.exec(m[1]);
 assert(/if\(oldVersion<30\)createTraceHistory\(db\)/.test(source),'Existing installs get the table');
 assert(source.split('void onCreate(')[1].split('private void')[0].includes('createTraceHistory(db)'),'New installs get the table');
-const filters=/return radio\.isEmpty\(\)\?"([^"]+)":"([^"]+)";/.exec(source);
+// The Java expression is also valid JavaScript once isEmpty() is replaced.
+const filter=new Function('radio','nodeId',source.split('String traceFilter(String radio,String nodeId) {')[1].split('}')[0].replace(/(\w+)\.isEmpty\(\)/g,"($1==='')"));
 const limit=Number(/TRACE_LIMIT=(\d+)/.exec(source)[1]);
 const trim=/execSQL\("(DELETE FROM trace_history[^"]+)"\+TRACE_LIMIT\+"\)"/.exec(source)[1]+limit+')';
 const insert=db.prepare('INSERT INTO trace_history(radio,node_id,peer,time,body) VALUES(?,?,?,?,?)');
@@ -20,11 +21,14 @@ assert.equal(count("radio='mt' AND node_id='own' AND peer='a'"),limit);
 assert.equal(db.prepare("SELECT MIN(time) AS t FROM trace_history WHERE radio='mt' AND node_id='own' AND peer='a'").get().t,6000,'The oldest go first');
 assert.equal(count('1=1'),limit+3,'Other pairs are untouched');
 // One node, a date range with both ends included.
-db.prepare('DELETE FROM trace_history WHERE '+filters[2]).run(6000,8000,'mt','own','a');
+db.prepare('DELETE FROM trace_history WHERE '+filter('mt','own')).run(6000,8000,'mt','a','own');
 assert.equal(count("radio='mt' AND node_id='own' AND peer='a'"),limit-3);
 assert.equal(count('time=2500'),3,'Other nodes keep theirs');
+// One node as traced by all of the user's radios.
+assert.equal(count(filter('mt',''),0,9000,'mt','a'),2,'Both own radios, and only this node');
+assert.equal(count(filter('mt','other'),0,9000,'mt','a','other'),1);
 // All nodes.
-db.prepare('DELETE FROM trace_history WHERE '+filters[1]).run(0,9000);
+db.prepare('DELETE FROM trace_history WHERE '+filter('','')).run(0,9000);
 assert.equal(count('time=2500'),0);assert.equal(count('time<=9000'),0);assert.equal(count('time=10000'),1);
 db.exec("CREATE TABLE known_radios(radio TEXT,id TEXT,name TEXT)");
 const sources=source.split('traceSources()')[1].split('rawQuery(')[1].split(',null)')[0].replace(/"\s*\+\s*"/g,'').trim().slice(1,-1);

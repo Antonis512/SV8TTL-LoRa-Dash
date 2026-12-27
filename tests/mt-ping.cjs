@@ -17,7 +17,7 @@ const fs=require('node:fs');
   fs.mkdirSync('build/mt-ping',{recursive:true});
   const fixture=await page.evaluate(()=>{
    const now=Date.now();
-   window.fixture={radio:'!87654321',peer:'!12345678',name:'Hilltop',receiver:'SV8TTL base',connected:true,message:'',pending:false,remainingMs:0,
+   window.fixture={radio:'!87654321',peer:'!12345678',name:'Hilltop',key:'MT-Device1',radios:[{id:'!0000000b',name:'SV8TTL mobile',key:''},{id:'!87654321',name:'SV8TTL base',key:'MT-Device1'}],connected:true,message:'',pending:false,remainingMs:0,
     schedules:[{id:'a',at:now+3600000},{id:'b',at:now+7200000}],
     log:[
      {time:now-60000,result:'ok',scheduled:false,ms:3240,hops:2,verified:true},
@@ -88,6 +88,33 @@ const fs=require('node:fs');
   await page.evaluate(()=>onMtPing({...fixture,connected:false}));
   assert(await page.getByRole('button',{name:'Ping now',exact:true}).isDisabled());
   await page.evaluate(()=>onMtPing(fixture));
+
+  // Another own radio, then all of them together.
+  const radios=card.locator('.radio-choice select');
+  assert.equal(await radios.inputValue(),'!87654321');
+  await radios.selectOption('!0000000b');
+  assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['mtPingOpen','','!12345678','!0000000b']);
+  await page.evaluate(()=>onMtPing(fixture));
+  assert.equal(await page.evaluate(()=>mtPingView.radio),'!0000000b','A ping of another radio does not take over the window');
+  await radios.selectOption('');
+  assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['mtPingOpenAll','!12345678']);
+  await page.evaluate(()=>{
+   window.allPings={radio:'',peer:fixture.peer,name:'Hilltop',radios:fixture.radios,schedules:[{id:'c',radio:'!0000000b',at:Date.now()+3600000}],
+    log:[...fixture.log.map(e=>({...e,radio:'!87654321'})),{time:Date.now()-120000,result:'failed',timeout:15,radio:'!0000000b'}]};
+   onMtPing(allPings);
+  });
+  assert.deepEqual((await card.locator('.mt-ping-record strong').allInnerTexts()).map(t=>t.split(' · ').at(-1)).slice(0,3),['SV8TTL base','SV8TTL mobile','SV8TTL base'],'Pings of all radios, newest first');
+  for(const name of ['Ping now','Schedule'])assert.equal(await card.getByRole('button',{name,exact:true}).count(),0,name+' needs one radio');
+  assert((await card.innerText()).includes('Choose one of your radios'));
+  if(process.env.SHOTS)await page.screenshot({path:process.env.SHOTS+'/ping-all-en-360.png'});
+  await card.locator('.mt-ping-schedule').getByRole('button',{name:'Cancel',exact:true}).click();
+  assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['mtPingCancel','','!12345678','c','!0000000b']);
+  await page.evaluate(()=>onMtPing(fixture));
+  assert.deepEqual(await page.evaluate(()=>calls.at(-1)),['mtPingOpenAll','!12345678'],'A new result from any radio updates the combined log');
+  await card.getByRole('button',{name:'Clear ping log',exact:true}).click();
+  assert.deepEqual(await page.evaluate(()=>calls.slice(-2)),[['mtPingClear','','!12345678','!0000000b'],['mtPingClear','','!12345678','!87654321']]);
+  await radios.selectOption('!87654321');await page.evaluate(()=>onMtPing(fixture));
+  assert(await page.getByRole('button',{name:'Ping now',exact:true}).isEnabled());
 
   for(const width of [320,360,844]){await page.setViewportSize({width,height:740});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No sideways scroll at '+width);}
 

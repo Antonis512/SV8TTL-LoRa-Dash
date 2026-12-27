@@ -86,6 +86,13 @@ final class MtPingBook {
         if(log!=null)for(int i=log.length()-1;i>=0;i--){JSONObject e=log.optJSONObject(i);String r=e==null?"":e.optString("result");if(r.equals("ok")||r.equals("failed"))return e;}
         return null;
     }
+    /** The radios that have pings or scheduled pings of this node. */
+    synchronized java.util.Set<String> radios(String peer) {
+        java.util.Set<String> ids=new java.util.TreeSet<>();String end=key("",peer);
+        for(java.util.Iterator<String> i=logs.keys();i.hasNext();){String k=i.next();if(k.endsWith(end))ids.add(k.substring(0,k.length()-end.length()));}
+        for(int i=0;i<schedules.length();i++){String radio=schedules.optJSONObject(i).optString("radio");if(same(schedules.optJSONObject(i),radio,peer))ids.add(radio.toLowerCase(Locale.ROOT));}
+        return ids;
+    }
     synchronized void clearLog(String radio,String peer){logs.remove(key(radio,peer));}
     /** Drops scheduled pings and the log for a node the app forgets. */
     synchronized void forget(String radio,String peer) {

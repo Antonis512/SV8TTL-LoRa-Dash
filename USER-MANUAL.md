@@ -587,6 +587,14 @@ Choose a connected destination of the matching radio family, review the name/ID 
 
 Meshtastic **Signal Quality** stores reception history separately for each receiving radio and remote node. Direct SNR/RSSI graphs exclude relayed and unknown-route receptions. Node statistics are separate and can be requested explicitly, also from a node saved on the phone that the radio no longer lists; unsupported requests may time out. The latest 1,000 records per pair are retained. **Signal history is not currently included in App Backup.**
 
+### One or all of your radios
+
+**Signal report**, **Statistics**, **MT Ping** and **Traceroute history**, opened from a node, have a **My radio** list at the top. It starts on the radio whose node list you opened.
+
+- Choose one radio to see what that radio recorded for this node. It does not need to be connected.
+- Choose **All my radios** to see the records of all your radios for this node together. Each record names its radio, and the graphs have one line per radio.
+- To send a new request, choose one radio. With **All my radios**, the clear and delete buttons apply to all of them.
+
 ### Traceroute history
 
 The app saves every Meshtastic traceroute and MeshCore path discovery you send, answered or not. Open a node in **Nodes** and tap **Traceroute history**, or use the same button on a finished traceroute. **Config → Radios → Traceroute history** shows all nodes together.
@@ -594,7 +602,7 @@ The app saves every Meshtastic traceroute and MeshCore path discovery you send, 
 - Four graphs show how the route changes over time: **Hops** (solid line out, dashed line back; 0 is direct), **Round trip** in seconds, **SNR** and **RSSI**. SNR has two lines: **We heard them** (the reply at your radio) and **They heard us** (your request at the other node). RSSI shows only **We heard them**, because the other node does not send its RSSI back; it is saved for traceroutes sent from this version on. With relays in between, these are the signals of the last relay before each end, not of the other node directly; the saved record names that relay. A MeshCore path discovery does not report how they heard us. Tap a graph to read the nearest traceroute, then tap the line below it to open that record.
 - **Saved traceroutes** lists each one with its date, hops and time. Tap it to see the full route, with the SNR of each hop when the radio reports it. **✗ No reply** means no answer arrived within the Traceroute timeout.
 - **New traceroute** sends one from here. All Meshtastic traceroutes share a 30-second wait.
-- Choose a node (or **All nodes**) and a period at the top: the last 24 hours, 7 days, 30 days, all dates, or **Choose dates**.
+- From a node, choose [one or all of your radios](#one-or-all-of-your-radios) at the top. From Config, choose a node (or **All nodes**). Then choose a period: the last 24 hours, 7 days, 30 days, all dates, or **Choose dates**.
 - **To delete by date**, choose the node and the dates, then tap **Delete … traceroutes** at the bottom and confirm. Exactly the traceroutes of that node and period are deleted. To delete a single one, open it and tap **Delete this traceroute**.
 - The newest 1,000 per radio and node are kept on this phone, also when the radio is not connected. They are not included in App Backup. Forgetting a node deletes its traceroutes.
 
@@ -616,7 +624,7 @@ If only one of your radios has heard a node, the others cannot message it. Open 
 - **Ping now** sends one tiny packet (about 33 bytes on air, 21 bytes with firmware older than 2.5). The node's radio confirms it by itself. Only a confirmation from that node counts as a reply; a relay being heard does not.
 - A reply shows the time it took and the hops. A direct reply (0 hops) also shows SNR and RSSI. **verified** means the node's radio signed the reply (firmware 2.8.1 or newer on both radios).
 - **Schedule a ping** sends one ping at a chosen date and time, at least 1 minute ahead and within 30 days. Up to 10 per node. It is sent only if the app is running and the same MT radio is connected then; otherwise the log shows **Skipped** or **Missed**.
-- The **Ping log** keeps the newest 50 pings per node on this phone. Open it again any time with **MT Ping** on the node, also while the radio is not connected (then only **Ping now** is unavailable). The node's details also show the **Last ping** line.
+- The **Ping log** keeps the newest 50 pings per radio and node on this phone. Open it again any time with **MT Ping** on the node, also while the radio is not connected (then only **Ping now** is unavailable). The node's details also show the **Last ping** line.
 - With firmware 2.5 or newer, your radio needs the node's public key, as for a DM. If it is missing, use **Req info** first.
 
 MT Ping has its own timeout, 15 seconds by default.

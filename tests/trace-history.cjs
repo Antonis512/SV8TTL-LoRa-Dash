@@ -10,9 +10,9 @@ const path=require('node:path');
   page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(()=>{window.calls=[];window.AndroidBridge=new Proxy({},{get:(_,n)=>(...args)=>{calls.push([n,...args]);
    // Acts as the phone's store.
-   const inside=r=>(!args[0]||(r.radio===args[0]&&r.device===args[1]&&r.peer===args[2]))&&r.time>=args[3]&&r.time<=args[4];
-   const answer=(a,deleted)=>{const hit=saved.filter(r=>(!a[0]||(r.radio===a[0]&&r.device===a[1]&&r.peer===a[2]))&&r.time>=a[3]&&r.time<=a[4]);
-    const sources=[...new Map(saved.map(r=>[r.radio+r.device+r.peer,{radio:r.radio,device:r.device,peer:r.peer,name:r.name,deviceName:r.radio==='mt'?'SV8TTL /P':'SV8TTL MC'}])).values()];
+   const inside=r=>(!args[0]||(r.radio===args[0]&&(!args[1]||r.device===args[1])&&r.peer===args[2]))&&r.time>=args[3]&&r.time<=args[4];
+   const answer=(a,deleted)=>{const hit=saved.filter(r=>(!a[0]||(r.radio===a[0]&&(!a[1]||r.device===a[1])&&r.peer===a[2]))&&r.time>=a[3]&&r.time<=a[4]);
+    const sources=[...new Map(saved.map(r=>[r.radio+r.device+r.peer,{radio:r.radio,device:r.device,peer:r.peer,name:r.name,deviceName:r.device==='!55555555'?'SV8TTL base':r.radio==='mt'?'SV8TTL /P':'SV8TTL MC'}])).values()];
     onTraceHistory({radio:a[0],device:a[1],peer:a[2],start:a[3],end:a[4],deleted,total:hit.length,rows:hit.slice(0,500),sources});};
    if(n==='traceHistory')answer(args,-1);
    if(n==='deleteTraces'){const before=saved.length;saved=saved.filter(r=>!inside(r));answer(args,before-saved.length);}
@@ -111,6 +111,39 @@ const path=require('node:path');
   // A disconnected radio still shows its history but cannot send.
   await page.evaluate(()=>{onRadioState({...fixture,devices:[]});renderTraceHistory();});
   assert(await card.getByRole('button',{name:'New path discovery',exact:true}).isDisabled());
+  // From the node: one of the own radios, or all of them together.
+  await page.evaluate(()=>{
+   onRadioState(fixture);window.kept=saved.slice();const base={id:'!55555555',name:'SV8TTL base'};
+   saved.push(...saved.filter(r=>r.radio==='mt').map(r=>({...r,id:r.id+100,device:base.id,time:r.time-5400000,ms:r.ms&&r.ms+900,replyRssi:r.replyRssi&&r.replyRssi-9,
+    forward:r.forward.length?[base,...r.forward.slice(2)]:[],backward:r.backward.length?[...r.backward.slice(0,-1),{...base,snr:r.backward.at(-1).snr-3}]:[]})));
+   saved.sort((a,b)=>b.time-a.time);openTraceHistory('mt','!11111111','!22222222','Hortiatis Router');
+  });
+  const radios=card.locator('.radio-choice select'),mine=await card.locator('.trace-record').count();
+  assert.deepEqual(await radios.locator('option').allInnerTexts(),['All my radios','SV8TTL /P','SV8TTL base']);
+  assert.equal(await card.getByLabel('Node',{exact:true}).count(),0,'The node stays the one it was opened from');
+  await radios.selectOption({label:'All my radios'});
+  assert.equal(await card.locator('.trace-record').count(),mine*2);
+  assert.equal(await card.locator('.trace-plot').count(),6);
+  assert.equal(await card.locator('.trace-plot').nth(2).locator('polyline').count(),2,'One line per radio');
+  const named=(await card.locator('.trace-record summary strong').allInnerTexts()).map(t=>t.split(' · ').at(-1));
+  assert.deepEqual([...new Set(named)].sort(),['SV8TTL /P','SV8TTL base']);
+  assert.equal(await card.getByRole('button',{name:'New traceroute',exact:true}).count(),0);
+  assert((await card.innerText()).includes('Choose one of your radios'));
+  await shot('trace-all-en-360');
+  await card.locator('.trace-plot').nth(3).evaluate(e=>e.scrollIntoView());
+  const both=card.locator('.trace-plot').nth(3),bb=await both.locator('svg').boundingBox();await page.mouse.click(bb.x+bb.width-10,bb.y+30);
+  assert.match(await both.locator('.trace-readout').innerText(),/· SV8TTL \/P: -?\d+(\.\d)? dB$/,'Only the radio that made the traceroute is read out');
+  await shot('trace-all-signal-en-360');
+  await card.getByRole('button',{name:new RegExp('^Delete '+mine*2+' traceroutes$')}).click();
+  assert((await card.locator('.signal-clear-confirm').innerText()).includes('Hortiatis Router · All my radios · All dates'));
+  await radios.selectOption({label:'SV8TTL base'});
+  assert.equal(await card.locator('.trace-record').count(),mine);
+  assert(await card.getByRole('button',{name:'New traceroute',exact:true}).isDisabled(),'That radio is not connected');
+  await radios.selectOption({label:'All my radios'});await page.setViewportSize({width:320,height:640});
+  await page.evaluate(()=>{applyAppLanguage('el');renderTraceHistory();});
+  assert(await page.evaluate(()=>el('trace-history').scrollWidth<=el('trace-history').clientWidth));
+  await shot('trace-all-el-320');
+  await page.evaluate(()=>{saved=kept;applyAppLanguage('en');});
   // Greek on small screens.
   await page.evaluate(()=>{onRadioState(fixture);applyAppLanguage('el');openTraceHistory('mt','!11111111','!22222222','Hortiatis Router');});
   for(const width of [320,360,390,780]){

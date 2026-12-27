@@ -112,6 +112,8 @@ public final class MtPingSmoke {
         check(book.last("!87654321","!12345678").getLong("time")==now+54,"Last ping ignores missed/skipped");
         MtPingBook restored=new MtPingBook(book.save());
         check(restored.log("!87654321","!12345678").length()==51-1&&restored.schedules("!87654321","!12345678").length()==9,"Save and restore");
+        restored.record("!0000000b","!12345678",MtPingBook.entry(now,"ok",false));restored.record("!0000000c","!aaaaaaaa",MtPingBook.entry(now,"ok",false));
+        check(restored.radios("!12345678").toString().equals("[!0000000b, !87654321]"),"The radios that pinged a node");
         restored.clearLog("!87654321","!12345678");
         check(restored.log("!87654321","!12345678").length()==0&&restored.last("!87654321","!12345678")==null,"Clear log");
         check(new MtPingBook("not json").save().contains("schedules"),"Corrupt storage starts empty");

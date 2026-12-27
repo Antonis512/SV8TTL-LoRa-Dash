@@ -384,3 +384,9 @@ Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQual
 
 1. Connect the MT radio and open a node in **Nodes** that has no **TR** button (saved on the phone, no longer in the radio's list). **Statistics → Request node statistics**: the request is sent and counts down, instead of asking to reload the contact. The window title shows the node's saved name.
 2. Leave a Statistics window open, turn the radio off and press the request button: the message says the radio is not connected.
+
+## Default request timeouts — 27 December 2026
+
+1. Update over a version where you had set your own **Ping** timeout: **Config → Request timeouts** shows that value for both **MT Ping** and **MC Ping**, and your other values are unchanged.
+2. Fresh installation (or timeouts never changed): **MT Ping** shows 15 and all the others 45.
+3. **MT Ping** a node that is off: **No reply** appears after 15 seconds.

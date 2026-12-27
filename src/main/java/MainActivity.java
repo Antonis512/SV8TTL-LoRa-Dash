@@ -255,7 +255,7 @@ public final class MainActivity extends Activity {
         try{
             byte[] payload=s.protocol.nodeCommand("mtping",peer,"",entry.channel);
             token=s.protocol.lastRequestId();
-            int timeout=requestTimeoutSeconds("ping");long started=SystemClock.elapsedRealtime();
+            int timeout=requestTimeoutSeconds("mtping");long started=SystemClock.elapsedRealtime();
             mtPingAttempts.put(token,new MtPingAttempt(radio,peer,s.key,scheduled,started,wall,started+timeout*1000L));
             s.sendTracked(payload);
             long sent=token;
@@ -2728,8 +2728,8 @@ public final class MainActivity extends Activity {
             JSONObject last=mtPings==null||radio==null||peer==null?null:mtPings.last(radio,peer);return last==null?"":last.toString();
         }
         @JavascriptInterface public void setRequestTimeout(String kind,int seconds){main.post(()->{
-            if(!java.util.Arrays.asList("signal","ping","trace","req","pos").contains(kind)||seconds<5||seconds>600){nodeActionResult(ui("Choose a timeout from 5 to 600 seconds"));return;}
-            getPreferences(0).edit().putInt("request_timeout_"+kind,seconds).apply();publish();
+            if(!RequestTimeouts.KINDS.contains(kind)||seconds<RequestTimeouts.MIN||seconds>RequestTimeouts.MAX){nodeActionResult(ui("Choose a timeout from 5 to 600 seconds"));return;}
+            getPreferences(0).edit().putInt(RequestTimeouts.key(kind),seconds).apply();publish();
         });}
         @JavascriptInterface public void saveMemberConfig(String json){main.post(()->{
             try {
@@ -4813,7 +4813,7 @@ public final class MainActivity extends Activity {
             for(Map.Entry<String,?> entry:getPreferences(0).getAll().entrySet())if(entry.getKey().startsWith("node_name_")&&entry.getValue() instanceof String)
                 nodeNames.put(entry.getKey().substring("node_name_".length()),entry.getValue());
             data.put("nodeNames",nodeNames);
-            data.put("requestTimeouts",new JSONObject().put("signal",requestTimeoutSeconds("signal")).put("ping",requestTimeoutSeconds("ping")).put("trace",requestTimeoutSeconds("trace")).put("req",requestTimeoutSeconds("req")).put("pos",requestTimeoutSeconds("pos")));
+            data.put("requestTimeouts",new JSONObject().put("signal",requestTimeoutSeconds("signal")).put("mtping",requestTimeoutSeconds("mtping")).put("mcping",requestTimeoutSeconds("mcping")).put("trace",requestTimeoutSeconds("trace")).put("req",requestTimeoutSeconds("req")).put("pos",requestTimeoutSeconds("pos")));
             data.put("channelObservationSeconds",channelObservationSeconds());
             data.put("messageSplitEnabled",messageSplitEnabled()).put("messageSplitIntervalSeconds",splitIntervalMs()/1000);
             try {data.put("presetMessages",new JSONArray(getPreferences(0).getString("preset_messages",new JSONArray().put(new JSONObject().put("title","Status Update").put("text","Status:\nLocation:\nNext update:")).toString())));}
@@ -5210,7 +5210,7 @@ public final class MainActivity extends Activity {
                     if(!mtTracerouteAllowance.claim(SystemClock.elapsedRealtime(),session.key,token)){session.protocol.expireRequest(token);return;}
                     session.pendingMtTraces.put(token,id);
                 }
-                int timeout=requestTimeoutSeconds("ping".equals(action)?"ping":"trace");
+                int timeout=requestTimeoutSeconds("ping".equals(action)?"mcping":"trace");
                 session.pendingTrace=token; session.traceTarget=id;session.pendingTraceKind=session.meshcore && "tr".equals(action)?"discovery":action;
                 session.traceSentAt.put(token,new long[]{System.currentTimeMillis(),SystemClock.elapsedRealtime()});
                 showTracePending(session,token,id,timeout);
@@ -5774,7 +5774,7 @@ public final class MainActivity extends Activity {
         }catch(Exception error){chainError(error);}
     }
     private boolean messageSplitEnabled(){return getPreferences(0).getBoolean("message_split_enabled",true);}
-    private int requestTimeoutSeconds(String kind){return Math.max(5,Math.min(600,getPreferences(0).getInt("request_timeout_"+kind,60)));}
+    private int requestTimeoutSeconds(String kind){return RequestTimeouts.seconds(getPreferences(0),kind);}
     private long splitIntervalMs(){return 1000L*Math.max(1,Math.min(300,getPreferences(0).getInt("message_split_interval_seconds",5)));}
     private List<String> messageParts(String text,int limit) {
         if(!messageSplitEnabled()&&text.getBytes(StandardCharsets.UTF_8).length>limit)

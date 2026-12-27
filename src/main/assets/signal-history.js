@@ -77,7 +77,7 @@ function renderSignalHistory() {
   const range=node('select','form-input');range.setAttribute('aria-label',tr(view.statistics?'Statistics history period':'Signal history period'));
   for(const [hours,title]of [[24,'Last 24 hours'],[168,'Last 7 days'],[0,'All saved']]){const o=node('option','',tr(title));o.value=hours;range.appendChild(o);}
   range.value=view.hours;range.onchange=()=>{view.hours=Number(range.value);renderSignalHistory();};tools.appendChild(range);
-  const request=dialogAction(tools,tr(view.statistics?'Request node statistics':'Request signal report'),()=>{view.message='Sending request to radio…';view.pending=true;view.deadline=performance.now()+(state?.requestTimeouts?.signal??60)*1000;renderSignalHistory();AndroidBridge.nodeAction(data.key,data.peer,'signal','');});request.disabled=!data.connected||!!view.pending;
+  const request=dialogAction(tools,tr(view.statistics?'Request node statistics':'Request signal report'),()=>{view.message='Sending request to radio…';view.pending=true;view.deadline=performance.now()+(state?.requestTimeouts?.signal??45)*1000;renderSignalHistory();AndroidBridge.nodeAction(data.key,data.peer,'signal','');});request.disabled=!data.connected||!!view.pending;
   dialogAction(tools,tr('Refresh'),()=>AndroidBridge.signalHistory(data.key,data.peer,false));card.appendChild(tools);
   const status=node('p','signal-request-status',tr(view.message));status.setAttribute('role','status');card.appendChild(status);
   if(view.pending)requestCountdown(card,Math.max(0,(view.deadline||performance.now())-performance.now()));

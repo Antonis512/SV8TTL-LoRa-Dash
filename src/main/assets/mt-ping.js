@@ -100,7 +100,14 @@ function renderMtPing() {
     card.appendChild(item);
   }
   card.appendChild(node('p','help',tr('Stored on this phone: newest 50 pings per radio and node.')));
-  if(data.log.length)dialogAction(card,tr('Clear ping log'),()=>{for(const id of all?data.radios.map(r=>r.id):[data.radio])AndroidBridge.mtPingClear(all?'':view.key,data.peer,id);});
+  if(data.log.length)dialogAction(card,tr('Clear ping log'),()=>{
+    if(card.querySelector('.signal-clear-confirm'))return;
+    const confirm=node('div','signal-clear-confirm');
+    confirm.appendChild(node('p','',tr(all?'Delete the saved pings of this node from all your radios? Scheduled pings are kept.':'Delete the saved pings of this node from the chosen radio? Scheduled pings are kept.')));
+    dialogAction(confirm,tr('Delete saved pings'),()=>{confirm.remove();for(const id of all?data.radios.map(r=>r.id):[data.radio])AndroidBridge.mtPingClear(all?'':view.key,data.peer,id);});
+    dialogAction(confirm,tr('Keep history'),()=>confirm.remove());
+    card.insertBefore(confirm,card.lastElementChild);confirm.scrollIntoView({block:'nearest'});
+  });
   dialogAction(card,tr('Close'),()=>{el('dm-context').hidden=true;mtPingView=null;});
   card.scrollTop=oldScroll;
 }

@@ -2555,5 +2555,8 @@
   "Stored on this phone: newest 50 pings per radio and node.": "Αποθηκεύονται σε αυτό το τηλέφωνο: τα 50 νεότερα ping ανά ασύρματο και κόμβο.",
   "The traceroutes of all your radios are included.": "Περιλαμβάνονται οι ιχνηλατήσεις όλων των ασυρμάτων σας.",
   "Only the chosen radio is included.": "Περιλαμβάνεται μόνο ο επιλεγμένος ασύρματος.",
-  "Only the newest 1,000 readings are listed.": "Εμφανίζονται μόνο οι νεότερες 1.000 μετρήσεις."
+  "Only the newest 1,000 readings are listed.": "Εμφανίζονται μόνο οι νεότερες 1.000 μετρήσεις.",
+  "Delete the saved pings of this node from all your radios? Scheduled pings are kept.": "Διαγραφή των αποθηκευμένων ping αυτού του κόμβου από όλους τους ασυρμάτους σας; Τα προγραμματισμένα ping διατηρούνται.",
+  "Delete the saved pings of this node from the chosen radio? Scheduled pings are kept.": "Διαγραφή των αποθηκευμένων ping αυτού του κόμβου από τον επιλεγμένο ασύρματο; Τα προγραμματισμένα ping διατηρούνται.",
+  "Delete saved pings": "Διαγραφή αποθηκευμένων ping"
 }

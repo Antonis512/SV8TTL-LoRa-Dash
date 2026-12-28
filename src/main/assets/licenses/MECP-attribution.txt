@@ -6,4 +6,5 @@ Language packs (code texts in English and Greek, in mecp-codes.js):
   © MECP contributors, Creative Commons Attribution 4.0 International (CC BY 4.0),
   https://creativecommons.org/licenses/by/4.0/
   Only the fields the app uses are kept; the texts are unchanged.
+Decoder and encoder (mecp.js): the @mecp/mecp package, MIT licence, see MECP-decoder-MIT.txt.
 SV8TTL LoRa Dash is not affiliated with the MECP project.

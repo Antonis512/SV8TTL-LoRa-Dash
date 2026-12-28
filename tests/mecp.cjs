@@ -1,30 +1,30 @@
 // MECP: decoder against the protocol's freetext conformance suite, chat cards in English and Greek,
 // and the MECP window that writes a message into the chat box.
-const {chromium}=require('playwright'),assert=require('node:assert/strict');const {pathToFileURL}=require('node:url');const path=require('node:path');
+const {chromium}=require('playwright'),assert=require('node:assert/strict');const {pathToFileURL}=require('node:url');const path=require('node:path');const fs=require('node:fs');
 const shots=process.env.MECP_SHOTS||'';
-// Pinned protocol commit (schemaVersion 3 cases); bump on purpose when MECP adds cases.
-const SUITE='https://raw.githubusercontent.com/mecp-org/MECP/75a8e3d81f09bdb816309244f60cc98e16d6da8b/freetext/tests.json';
+// The suite of the MECP release that @mecp/mecp in package.json implements.
+const MECP=require('../src/main/assets/mecp.js');
+const SUITE=`https://raw.githubusercontent.com/mecp-org/MECP/v${MECP.protocolVersion}/freetext/tests.json`;
 const KEYS=['appDesignator','gps','timestamp','language','callsign','reference','pax','duration'];
 async function conformance(){
-  const {mecpDecode,mecpCanonical}=require('../src/main/assets/mecp.js');
   let cases;
   try{const r=await fetch(SUITE);if(!r.ok)throw new Error(String(r.status));cases=await r.json();}
   catch(error){console.log('MECP conformance suite not reachable, skipped: '+error.message);return;}
   for(const c of cases){
-    const d=mecpDecode(c.input);
+    const d=MECP.decode(c.input);
     if(c.expect===null){assert.equal(d,null,c.title);continue;}
     assert.ok(d,c.title);
-    for(const k of KEYS)assert.deepEqual(d.values[k]??null,c.expect[k]??null,c.title+' · '+k);
-    assert.equal(d.severity,c.message.severity,c.title);assert.deepEqual(d.codes,c.message.codes,c.title);assert.equal(d.freetext,c.message.freetext,c.title);
-    assert.equal(mecpCanonical(d),c.canonical,c.title+' · canonical');
+    for(const k of KEYS)assert.deepEqual(d.conventions[k]??null,c.expect[k]??null,c.title+' · '+k);
+    assert.deepEqual(d.message,c.message,c.title);
+    assert.equal(d.canonical,c.canonical,c.title+' · canonical');
   }
   console.log('MECP conformance: '+cases.length+' cases passed');
 }
 (async()=>{
+ assert.equal(fs.readFileSync(path.resolve('src/main/assets/mecp.js'),'utf8'),require('../tools/build-mecp.cjs').render(),'mecp.js is out of date: run node tools/build-mecp.cjs');
  await conformance();
- const {mecpEncode}=require('../src/main/assets/mecp.js');
- assert.equal(mecpEncode({severity:0,codes:['M01','M07'],gps:{lat:37.9850001,lon:23.727},pax:2,freetext:'  near\nthe bridge '}).text,'MECP/0/M01 M07 37.985,23.727 2pax near the bridge');
- assert.equal(mecpEncode({severity:3,codes:['L01'],freetext:'α'.repeat(100)}).fits,false);
+ assert.equal(MECP.encode({severity:0,codes:['M01','M07'],gps:{lat:37.9850001,lon:23.727},pax:2,freetext:'near the bridge'}).text,'MECP/0/M01 M07 37.985,23.727 2pax near the bridge');
+ assert.equal(MECP.encode({severity:3,codes:['L01'],freetext:'α'.repeat(100)}).ok,false);
  const browser=await chromium.launch({headless:true,executablePath:require('./browser-path.cjs').chromePath()});try{
  for(const [language,width] of [['en',390],['el',320]]){
   const page=await browser.newPage({viewport:{width,height:780}}),errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -69,6 +69,9 @@ async function conformance(){
   await page.evaluate(token=>window.onMarkPhonePosition(token,37.98512345,23.7271,''),token);
   assert.equal(await page.locator('#mecp-preview').innerText(),'MECP/1/M01 P05 37.985123,23.7271 @'+language+' 3pax near the bridge · '+t('57 / 200 bytes','57 / 200 byte'));
   if(shots){await page.screenshot({path:path.join(shots,`mecp-window-${language}-${width}.png`)});await page.locator('#mecp-preview').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(shots,`mecp-window2-${language}-${width}.png`)});}
+  // The window cleans the short text, which MECP.encode would refuse.
+  await page.locator('#mecp-free').fill(' near\tthe \u3000bridge ');
+  assert.match(await page.locator('#mecp-preview').innerText(),/ 3pax near the bridge · /);
   await page.locator('#mecp-insert').click();
   assert.equal(await page.locator('#settings-window-mecp').isVisible(),false);
   assert.equal(await page.locator('#chat-input').inputValue(),'MECP/1/M01 P05 37.985123,23.7271 @'+language+' 3pax near the bridge');

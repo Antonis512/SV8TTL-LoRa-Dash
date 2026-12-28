@@ -404,3 +404,10 @@ Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQual
 2. Mention your node from the official Meshtastic app: our Chat and the pop-up notification show the name, not a code like @!deadbeef. Tap the name: the node's actions open.
 3. MC channel: do the same with the official MeshCore app in both directions; it must recognise the mention we send. (Its code is not public, so only this test proves it.)
 4. Repeat 1 in DM, in Untrained Member Mode, and in Greek on a small screen.
+
+## Reply with MECP — 29 December 2026
+
+1. MT channel: tap a received MECP message → **Reply with MECP**. The MECP window opens on the Response codes. Choose **Acknowledged** → **Put in message box** → **Send**: the other phone shows it as an MECP card, as a reply to that message.
+2. MC channel: the same. The other phone shows an MECP card with **@name** of the person you answered.
+3. DM, on both networks: the answer goes to that person.
+4. An ordinary message has only **Reply**. Closing the MECP window without a message leaves the message box as it was.

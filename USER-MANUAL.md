@@ -456,7 +456,7 @@ In standard Chat, hold your finger still for about half a second. The action dep
 | A received message | The sender’s node actions when Dash can identify them. If the sender is ambiguous, Dash opens the message menu. |
 | Your own message | The message menu, including send status and, when available, resend or stop retries. |
 
-A **quick tap** on a message opens actions such as **Copy Text**, **Add to Log**, **Add to Message Templates** and **Delete Message**. Received messages also offer **Reply**. In member mode, use the visible **Reply** button.
+A **quick tap** on a message opens actions such as **Copy Text**, **Add to Log**, **Add to Message Templates** and **Delete Message**. Received messages also offer **Reply**, and received MECP messages **Reply with MECP**: it opens the MECP window on the Response codes, and your answer goes to the same channel or person. In member mode, use the visible **Reply** button.
 
 <img src="docs/manual/hold-sender.png" width="320" alt="MeshCore node actions opened by holding a message from Alice">
 

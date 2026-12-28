@@ -288,7 +288,7 @@ function node(tag, className, text) {
   if (text !== undefined) item.textContent = String(text);
   return item;
 }
-function appendLinkedText(container, text) {
+function appendLinkedText(container, text, type, slot) {
   const urls = /(?:https?:\/\/|www\.)[^\s<>"']+/gi;
   let offset = 0;
   let match;
@@ -296,13 +296,13 @@ function appendLinkedText(container, text) {
     const raw = match[0];
     const url = raw.replace(/[.,!?;:)\]]+$/, '');
     if (!url) continue;
-    container.appendChild(document.createTextNode(text.slice(offset, match.index)));
+    appendMentions(container, text.slice(offset, match.index), type, slot);
     const link = node('a', 'chat-link', url);
     link.href = /^www\./i.test(url) ? 'https://' + url : url;
     container.appendChild(link);
     offset = match.index + url.length;
   }
-  container.appendChild(document.createTextNode(text.slice(offset)));
+  appendMentions(container, text.slice(offset), type, slot);
 }
 function switchTab(tab) {
   if(state?.memberConfig?.enabled&&tab!=='settings')tab='chat';
@@ -396,7 +396,7 @@ function saveMessageTemplateEditor(){
   const value=el('message-template-text').value.trim(),title=el('message-template-title').value.trim(),items=messageTemplates();
   if(!title||!value){el('message-template-status').textContent=tr('Enter a name and message text.');return;}
   if(editingMessageTemplate<0&&items.length>=50){el('message-template-status').textContent=tr('Maximum 50 templates.');return;}
-  const item={title,text:value};if(editingMessageTemplate<0)items.push(item);else items[editingMessageTemplate]=item;
+  const item={title,text:mentionWire(value,'mt')};if(editingMessageTemplate<0)items.push(item);else items[editingMessageTemplate]=item;
   AndroidBridge.savePresetMessages(JSON.stringify(items));closeMessageTemplateEditor();
 }
 function saveChatDraftAsTemplate(){const input=el(dmMode?'dm-input':'chat-input');openMessageTemplateEditor(input.value);}
@@ -412,7 +412,7 @@ function openPresetPicker(inputId) {
   if(!choices.length)list.appendChild(node('p','help',tr('No message templates saved. Add them in Config → Message Templates.')));
   choices.forEach((item,index)=>{
     const button=node('button','preset-choice');button.type='button';
-    button.append(node('strong','',item.title),document.createTextNode(item.text));
+    button.append(node('strong','',item.title),document.createTextNode(mentionPlain(item.text,'mt')));
     button.onclick=()=>insertPreset(item.text);
     list.appendChild(button);
   });
@@ -420,6 +420,7 @@ function openPresetPicker(inputId) {
 }
 function insertPreset(text) {
   const target=presetTarget;if(!target)return;
+  text=mentionDraft(text,mentionDevice(el(target.inputId)));
   closeSettingsWindow('presets');presetTarget=null;
   const input=el(target.inputId),position=Math.min(target.position,input.value.length);
   const before=input.value.slice(0,position),after=input.value.slice(position);
@@ -575,10 +576,10 @@ function replyDm() {
   if (!state || !dmSelection.peer || pendingCompose) return;
   const {radio,peer}=dmSelection;
   if (!state[radio].connected || !state[radio].nodes.some(item=>item.id===peer && nodeMessageable(radio,item))) return;
-  const input=el('dm-input'), message=input.value.trim();
+  const input=el('dm-input'), message=composerText(input);
   if (!message) return;
   if (!validMessageBudget(input)) return;
-  pendingCompose={key:state[radio].key,peer,text:message,draftKey:dmDraftKey(radio,peer)};
+  pendingCompose={key:state[radio].key,peer,text:message,type:radioType(radio),draftKey:dmDraftKey(radio,peer)};
   AndroidBridge.nodeAction(state[radio].key,peer,'dm',message);
 
 }
@@ -677,7 +678,7 @@ function renderDmScreen() {
     markNewBubble(bubble,context.view,entry);
     appendMessageMeta(bubble,radio,entry); 
     const body=node('div','body');
-    if(!appendLocationPreview(body,messageIdentity(radio,entry)))appendLinkedText(body,entry.text);
+    if(!appendLocationPreview(body,messageIdentity(radio,entry)))appendLinkedText(body,entry.text,radioType(radio),radio);
     bubble.appendChild(body);
     appendMessageDelivery(bubble,radio,entry);
     appendMessageHops(bubble,radio,entry);
@@ -1016,10 +1017,10 @@ function renderChannelsScreen() {
     const body = node('div', 'body');
     if(entry.replyId) {
       const original=entries.find(item=>item.packetId===entry.replyId);
-      bubble.appendChild(node('div','message-quote',original?'↪ '+messageIdentity(network,original).name+': '+messageIdentity(network,original).text:tr('↪ Reply to an unavailable message')));
+      bubble.appendChild(node('div','message-quote',original?'↪ '+messageIdentity(network,original).name+': '+mentionPlain(messageIdentity(network,original).text,radioType(network)):tr('↪ Reply to an unavailable message')));
     }
     const identity=messageIdentity(network,entry);
-    if(!appendLocationPreview(body,identity))appendLinkedText(body,identity.text);
+    if(!appendLocationPreview(body,identity))appendLinkedText(body,identity.text,radioType(network),network);
     bubble.appendChild(body);
     appendMessageDelivery(bubble,network,entry,true);
     if(radioType(network)==='mc'&&entry.own) {
@@ -1156,7 +1157,7 @@ function renderSavedHistory() {
   for(const m of selected.filter(item=>!item.reaction)) {
     const entry=node('div','android-msg'+(m.own?' own':''));
     entry.appendChild(node('div','meta',(m.peer?m.peer+' · ':'')+(m.displaySender||m.sender)+' · '+m.time));
-    const body=node('div','body'); appendLinkedText(body,m.displayText??m.text); entry.appendChild(body);
+    const body=node('div','body'); appendLinkedText(body,m.displayText??m.text,savedNode.radio); entry.appendChild(body);
     appendReactions(entry,savedNode.radio,m,selected);
     messages.appendChild(entry);
   }
@@ -1279,7 +1280,7 @@ function sendMsg() {
   if (!state || pendingCompose || !state[network].connected || dmMode ||
       !state[network].channels.some(c => c.index === channel[network])) return;
   const input = el('chat-input');
-  const text = input.value.trim();
+  const text = composerText(input);
   if (!text) return;
   if (!validMessageBudget(input)) return;
   pendingCompose={key:state[network].key,peer:'',channel:channel[network],text};

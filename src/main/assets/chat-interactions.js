@@ -192,11 +192,11 @@ function showMessageMenu(radio,message,where) {
     if(!pending) dialogAction(card,radioType(radio)==='mc'?tr('Send Again'):tr('Resend'),()=>{el('dm-context').hidden=true;AndroidBridge.messageAction(key,message.id,'retry');});
   }
   reactionMenu(card,radio,message);
-  dialogAction(card,tr('Copy Text'),()=>{AndroidBridge.copyText(identity.text);el('dm-context').hidden=true;});
+  dialogAction(card,tr('Copy Text'),()=>{AndroidBridge.copyText(mentionPlain(identity.text,radioType(radio)));el('dm-context').hidden=true;});
   dialogAction(card,tr('Add to Log'),()=>{
     el('dm-context').hidden=true;
     const device=state[radio],ch=device.channels.find(c=>c.index===where.channel),peer=device.nodes.find(n=>n.id===where.peer);
-    addMessageToLog({own:!!message.own,sender:identity.name,time:message.receivedAt>0?new Date(message.receivedAt).toLocaleString():message.time||'',network:radioType(radio).toUpperCase(),device:device.ownName||device.name||'',conversation:where.peer?'Direct message with '+(peer?.name||where.peer):ch?.name||'',status:message.own?deliveryLabel(message.delivery):'',text:identity.text});
+    addMessageToLog({own:!!message.own,sender:identity.name,time:message.receivedAt>0?new Date(message.receivedAt).toLocaleString():message.time||'',network:radioType(radio).toUpperCase(),device:device.ownName||device.name||'',conversation:where.peer?'Direct message with '+(peer?.name||where.peer):ch?.name||'',status:message.own?deliveryLabel(message.delivery):'',text:mentionPlain(identity.text,radioType(radio))});
   });
   dialogAction(card,tr('Add to Message Templates'),()=>{el('dm-context').hidden=true;openMessageTemplateEditor(identity.text);});
   if(!message.own) dialogAction(card,tr('Reply'),()=>replyToMessage(radio,message,where));
@@ -349,10 +349,10 @@ window.onComposeReleased=function(key,peer,text) {
 };
 window.onComposeQueued=function(key,peer,text) {
   if(!pendingCompose||pendingCompose.key!==key||pendingCompose.peer!==peer||pendingCompose.text!==text) return;
-  if(peer&&pendingCompose.draftKey&&dmDrafts.get(pendingCompose.draftKey)?.trim()===text)dmDrafts.delete(pendingCompose.draftKey);
+  if(peer&&pendingCompose.draftKey&&mentionWire(dmDrafts.get(pendingCompose.draftKey)?.trim()||'',pendingCompose.type)===text)dmDrafts.delete(pendingCompose.draftKey);
   const input=el(peer?'dm-input':'chat-input');
   const current=peer?dmMode&&dmSelection.peer===peer&&state[dmSelection.radio]?.key===key:!dmMode&&state[network]?.key===key&&channel[network]===pendingCompose.channel;
-  if(current&&input.value.trim()===text) {
+  if(current&&composerText(input)===text) {
     input.value='';input.blur();document.body.classList.remove('composing');resizeComposer(input);
     AndroidBridge.finishComposing();
   }
@@ -390,7 +390,7 @@ function messageBudget(input) {
   const direct=input.id==='dm-input', radio=direct?dmSelection.radio:network;
   const device=state&&state[radio];
   const limit=device?Number(device[direct?'directTextLimit':'channelTextLimit']??(radioType(radio)==='mt'?200:direct?150:Math.max(0,158-new TextEncoder().encode(device.ownName||'').length))):0;
-  const text=input.value.trim(), used=new TextEncoder().encode(text).length;
+  const text=composerText(input), used=new TextEncoder().encode(text).length;
   let parts=used?1:0;
   if(limit&&used>limit) {
     // The phone uses the same grapheme splitter as the native send preview.
@@ -460,7 +460,7 @@ function renderReplyPreview() {
   const reply=channelReply;
   preview.hidden=!reply||dmMode||reply.key!==state?.[network]?.key||reply.channel!==channel[network];
   if(preview.hidden) return;
-  preview.appendChild(node('span','',tr('Reply to ')+reply.name+': '+reply.text+(reply.packetId?'':tr(' · original reference unavailable'))));
+  preview.appendChild(node('span','',tr('Reply to ')+reply.name+': '+mentionPlain(reply.text,radioType(network))+(reply.packetId?'':tr(' · original reference unavailable'))));
   dialogAction(preview,'×',()=>{channelReply=null;renderReplyPreview();});
 }
 window.onAbout=function(version,notices) {

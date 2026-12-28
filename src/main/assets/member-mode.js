@@ -166,7 +166,7 @@ function memberChangeRadio(){memberKey=el('member-radio').value;clearMemberDesti
 function memberChangeRoutes(){memberReply=null;memberResult='';renderMemberChat();}
 function memberBudget(){
   window.renderPersistentJobs?.();
-  const target=memberTarget(),text=el('member-input').value.trim();
+  const target=memberTarget(),text=composerText(el('member-input'));
   const count=target&&text?AndroidBridge.messagePartCount(text,target.peer?target.device.directTextLimit:target.device.channelTextLimit):0;
   const max=state?.messageSplitEnabled===false?1:3;
   const warning=count<0||count>max;
@@ -257,14 +257,14 @@ function sendMember(){
   const t=memberTarget();
   const targets=[{radio:t.device.radio,nodeId:t.device.ownId,peer:t.peer,channel:t.channel,sourceId:memberReply?.id||0}];
   memberSentText=el('member-input').value;memberBusy=true;memberBudget();
-  AndroidBridge.sendMemberMessage(JSON.stringify(targets),memberSentText);
+  AndroidBridge.sendMemberMessage(JSON.stringify(targets),mentionWire(memberSentText,t.device.radio));
 }
 window.onMemberSendResult=ok=>{
   memberBusy=false;memberResult=ok?'queued':'error';
   if(ok){if(el('member-input').value===memberSentText)el('member-input').value='';memberReply=null;}
   renderMemberChat();
 };
-function memberUseTemplate(){const item=messageTemplates()[Number(el('member-template').value)];if(item)el('member-input').value=item.text;el('member-template').selectedIndex=0;memberBudget();}
+function memberUseTemplate(){const item=messageTemplates()[Number(el('member-template').value)];if(item)el('member-input').value=mentionDraft(item.text,mentionDevice(el('member-input')));el('member-template').selectedIndex=0;memberBudget();}
 function renderMemberHistory(){
   const host=el('member-history'),entries=[];
   for(const device of memberRadios())for(const c of device.channels){
@@ -290,7 +290,8 @@ function renderMemberHistory(){
     const {msg,device:d,channel,person,label}=entry;
     const identity=messageIdentity(d.key,msg,d);
     const row=node('article',msg.own?'member-own':''),content=node('div','member-message');
-    content.append(node('strong','',msg.own?mtWord('you'):identity.name),node('small','', ' · '+msg.time),node('p','',identity.text));
+    content.append(node('strong','',msg.own?mtWord('you'):identity.name),node('small','', ' · '+msg.time),node('p'));
+    appendMentions(content.lastElementChild,identity.text,d.radio);
     appendLocationPreview(content.lastElementChild,identity);
     row.dataset.messageId=String(msg.id);
     row.append(content);

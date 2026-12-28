@@ -85,6 +85,8 @@ interface RadioProtocol {
         default void takPosition(String sender,String callsign,double latitude,double longitude,int team,long receivedAt,int channel) {}
         /** A CoT mark or delete from the Meshtastic ATAK plugin (port 257). */
         default void cotEvent(String sender,CotMarker.Event event,long receivedAt,int channel,boolean direct) {}
+        /** The short name (up to 4 characters) a Meshtastic node reports. */
+        default void nodeShortName(String id,String shortName) {}
         /** Whether received map data on this channel is muted (Tactical mode → Mute channel). */
         default boolean tacticalMuted(int channel) {return false;}
         /** A multi-part transfer packet or its acknowledgement from the Meshtastic ATAK plugin (port 257, "FTN"). */
@@ -548,6 +550,7 @@ final class MeshtasticProtocol implements RadioProtocol {
         if(configuring&&num!=0){configNodeIds.add(num);configNodes=configNodeIds.size();}
         String suppliedName = name.trim().isEmpty() ? shortName.trim() : name.trim();
         events.nodeName(id,suppliedName,num==myNode?System.currentTimeMillis():0);
+        if(!shortName.trim().isEmpty())events.nodeShortName(id,shortName.trim());
         name = reportedName(id, name, shortName);
         double lat=position.lat,lon=position.lon;
         events.positionInfo(id,position.report("mt_snapshot"));
@@ -916,6 +919,7 @@ final class MeshtasticProtocol implements RadioProtocol {
                 if(body.length==0)events.nodeReply(requestId,"No node information in the reply.");
                 else events.nodeReply(requestId,"info",name.trim(),shortName.trim(),role,model);
             }
+            if(!shortName.trim().isEmpty())events.nodeShortName(sender,shortName.trim());
             events.nodeName(sender,name.trim().isEmpty()?shortName.trim():name.trim(),receivedAt*1000);
             events.node(sender, reportedName(sender, name, shortName), role, model, channel, -1, Double.NaN, Double.NaN);
         } else if (port == 5 && body != null && requestId!=0) {

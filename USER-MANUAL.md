@@ -501,6 +501,7 @@ Long-press **DM** to browse saved conversations for the selected side. Tap a nam
 - Load older history when you reach the history paging control.
 - Use the middle-column search box to find text in message bodies across the selected conversation's saved history. In **Senders**, tick the people to show, including **Me**. Search results use only those selected senders. Clear the controls to return to the usual Chat view.
 - Glowing Chat, Channels or DM indicators mark unread messages.
+- **Mention someone with @**: type **@** in the message box and a list of nodes opens above it. Keep typing to narrow it by name, short name or node ID, then tap a name. It works in Channels, DM and Untrained Member Mode, on Meshtastic and MeshCore, and other apps recognise the mention. On Meshtastic the message carries the node's ID (10 bytes), so the byte counter may show less than the name you see; an app without mentions shows that ID. In received messages a mention shows the node's name in blue: tap it to open the node's actions. A mention does not change sounds, notifications or silenced nodes.
 
 Meshtastic reactions require a message with a saved packet reference. The app offers 👍 and digits 0–7; received reactions may contain other emoji. Tap a reaction to see its sender information; long-tap it to list who reacted with what.
 

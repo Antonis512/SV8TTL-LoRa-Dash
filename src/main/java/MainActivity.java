@@ -924,6 +924,7 @@ public final class MainActivity extends Activity {
         final Map<String,Integer> loadedOlder=new java.util.HashMap<>();
         final Map<String,Long> readThrough=new java.util.HashMap<>();
         final Map<String, NodeEntry> knownNodes = new TreeMap<>();
+        final Map<String,String> shortNames=new java.util.concurrent.ConcurrentHashMap<>();
         final Map<String,Boolean> radioFavorites=new TreeMap<>();
         final Map<String,Boolean> radioIgnored=new TreeMap<>();
         // MeshCore room servers: access level per room after login, the room awaiting a login reply, rooms queued for automatic login.
@@ -2210,6 +2211,7 @@ public final class MainActivity extends Activity {
                 }catch(JSONException error){debug("Invalid radio waypoint ignored");}
             });
         }
+        @Override public void nodeShortName(String id,String shortName){shortNames.put(id,shortName);}
         @Override public boolean tacticalMuted(int channel){return channel>=0&&MainActivity.this.tacticalMuted(meshcore?"mc":"mt",ownId,channel);}
         final AtakFountain.Receiver fountainReceiver=new AtakFountain.Receiver();
         final Map<Integer,FountainSend> fountainSends=new java.util.HashMap<>();
@@ -2637,7 +2639,10 @@ public final class MainActivity extends Activity {
         if (visible || closing || notificationsSilenced(s.meshcore?"mc":"mt",notificationSender(s,sender,text)) || !backgroundMessagesAllowed()) return;
         NodeEntry contact = s.knownNodes.get(sender);
         String name = contact != null && !contact.name.isEmpty() ? contact.name : sender;
-        MessageNotifications.show(this,(s.meshcore ? "MC" : "MT") + " · " + s.ownName + " · " + name,notificationText(text));
+        MessageNotifications.show(this,(s.meshcore ? "MC" : "MT") + " · " + s.ownName + " · " + name,Mentions.plain(notificationText(text),s.meshcore,id->{
+            if(id.equalsIgnoreCase(s.ownId))return s.ownName;
+            NodeEntry mentioned=s.knownNodes.get(id);return mentioned==null?null:mentioned.name;
+        }));
     }
     /** Map shape parts read as a short line instead of encoded points. */
     private String notificationText(String text){
@@ -5019,7 +5024,7 @@ public final class MainActivity extends Activity {
         if(!session.loading)for (NodeEntry node : session.knownNodes.values())
             {
                 boolean imported=importedNode(session.ownId,node.id);
-                JSONObject item = new JSONObject().put("id", node.id).put("name", node.name)
+                JSONObject item = new JSONObject().put("id", node.id).put("name", node.name).put("short",session.shortNames.getOrDefault(node.id,""))
                         .put("imported",imported).put("heardSettings",heardSettings.getOrDefault(node.id,imported?"":rfNow)).put("lastHeard",heardTimes.getOrDefault(node.id,0L)).put("role", node.role).put("model", node.model).put("hops", node.hops).put("lastSignal",lastSignals.get(node.id))
                         .put("favoritePending",favoritePending(session.meshcore?"mc":"mt",session.ownId,node.id))
                         .put("ignored",!session.meshcore&&session.radioIgnored.getOrDefault(node.id,false)).put("ignorePending",node.id.equals(session.ignoreInFlight))

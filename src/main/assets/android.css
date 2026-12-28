@@ -593,3 +593,11 @@ body.member-mode #settings-my-nodes-page .node-management{display:none}
 .mecp-preview { font-family:monospace; overflow-wrap:anywhere; }
 .mecp-preview.map-budget-over { color:var(--red); }
 .mecp-source { white-space:pre-line; }
+.chat-mention { color:#77baff; font-weight:700; overflow-wrap:anywhere; }
+.mention-list { position:fixed; z-index:3010; box-sizing:border-box; overflow-y:auto; overscroll-behavior:contain; background:var(--bg2); border:1px solid var(--border); border-radius:8px; }
+.mention-list[hidden] { display:none; }
+.mention-choice { display:flex; align-items:center; gap:8px; width:100%; min-height:44px; padding:8px 10px; border:0; border-bottom:1px solid var(--border); background:none; color:var(--text); font:inherit; font-size:14px; text-align:left; }
+.mention-choice:last-child { border-bottom:0; }
+.mention-choice strong { color:var(--accent); flex-shrink:0; }
+.mention-choice span { min-width:0; overflow-wrap:anywhere; }
+.mention-choice small { color:var(--muted); flex-shrink:0; }

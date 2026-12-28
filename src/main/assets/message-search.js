@@ -102,7 +102,7 @@ function renderMessageSearchResults(kind,list){
     const bubble=node('div','android-msg'+(entry.own?' own':''));
     if(kind==='saved')bubble.appendChild(node('div','meta',(entry.peer?entry.peer+' · ':'')+(entry.displaySender||entry.sender)+' · '+entry.time));
     else appendMessageMeta(bubble,kind==='channel'?network:dmSelection.radio,entry,kind==='channel');
-    const body=node('div','body');appendLinkedText(body,entry.displayText??entry.text);bubble.appendChild(body);
+    const body=node('div','body');{const slot=kind==='saved'?'':kind==='channel'?network:dmSelection.radio;appendLinkedText(body,entry.displayText??entry.text,slot?radioType(slot):savedNode?.radio,slot);}bubble.appendChild(body);
     if(kind!=='saved'){
       const slot=kind==='channel'?network:dmSelection.radio;
       appendMessageDelivery(bubble,slot,entry,kind==='channel');

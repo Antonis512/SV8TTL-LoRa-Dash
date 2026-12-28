@@ -59,7 +59,7 @@ function submitPersistent(){
  const current=persistentDestination();
  if(!current||current.radio!==persistentTarget.radio||current.nodeId!==persistentTarget.nodeId||current.peer!==persistentTarget.peer||current.channel!==persistentTarget.channel){el('persistent-error').textContent=pw('choose');return;}
  el('persistent-start').disabled=true;
- AndroidBridge.startPersistent(JSON.stringify(persistentTarget),el('persistent-text').value,persistentKind,Number(el('persistent-interval').value),Number(el('persistent-expiry').value)||0,persistentKind||el('persistent-retries').value===''?-1:Number(el('persistent-retries').value));
+ AndroidBridge.startPersistent(JSON.stringify(persistentTarget),mentionWire(el('persistent-text').value,persistentTarget.radio),persistentKind,Number(el('persistent-interval').value),Number(el('persistent-expiry').value)||0,persistentKind||el('persistent-retries').value===''?-1:Number(el('persistent-retries').value));
 }
 window.onPersistentStarted=()=>{
  el('persistent-start').disabled=false;
@@ -91,7 +91,7 @@ function renderPersistentJobs(){
  for(const job of [...jobs].reverse()){
   const card=document.createElement('section');card.className='persistent-job';
   const title=document.createElement('strong');title.textContent=pw(job.location?'location':'message')+' · '+job.radio.toUpperCase()+' · '+(job.label||job.peer||job.channelName);card.append(title);
-  if(!job.location){const text=document.createElement('p');text.textContent=job.text;card.append(text);}
+  if(!job.location){const text=document.createElement('p');text.textContent=mentionPlain(job.text,job.radio);card.append(text);}
   const status=document.createElement('p');status.textContent=tr(job.detail)+' · '+job.attempts+' transmission(s)'+(job.state==='active'&&job.nextAt>Date.now()?tr(' · Next check ')+new Date(job.nextAt).toLocaleTimeString():'')+(job.expires?tr(' · Expires ')+new Date(job.expires).toLocaleString():'');card.append(status);
   if(job.state==='done'){
    const controls=document.createElement('div');controls.className='persistent-controls';

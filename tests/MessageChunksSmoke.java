@@ -14,6 +14,13 @@ public final class MessageChunksSmoke {
         if(MessageChunks.split("x".repeat(150),150).size()!=1||MessageChunks.split("x".repeat(151),150).size()!=2)throw new AssertionError("Boundary");
         try{MessageChunks.split("👨‍👩‍👧‍👦",4);throw new AssertionError("Must reject indivisible cluster");}catch(IllegalArgumentException expected){}
         if(MessageChunks.split("x".repeat(210),200).size()!=2||MessageChunks.split("👨‍👩‍👧‍👦".repeat(17),200).size()!=3)throw new AssertionError("MT part counts");
+        List<String> mention=MessageChunks.split("x".repeat(195)+"@!a1b21536 ok",200);
+        if(!mention.get(1).startsWith("@!a1b21536"))throw new AssertionError("Mention split");
+        mention=MessageChunks.split("x".repeat(120)+"@[Γιάννης 🚒] ok",126);
+        if(!mention.get(1).startsWith("@[Γιάννης 🚒]"))throw new AssertionError("MeshCore mention split");
+        java.util.function.Function<String,String> names=id->id.equals("!a1b21536")?"Base $1":null;
+        if(!Mentions.plain("@!A1B21536 @!99999999 @!a1b215367",false,names).equals("@Base $1 @!99999999 @!a1b215367"))throw new AssertionError("Mention names");
+        if(!Mentions.plain("Bob: @[Al ice] hi",true,names).equals("Bob: @Al ice hi"))throw new AssertionError("MeshCore mention names");
         System.out.println("UTF-8 chunking and grapheme boundary checks passed");
         for(int limit:new int[]{126,138,150,200}) {
             if(MessageChunks.forSending("x".repeat(limit*3),limit).size()!=3)throw new AssertionError("Three parts allowed");

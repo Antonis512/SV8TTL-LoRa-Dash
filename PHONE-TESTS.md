@@ -397,3 +397,10 @@ Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQual
 2. Choose **All my radios**: each reading names its radio and both graphs have one line per radio. A new packet from the node adds a reading without reopening the window.
 3. Repeat with **Statistics**, **MT Ping** and **Traceroute history** (also a MeshCore contact). With all radios there is no button to send; choosing one connected radio brings it back and sends from that radio.
 4. Delete with one radio chosen: the other radio's records stay. **Config → Traceroute history** still lists all nodes.
+
+## @ mentions in Chat — 28 December 2026
+
+1. MT channel: type **@**. A list opens above the message box and the keyboard stays open; it scrolls and narrows as you type. Tap a name and send: the official Meshtastic app shows the mention as that node's name.
+2. Mention your node from the official Meshtastic app: our Chat and the pop-up notification show the name, not a code like @!deadbeef. Tap the name: the node's actions open.
+3. MC channel: do the same with the official MeshCore app in both directions; it must recognise the mention we send. (Its code is not public, so only this test proves it.)
+4. Repeat 1 in DM, in Untrained Member Mode, and in Greek on a small screen.

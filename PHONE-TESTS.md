@@ -335,7 +335,7 @@ Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQual
 1. Nodes → open a Meshtastic node (not your own radio) → **MT Ping** → **Ping now**. On the other radio and its phone app nothing must appear. The log shows "✓ Replied in … s" with hops; a direct node also shows SNR and RSSI.
 2. Ping a node that is switched off: after the Ping timeout (Config → Request timeouts → Ping) the log shows "✗ No reply". A relay being heard must not count as a reply.
 3. Schedule a ping 2–3 minutes ahead and leave the app on the Home screen with the radio connected: it must be sent at that time and logged as scheduled. Schedule another, disconnect the radio before it is due: the log shows **Skipped**. Schedule one, close the app fully, reopen more than 5 minutes after: **Missed**.
-4. Close and reopen MT Ping: schedules and log are still there; the node shows "Last ping: …". **Cancel** removes a schedule; **Clear ping log** empties the log.
+4. Close and reopen MT Ping: schedules and log are still there; the node shows "Last ping: …". **Cancel** removes a schedule; **Clear ping log** asks first, then empties the log.
 5. With firmware 2.8.1+ on both radios: the ping log and DM ticks show **verified** / "Delivered to recipient · verified". With older firmware they show the normal result.
 6. Repeat 1 and 4 in Greek on a small (320 px wide) screen.
 
@@ -390,3 +390,10 @@ Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQual
 1. Update over a version where you had set your own **Ping** timeout: **Config → Request timeouts** shows that value for both **MT Ping** and **MC Ping**, and your other values are unchanged.
 2. Fresh installation (or timeouts never changed): **MT Ping** shows 15 and all the others 45.
 3. **MT Ping** a node that is off: **No reply** appears after 15 seconds.
+
+## One or all of my radios in node histories — 27 December 2026
+
+1. With two of your MT radios that have heard the same node, open it in **Nodes** → **Signal report**. **My radio** starts on the radio chosen in the MT box. Choose the other radio: its readings appear, also when it is not connected.
+2. Choose **All my radios**: each reading names its radio and both graphs have one line per radio. A new packet from the node adds a reading without reopening the window.
+3. Repeat with **Statistics**, **MT Ping** and **Traceroute history** (also a MeshCore contact). With all radios there is no button to send; choosing one connected radio brings it back and sends from that radio.
+4. Delete with one radio chosen: the other radio's records stay. **Config → Traceroute history** still lists all nodes.

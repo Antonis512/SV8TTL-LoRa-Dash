@@ -351,14 +351,74 @@ public final class MainActivity extends Activity {
     private void pushMtPing(String radio,String peer,String message){
         if(!pageReady||closing||mtPings==null)return;
         try{
-            RadioSession s=null;for(RadioSession candidate:sessions.values())if(!candidate.meshcore&&candidate.ownId.equalsIgnoreCase(radio))s=candidate;
+            RadioSession s=ownMtSession(radio);
             NodeEntry node=s==null?null:s.knownNodes.get(peer);
             MtPingAttempt pending=null;for(MtPingAttempt a:mtPingAttempts.values())if(a.radio.equalsIgnoreCase(radio)&&a.peer.equalsIgnoreCase(peer))pending=a;
             JSONObject d=new JSONObject().put("radio",radio).put("peer",peer).put("name",node==null||node.name.isEmpty()?peer:node.name)
-                .put("receiver",s==null?radio:s.ownName).put("connected",s!=null&&s.connected&&!s.loading).put("message",message==null?"":message)
+                .put("key",s==null?"":s.key).put("radios",ownMtRadios(mtPings.radios(peer),radio)).put("connected",s!=null&&s.connected&&!s.loading).put("message",message==null?"":message)
                 .put("pending",pending!=null).put("remainingMs",pending==null?0:Math.max(0,pending.deadline-SystemClock.elapsedRealtime()))
                 .put("schedules",mtPings.schedules(radio,peer)).put("log",mtPings.log(radio,peer));
             web.evaluateJavascript("window.onMtPing&&window.onMtPing("+d+")",null);
+        }catch(JSONException ignored){}
+    }
+    private void pushAllMtPings(String peer){
+        if(!pageReady||closing||mtPings==null)return;
+        try{
+            JSONArray radios=ownMtRadios(mtPings.radios(peer),""),log=new JSONArray(),schedules=new JSONArray();
+            for(int i=0;i<radios.length();i++){
+                String id=radios.getJSONObject(i).getString("id");JSONArray pings=mtPings.log(id,peer),planned=mtPings.schedules(id,peer);
+                for(int j=0;j<pings.length();j++)log.put(new JSONObject(pings.getJSONObject(j).toString()).put("radio",id));
+                for(int j=0;j<planned.length();j++)schedules.put(planned.getJSONObject(j));
+            }
+            JSONObject d=new JSONObject().put("radio","").put("peer",peer).put("name",mtNodeName(peer,radios)).put("radios",radios).put("log",log).put("schedules",schedules);
+            web.evaluateJavascript("window.onMtPing&&window.onMtPing("+d+")",null);
+        }catch(JSONException ignored){}
+    }
+    private RadioSession ownMtSession(String id){
+        RadioSession found=null;
+        for(RadioSession s:sessions.values())if(!s.meshcore&&s.ownId.equalsIgnoreCase(id)&&(found==null||s.connected))found=s;
+        return found;
+    }
+    /** The user's own MT radios among ids, plus always, by name: [{id,name,key}]. key is empty without a session. */
+    private JSONArray ownMtRadios(java.util.Collection<String> ids,String always) throws JSONException {
+        Map<String,String> names=new java.util.HashMap<>();
+        for(ChatStore.KnownRadio known:chatStore.radios())if(known.radio.equals("mt"))names.put(known.id.toLowerCase(java.util.Locale.ROOT),known.name);
+        for(RadioSession s:sessions.values())if(!s.meshcore&&!s.ownId.isEmpty()&&!s.ownName.isEmpty())names.put(s.ownId.toLowerCase(java.util.Locale.ROOT),s.ownName);
+        java.util.Set<String> chosen=new java.util.TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for(String id:ids)if(names.containsKey(id.toLowerCase(java.util.Locale.ROOT)))chosen.add(id);
+        if(!always.isEmpty())chosen.add(always);
+        List<JSONObject> rows=new ArrayList<>();
+        for(String id:chosen){
+            String name=names.get(id.toLowerCase(java.util.Locale.ROOT));RadioSession s=ownMtSession(id);
+            rows.add(new JSONObject().put("id",id).put("name",name==null||name.isEmpty()?id:name).put("key",s==null?"":s.key));
+        }
+        rows.sort(java.util.Comparator.comparing(row->row.optString("name"),String.CASE_INSENSITIVE_ORDER));
+        return new JSONArray(rows);
+    }
+    /** The node's name as known by the first of these radios that has one, or its ID. */
+    private String mtNodeName(String peer,JSONArray radios) throws JSONException {
+        for(int i=0;i<radios.length();i++){
+            String id=radios.getJSONObject(i).getString("id");RadioSession s=ownMtSession(id);NodeEntry node=s==null?null:s.knownNodes.get(peer);
+            String name=node==null||node.name.isEmpty()?chatStore.savedNodeName("mt",id,peer):node.name;
+            if(!name.isEmpty()&&!name.equals(peer))return name;
+        }
+        return peer;
+    }
+    private static boolean validSignalScope(String device,String peer){
+        return device!=null&&(device.isEmpty()||MtPingBook.validNode(device))&&MtPingBook.validNode(peer);
+    }
+    private void sendSignalHistory(String device,String peer,List<String> receivers,JSONArray rows){
+        if(!pageReady||closing)return;
+        try{
+            RadioSession s=device.isEmpty()?null:ownMtSession(device);
+            JSONArray radios=ownMtRadios(receivers,device),named=radios;
+            if(!device.isEmpty())named=ownMtRadios(java.util.Collections.emptyList(),device);
+            boolean target=s!=null&&peer.equals(s.signalTarget),pending=target&&s.pendingSignal!=0;
+            JSONObject result=new JSONObject().put("device",device).put("peer",peer).put("key",s==null?"":s.key).put("receivers",radios)
+                .put("name",mtNodeName(peer,named)).put("connected",s!=null&&s.connected&&!s.loading)
+                .put("requestStatus",target?s.signalStatus:"").put("requestPending",pending)
+                .put("remainingMs",pending?Math.max(0,s.signalDeadline-SystemClock.elapsedRealtime()):0).put("rows",rows);
+            web.evaluateJavascript("window.onSignalHistory("+result+")",null);
         }catch(JSONException ignored){}
     }
     private void validatePersistentTarget(JSONObject dest,RadioSession s,boolean creating)throws Exception{
@@ -2638,34 +2698,38 @@ public final class MainActivity extends Activity {
             if(target==null){target=new RadioSession(known.name,radio.equals("mc"));target.ownId=id;target.ownName=known.name;sessions.put(target.key,target);loadSessionHistory(target);}
             chatLeft=target;publish();if(pageReady)web.evaluateJavascript("window.openSavedChatView("+channel+")",null);
         });}
-        @JavascriptInterface public void clearSignalHistory(String key,String peer,boolean statistics) {
+        /** device: one of the user's own MT radios, or empty for all of them. */
+        @JavascriptInterface public void clearSignalHistory(String device,String peer,boolean statistics) {
             main.post(()->{
-                RadioSession s=session(key);if(s==null||s.meshcore||s.ownId.isEmpty()||peer==null||!peer.matches("![0-9a-fA-F]{8}"))return;
+                if(!validSignalScope(device,peer))return;
                 flushRadioStorage(()->{
-                    chatStore.clearSignalFields(s.ownId,peer,statistics);
-                    signalHistory(key,peer,false);
+                    for(String id:device.isEmpty()?chatStore.signalReceivers(peer):java.util.Collections.singletonList(device))chatStore.clearSignalFields(id,peer,statistics);
+                    signalHistory(device,peer);
                 });
             });
         }
-        @JavascriptInterface public void signalHistory(String key,String peer,boolean clear) {
+        /** The saved readings of one node, as heard by one of the user's own MT radios or (empty device) by all of them. */
+        @JavascriptInterface public void signalHistory(String device,String peer) {
             main.post(()->{
-                RadioSession s=session(key);if(s==null||s.meshcore||s.ownId.isEmpty()||peer==null||!peer.matches("![0-9a-fA-F]{8}"))return;
-                if(clear)chatStore.clearSignals(s.ownId,peer);
-                try {
-                    NodeEntry contact=s.knownNodes.get(peer);
-                    JSONObject result=new JSONObject().put("key",s.key).put("peer",peer).put("receiver",s.ownName)
-                        .put("name",contact==null||contact.name.isEmpty()?savedNodeName(s,peer):contact.name).put("connected",s.connected&&!s.loading)
-                        .put("requestStatus",peer.equals(s.signalTarget)?s.signalStatus:"").put("requestPending",peer.equals(s.signalTarget)&&s.pendingSignal!=0)
-                        .put("remainingMs",peer.equals(s.signalTarget)&&s.pendingSignal!=0?Math.max(0,s.signalDeadline-SystemClock.elapsedRealtime()):0)
-                        .put("rows",chatStore.signals(s.ownId,peer));
-                    if(pageReady&&!closing)web.evaluateJavascript("window.onSignalHistory("+result.toString()+")",null);
-                } catch(JSONException ignored){}
+                if(!validSignalScope(device,peer))return;
+                flushRadioStorage(null);
+                radioWorker.execute(()->{
+                    try {
+                        List<String> receivers=chatStore.signalReceivers(peer);
+                        JSONArray rows=new JSONArray();
+                        for(String id:device.isEmpty()?receivers:java.util.Collections.singletonList(device)){
+                            JSONArray own=chatStore.signals(id,peer);
+                            for(int i=0;i<own.length();i++)rows.put(own.getJSONObject(i).put("device",id));
+                        }
+                        main.post(()->sendSignalHistory(device,peer,receivers,rows));
+                    } catch(Exception error) {main.post(()->nodeActionResult(ui("Could not read saved readings")));}
+                });
             });
         }
         @JavascriptInterface public void traceHistory(String radio,String device,String peer,long start,long end){main.post(()->{
             if(validTraceScope(radio,device,peer))sendTraceHistory(radio,device,peer,start,end,-1);
         });}
-        /** Deletes the saved traceroutes sent from start through end, for one node or (empty radio) for all of them. */
+        /** Deletes the saved traceroutes sent from start through end: of one node by one radio or (empty device) all radios, or (empty radio) of all nodes. */
         @JavascriptInterface public void deleteTraces(String radio,String device,String peer,long start,long end){main.post(()->{
             if(!validTraceScope(radio,device,peer)||end<start)return;
             int[] deleted=new int[1];
@@ -2705,6 +2769,8 @@ public final class MainActivity extends Activity {
             String own=mtPingRadio(key,radio);if(own.isEmpty()||!MtPingBook.validNode(peer))return;
             pushMtPing(own,peer,"");
         });}
+        /** The pings of one node from all of the user's MT radios. */
+        @JavascriptInterface public void mtPingOpenAll(String peer){main.post(()->{if(MtPingBook.validNode(peer))pushAllMtPings(peer);});}
         @JavascriptInterface public void mtPingNow(String key,String peer){main.post(()->{
             RadioSession s=session(key);if(s==null||s.meshcore||s.ownId.isEmpty()||!MtPingBook.validNode(peer))return;
             if(!s.connected||s.loading||s.protocol==null){pushMtPing(s.ownId,peer,"Connect the radio and wait for it to finish loading.");return;}
@@ -6018,9 +6084,9 @@ public final class MainActivity extends Activity {
         storeRadioUpdate(()->chatStore.saveTrace(radio,device,target,sent[0],json));
     }
     private static boolean validTraceScope(String radio,String device,String peer) {
-        return radio!=null&&device!=null&&peer!=null&&(radio.isEmpty()||(radio.equals("mc")||radio.equals("mt"))&&!device.isEmpty()&&!peer.isEmpty());
+        return radio!=null&&device!=null&&peer!=null&&(radio.isEmpty()||(radio.equals("mc")||radio.equals("mt"))&&!peer.isEmpty());
     }
-    /** Reads saved traceroutes off the main thread, after pending writes; an empty radio means all nodes. */
+    /** Reads saved traceroutes off the main thread, after pending writes; an empty radio means all nodes, an empty device all of the user's radios. */
     private void sendTraceHistory(String radio,String device,String peer,long start,long end,int deleted) {
         flushRadioStorage(null);
         radioWorker.execute(()->{

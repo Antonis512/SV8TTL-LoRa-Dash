@@ -1,9 +1,10 @@
 'use strict';
 // Saved Meshtastic traceroutes and MeshCore path discoveries (ChatStore.trace_history).
 // An empty radio in the view means every saved node; graphs need one node.
+// Opened from a node, the view stays on it (home) and an empty device means all of the user's radios.
 let traceView=null;
 function openTraceHistory(radio='',device='',peer='',name='') {
-  traceView={radio,device,peer,name,period:'0',from:'',to:'',message:''};
+  traceView={radio,device,peer,name,home:peer?device:'',period:'0',from:'',to:'',message:''};
   const card=dialogCard(tr('Traceroute history'));card.id='trace-history';
   card.appendChild(node('p','',tr('Loading…')));
   loadTraceHistory();
@@ -67,9 +68,10 @@ function traceSummary(row) {
 const TRACE_OUT='#3987e5',TRACE_BACK='#d95926',TRACE_TIME='#9085e9';
 /**
  * series: [{label,color,dashed,value}]. Time on x. Tapping a point opens its record.
+ * compare: one series per own radio, so a point belongs to one of them only.
  * whole: whole-number steps. signal: dB values, so y covers their range instead of starting at zero.
  */
-function traceGraph(rows,title,unit,series,{whole=false,signal=false,empty='No answered traceroutes in this period.'}={}) {
+function traceGraph(rows,title,unit,series,{whole=false,signal=false,compare=false,empty='No answered traceroutes in this period.'}={}) {
   const host=node('section','signal-plot trace-plot');host.appendChild(node('h3','',title+(signal?' ('+unit.trim()+')':'')));
   const all=rows.slice().reverse(),values=all.flatMap(r=>series.map(s=>s.value(r))).filter(Number.isFinite);
   if(!values.length){host.appendChild(node('p','help',tr(empty)));return host;}
@@ -91,11 +93,7 @@ function traceGraph(rows,title,unit,series,{whole=false,signal=false,empty='No a
   if(start!==end)add('text',{x:352,y:143,'text-anchor':'end',fill:'#aab2bd','font-size':11},signalDate(end).replace(/:\d\d$/,''));
   const mark=add('line',{y1:12,y2:122,stroke:'#aab2bd','stroke-width':1,visibility:'hidden'});
   host.appendChild(svg);
-  if(series.length>1||signal){
-    const legend=node('div','trace-legend');
-    for(const s of series){const item=node('span','',s.label),key=node('i');key.style.borderTop='3px '+(s.dashed?'dashed ':'solid ')+s.color;item.prepend(key);legend.appendChild(item);}
-    host.appendChild(legend);
-  }
+  if(series.length>1||signal||compare)host.appendChild(graphLegend(series));
   const readout=node('button','trace-readout','');readout.type='button';readout.hidden=true;host.appendChild(readout);
   // The whole plot is the target: the nearest traceroute in time is picked, since points are small under a finger.
   const pick=event=>{
@@ -103,7 +101,7 @@ function traceGraph(rows,title,unit,series,{whole=false,signal=false,empty='No a
     const row=plotted.reduce((best,r)=>Math.abs(x(r.time)-px)<Math.abs(x(best.time)-px)?r:best);
     mark.setAttribute('x1',x(row.time));mark.setAttribute('x2',x(row.time));mark.setAttribute('visibility','visible');
     readout.hidden=false;
-    readout.textContent=signalDate(row.time)+' · '+series.map(s=>(s.label?s.label+': ':'')+(Number.isFinite(s.value(row))?Number(s.value(row).toFixed(1))+unit:'—')).join(' · ');
+    readout.textContent=signalDate(row.time)+' · '+series.filter(s=>!compare||Number.isFinite(s.value(row))).map(s=>(s.label?s.label+': ':'')+(Number.isFinite(s.value(row))?Number(s.value(row).toFixed(1))+unit:'—')).join(' · ');
     readout.onclick=()=>{const item=document.getElementById('trace-record-'+row.id);if(item){item.open=true;item.scrollIntoView({block:'nearest'});}};
   };
   svg.onclick=pick;svg.onpointermove=event=>{if(event.pointerType==='mouse')pick(event);};
@@ -114,11 +112,16 @@ function renderTraceHistory() {
   const oldScroll=card.scrollTop,opened=new Set([...card.querySelectorAll('details[open]')].map(d=>d.id));clear(card);
   const reload=()=>{view.message='';view.data=null;loadTraceHistory();};
   const sources=(view.sources||[]).slice(),same=s=>s.radio===view.radio&&s.device===view.device&&s.peer===view.peer;
-  if(view.radio&&!sources.some(same))sources.unshift({radio:view.radio,device:view.device,peer:view.peer,name:view.name||view.peer,deviceName:view.device});
+  if(view.device&&!sources.some(same))sources.unshift({radio:view.radio,device:view.device,peer:view.peer,name:view.name||view.peer,deviceName:view.device});
   const live=Object.values(state?.devices||[]).find(d=>d.radio===view.radio&&d.id===view.device);
-  const current=view.radio?sources.find(same):null,name=view.name||current?.name;
-  card.appendChild(node('h2','',tr('Traceroute history')+(current?' · '+name:'')));
-  if(current)card.appendChild(node('p','help',tr('Your radio: ')+view.radio.toUpperCase()+' · '+(live?.name||current.deviceName)));
+  // The own radios with traceroutes of this node, for a view opened from the node.
+  const own=view.home?sources.filter(s=>s.radio===view.radio&&s.peer===view.peer).map(s=>({id:s.device,name:s.deviceName})):[];
+  if(view.home&&!own.some(r=>r.id===view.home))own.push({id:view.home,name:Object.values(state?.devices||[]).find(d=>d.radio===view.radio&&d.id===view.home)?.name||view.home});
+  const series=radioSeries(own.sort((a,b)=>a.name.localeCompare(b.name)||a.id.localeCompare(b.id))),all=!!view.home&&!view.device;
+  const current=view.device?sources.find(same):null,name=view.name||current?.name;
+  card.appendChild(node('h2','',tr('Traceroute history')+(view.radio?' · '+name:'')));
+  if(view.home)radioChoice(card,series,view.device,device=>{view.device=device;reload();});
+  else if(current)card.appendChild(node('p','help',tr('Your radio: ')+view.radio.toUpperCase()+' · '+(live?.name||current.deviceName)));
 
   const tools=node('div','signal-tools');
   const which=node('select','form-input');which.setAttribute('aria-label',tr('Node'));
@@ -129,7 +132,7 @@ function renderTraceHistory() {
   const period=node('select','form-input');period.setAttribute('aria-label',tr('Traceroute history period'));
   for(const [value,label] of [['0','All dates'],['24','Last 24 hours'],['168','Last 7 days'],['720','Last 30 days'],['dates','Choose dates']]){const o=node('option','',tr(label));o.value=value;period.appendChild(o);}
   period.value=view.period;period.onchange=()=>{view.period=period.value;reload();};
-  tools.append(which,period);card.appendChild(tools);
+  if(!view.home)tools.append(which);tools.append(period);card.appendChild(tools);
   if(view.period==='dates'){
     const dates=node('div','signal-tools');
     for(const [field,label] of [['from','From date'],['to','Through date']]){
@@ -148,6 +151,7 @@ function renderTraceHistory() {
     if(mt){request.dataset.mtTraceroute=label;request.dataset.traceUnavailable=String(!ready);updateTracerouteButton(request);}else request.disabled=!ready;
     if(!live)card.appendChild(node('p','help',tr('Connect this radio to send a new one.')));
   }
+  if(all)card.appendChild(node('p','help',tr('Choose one of your radios to send a new request.')));
   if(data){
     const rows=data.rows,answered=rows.filter(r=>traceHops(r,false)!==null);
     if(current&&rows.length){
@@ -160,12 +164,26 @@ function renderTraceHistory() {
       card.append(node('p','help',tr('Tap a graph to read a traceroute. Hops are the relays in between; 0 is direct.')),
         node('p','help',tr('With relays in between, SNR and RSSI are those of the last relay before each end, not of the other node directly.')+(view.radio==='mc'?' '+tr('Path Discovery does not report how they heard us.'):'')));
     }
+    if(all&&rows.length){
+      // One graph per value with a line for each radio.
+      const lines=value=>series.map(s=>({...s,value:r=>r.device===s.id?value(r):null})),graph=(title,unit,value,options)=>traceGraph(rows,title,unit,lines(value),{compare:true,...options});
+      const noSnr={signal:true,empty:'No SNR reported in this period.'};
+      card.append(
+        graph(tr('Hops')+' · '+tr('Out'),'',r=>traceHops(r,false),{whole:true}),
+        graph(tr('Hops')+' · '+tr('Back'),'',r=>traceHops(r,true),{whole:true}),
+        graph(tr('Round trip (seconds)'),' s',r=>traceHops(r,false)===null||!Number.isFinite(r.ms)?null:r.ms/1000),
+        graph('SNR · '+tr('We heard them'),' dB',r=>traceEnds(r).heard.snr,noSnr),
+        graph('SNR · '+tr('They heard us'),' dB',r=>traceEnds(r).heardUs.snr,noSnr),
+        graph('RSSI · '+tr('We heard them'),' dBm',r=>traceEnds(r).heard.rssi,{signal:true,empty:'No RSSI saved in this period. It is saved for new traceroutes.'}));
+      card.append(node('p','help',tr('Tap a graph to read a traceroute. Hops are the relays in between; 0 is direct.')),
+        node('p','help',tr('With relays in between, SNR and RSSI are those of the last relay before each end, not of the other node directly.')+(view.radio==='mc'?' '+tr('Path Discovery does not report how they heard us.'):'')));
+    }
     card.appendChild(node('h3','',tr('Saved traceroutes')));
     if(rows.length)card.appendChild(node('p','help',trTemplate('Answered: ${answered} of ${count}',[answered.length,rows.length])));
     else card.appendChild(node('p','help',tr('No saved traceroutes in this period.')));
     for(const r of rows){
       const item=node('details','signal-record trace-record'+(traceHops(r,false)===null?' trace-failed':''));item.id='trace-record-'+r.id;item.open=opened.has(item.id);
-      const head=node('summary');head.append(node('strong','',signalDate(r.time)+(current?'':' · '+r.radio.toUpperCase()+' · '+r.name)),node('span','',traceSummary(r)));item.appendChild(head);
+      const head=node('summary');head.append(node('strong','',signalDate(r.time)+(current?'':all?' · '+ownRadioLabel(series,r.device):' · '+r.radio.toUpperCase()+' · '+r.name)),node('span','',traceSummary(r)));item.appendChild(head);
       // Routes are built when opened, so a long history stays light.
       const fill=()=>{
         if(!item.open||item.dataset.filled)return;item.dataset.filled='1';
@@ -178,8 +196,8 @@ function renderTraceHistory() {
     if(data.total>rows.length)card.appendChild(node('p','help',trTemplate('Showing the newest ${shown} of ${count}. Choose dates to see older ones.',[rows.length,data.total])));
     if(data.total){
       card.appendChild(node('h3','',tr('Delete saved traceroutes')));
-      card.appendChild(node('p','help',tr('Deletes the traceroutes of the node and period chosen at the top. Use Choose dates to delete by date.')));
-      dialogAction(card,trTemplate(data.total===1?'Delete ${count} traceroute':'Delete ${count} traceroutes',[data.total]),()=>confirmTraceDelete(card,data,current?name:tr('All nodes')));
+      card.appendChild(node('p','help',tr('Deletes the traceroutes of the node and period chosen at the top. Use Choose dates to delete by date.')+(view.home?' '+tr(all?'The traceroutes of all your radios are included.':'Only the chosen radio is included.'):'')));
+      dialogAction(card,trTemplate(data.total===1?'Delete ${count} traceroute':'Delete ${count} traceroutes',[data.total]),()=>confirmTraceDelete(card,data,all?name+' · '+tr('All my radios'):current?name:tr('All nodes')));
     }
   }
   card.appendChild(node('p','help',tr('Stored on this phone: newest 1,000 traceroutes per radio and node. Not included in App Backup.')));
@@ -190,7 +208,7 @@ function confirmTraceDelete(card,data,name) {
   if(card.querySelector('.signal-clear-confirm'))return;
   const view=traceView,day=value=>new Date(value+'T12:00:00').toLocaleDateString(undefined,{year:'numeric',month:'2-digit',day:'2-digit'});
   const period=view.period==='dates'&&(view.from||view.to)?[view.from&&tr('From date')+' '+day(view.from),view.to&&tr('Through date')+' '+day(view.to)].filter(Boolean).join(' · '):
-    view.period==='dates'?tr('All dates'):card.querySelectorAll('select')[1].selectedOptions[0].textContent;
+    view.period==='dates'?tr('All dates'):card.querySelector('.signal-tools select:last-of-type').selectedOptions[0].textContent;
   const confirm=node('div','signal-clear-confirm');
   confirm.appendChild(node('p','',trTemplate(data.total===1?'Delete ${count} traceroute from this phone? This cannot be undone.':'Delete ${count} traceroutes from this phone? This cannot be undone.',[data.total])));
   confirm.appendChild(node('strong','',name+' · '+period));

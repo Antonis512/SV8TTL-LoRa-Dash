@@ -806,8 +806,8 @@ function nodeDetails(radio, entry) {
   if(mapButton.disabled)mapButton.title=tr('Position unavailable');
   if(radioType(radio)==='mt'){
     const reports=node('div','node-actions node-report-actions');
-    nodeButton(reports,tr('Signal report'),'',radio,entry,()=>openSignalHistory(state[radio].key,entry.id));
-    nodeButton(reports,tr('Statistics'),'',radio,entry,()=>openSignalHistory(state[radio].key,entry.id,true));
+    nodeButton(reports,tr('Signal report'),'',radio,entry,()=>openSignalHistory(state[radio].ownId,entry.id));
+    nodeButton(reports,tr('Statistics'),'',radio,entry,()=>openSignalHistory(state[radio].ownId,entry.id,true));
     // Kept outside the connected-only actions so the saved ping log opens without the radio.
     if(entry.id!==state[radio].ownId)nodeButton(reports,tr('MT Ping'),'',radio,entry,()=>openMtPing(state[radio].key,entry.id,state[radio].ownId));
     details.appendChild(reports);

@@ -417,6 +417,12 @@ final class ChatStore extends SQLiteOpenHelper {
         }
         return rows;
     }
+    /** The user's own Meshtastic radios that have saved readings of this node. */
+    List<String> signalReceivers(String peer) {
+        List<String> ids=new ArrayList<>();
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT DISTINCT node_id FROM signal_history WHERE peer=? AND node_id NOT LIKE 'mc:%'",new String[]{peer})) {while(c.moveToNext())ids.add(c.getString(0));}
+        return ids;
+    }
     Map<String,org.json.JSONObject> latestSignals(String ownId) {
         Map<String,org.json.JSONObject> rows=new java.util.HashMap<>();
         try(Cursor c=getReadableDatabase().rawQuery("SELECT peer,body FROM signal_history WHERE id IN (SELECT MAX(id) FROM signal_history WHERE node_id=? GROUP BY peer)",new String[]{ownId})) {
@@ -456,18 +462,21 @@ final class ChatStore extends SQLiteOpenHelper {
             db.setTransactionSuccessful();
         } finally {db.endTransaction();}
     }
-    /** An empty radio selects every saved node. */
-    private static String traceFilter(String radio) {return radio.isEmpty()?"time BETWEEN ? AND ?":"time BETWEEN ? AND ? AND radio=? AND node_id=? AND peer=?";}
+    /** An empty radio selects every saved node; an empty nodeId selects one node as traced by all of the user's radios. */
+    private static String traceFilter(String radio,String nodeId) {
+        return "time BETWEEN ? AND ?"+(radio.isEmpty()?"":" AND radio=? AND peer=?"+(nodeId.isEmpty()?"":" AND node_id=?"));
+    }
     private static String[] traceArgs(String radio,String nodeId,String peer,long start,long end) {
-        return radio.isEmpty()?new String[]{Long.toString(start),Long.toString(end)}:new String[]{Long.toString(start),Long.toString(end),radio,nodeId,peer};
+        String from=Long.toString(start),to=Long.toString(end);
+        return radio.isEmpty()?new String[]{from,to}:nodeId.isEmpty()?new String[]{from,to,radio,peer}:new String[]{from,to,radio,peer,nodeId};
     }
     int traceCount(String radio,String nodeId,String peer,long start,long end) {
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT COUNT(*) FROM trace_history WHERE "+traceFilter(radio),traceArgs(radio,nodeId,peer,start,end))){return c.moveToFirst()?c.getInt(0):0;}
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT COUNT(*) FROM trace_history WHERE "+traceFilter(radio,nodeId),traceArgs(radio,nodeId,peer,start,end))){return c.moveToFirst()?c.getInt(0):0;}
     }
     /** Newest first, at most TRACE_PAGE rows. */
     org.json.JSONArray traces(String radio,String nodeId,String peer,long start,long end) {
         org.json.JSONArray rows=new org.json.JSONArray();
-        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,radio,node_id,peer,time,body FROM trace_history WHERE "+traceFilter(radio)+" ORDER BY time DESC,id DESC LIMIT "+TRACE_PAGE,traceArgs(radio,nodeId,peer,start,end))) {
+        try(Cursor c=getReadableDatabase().rawQuery("SELECT id,radio,node_id,peer,time,body FROM trace_history WHERE "+traceFilter(radio,nodeId)+" ORDER BY time DESC,id DESC LIMIT "+TRACE_PAGE,traceArgs(radio,nodeId,peer,start,end))) {
             while(c.moveToNext())try{rows.put(new org.json.JSONObject(c.getString(5)).put("id",c.getLong(0)).put("radio",c.getString(1)).put("device",c.getString(2)).put("peer",c.getString(3)).put("time",c.getLong(4)));}
             catch(org.json.JSONException ignored){}
         }
@@ -487,7 +496,7 @@ final class ChatStore extends SQLiteOpenHelper {
         return rows;
     }
     int deleteTraces(String radio,String nodeId,String peer,long start,long end) {
-        return getWritableDatabase().delete("trace_history",traceFilter(radio),traceArgs(radio,nodeId,peer,start,end));
+        return getWritableDatabase().delete("trace_history",traceFilter(radio,nodeId),traceArgs(radio,nodeId,peer,start,end));
     }
     int deleteTrace(long id) {return getWritableDatabase().delete("trace_history","id=?",new String[]{Long.toString(id)});}
     void pendingSettings(String json) {ContentValues v=new ContentValues();v.put("id",1);v.put("body",json);getWritableDatabase().insertWithOnConflict("pending_backup_settings",null,v,SQLiteDatabase.CONFLICT_REPLACE);}

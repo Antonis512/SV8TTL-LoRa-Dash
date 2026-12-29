@@ -1,7 +1,7 @@
 # SV8TTL LoRa Dash
 
 **Beta · User manual**  
-Current source manual · 26 December 2026 · application version **0.11.12 (96)**
+Current source manual · 29 December 2026 · application version **0.11.13 (97)**
 
 Language: **English** · [Ελληνικά](USER-MANUAL-el.md)
 
@@ -14,6 +14,17 @@ SV8TTL LoRa Dash is a standalone Android app for connecting to MeshCore and Mesh
 This is an independent Android adaptation based on OverMesh Lite, incorporating original OverMesh assets. It is not an official OverMesh release. Credits and notices are available in **Config → About** and [LICENSE](LICENSE).
 
 The pictures show the app interface rendered at phone size with fictional names, IDs, messages and readings. Physical radio and phone checks are tracked in [PHONE-TESTS.md](PHONE-TESTS.md).
+
+## Changes in 0.11.13
+
+29 December 2026. Full list: [release notes](docs/notes/BUILD-0.11.13.md).
+
+- **@ mentions**: type **@** in the message box to pick a node to mention. Received mentions show the node's name; tap one to open the node's actions.
+- **Reply with MECP**: tap a received MECP message and choose **Reply with MECP** to answer with a Response code.
+- **MECP**: messages with extra spaces between codes now get their map pin and ATAK copy.
+- **Meshtastic connection**: the app tells the radio every 30 seconds that the phone is still there, so radios that close idle connections keep them open. It does not help with a weak Bluetooth signal or range.
+- **Node histories**: Signal report, Statistics, MT Ping and Traceroute history from a node can show one or all of your radios. See [One or all of your radios](#one-or-all-of-your-radios). The MT Ping log also opens while the radio is disconnected.
+- **Request timeouts**: new defaults, 15 s for MT Ping and 45 s for the others; MT Ping and MC Ping are now separate.
 
 ## Changes in 0.11.12
 

@@ -1387,6 +1387,8 @@ public final class MainActivity extends Activity {
                 @Override public void run() {
                     if(generation!=activeGeneration||!connected||protocol==null) return;
                     if(radioCopyUi!=null&&radioCopyUi.busy(RadioSession.this)){main.postDelayed(this,250);return;}
+                    // Not tracked: it must never be taken for a message being sent. Independent of poll(), which waits during settings changes.
+                    byte[] alive=protocol.heartbeat();if(alive!=null)send(alive);
                     byte[] next=protocol.poll(RadioSession.this);
                     if(next!=null) sendTracked(next);
                     else if(!pumpFavorites(RadioSession.this)&&!pumpNodeCopies(RadioSession.this)&&!pumpRadioCleanup(RadioSession.this)&&protocol instanceof MeshCoreProtocol){

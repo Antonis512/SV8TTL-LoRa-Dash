@@ -77,12 +77,18 @@ function mecpMarkView(item){
 }
 // "CALLSIGN: MECP/…" as ATAK chat arrives over Meshtastic.
 const MECP_NAMED=/^([^:\n]{1,40}): (MECP\/[\s\S]*)$/;
+// A chat message as {message, named}, or null when the text is not MECP.
+function mecpReceived(text){
+  if(typeof mecpDecode!=='function')return null;
+  const message=mecpDecode(text);if(message)return {message,named:''};
+  const m=MECP_NAMED.exec(text||''),inner=m&&mecpDecode(m[2]);
+  return inner?{message:inner,named:m[1]}:null;
+}
 // Chat bubble body for an MECP message; false when the text is not MECP.
 function appendMecpCard(body,identity){
-  if(typeof mecpDecode!=='function')return false;
-  let message=mecpDecode(identity.text),named='';
-  if(!message){const m=MECP_NAMED.exec(identity.text||'');if(m){message=mecpDecode(m[2]);named=m[1];}}
-  if(!message)return false;
+  const received=mecpReceived(identity.text);
+  if(!received)return false;
+  const {message,named}=received;
   const pack=mecpPack(),v=message.values;
   body.classList.add('mecp-card','mecp-severity-'+message.severity);
   const head=node('div','mecp-head');
@@ -96,7 +102,7 @@ function appendMecpCard(body,identity){
   if(v.reference)facts.push('#'+v.reference);
   if(v.gps)facts.push(v.gps.lat.toFixed(5)+', '+v.gps.lon.toFixed(5));
   if(facts.length)body.appendChild(node('div','mecp-facts',facts.join(' · ')));
-  if(message.freetext)body.appendChild(node('div','mecp-text','«'+message.freetext+'»'));
+  if(message.freetext)body.appendChild(node('div','mecp-text','«'+mentionPlain(message.freetext,'mc')+'»'));
   body.appendChild(node('div','mecp-raw',identity.text));
   if(v.gps){
     const view=node('button','',state?.memberConfig?.enabled?mtWord('viewLocation'):tr('View on map'));
@@ -108,20 +114,23 @@ function appendMecpCard(body,identity){
 }
 
 // The MECP window: severity, codes, people, position, time and a short text.
-let mecpTarget=null,mecpPosition=null,mecpPositionToken=0;
+let mecpTarget=null,mecpReply=null,mecpPosition=null,mecpPositionToken=0;
 const mecpSelected=new Set();
-function openMecpWindow(inputId){
-  mecpTarget=inputId;mecpSelected.clear();mecpPosition=null;
+// reply (from "Reply with MECP"): mention starts the short text, link is the Meshtastic message being answered.
+function openMecpWindow(inputId,reply=null){
+  mecpTarget=inputId;mecpReply=reply;mecpSelected.clear();mecpPosition=null;
   const pack=mecpPack();
   const severity=el('mecp-severity');clear(severity);
   for(const level of ['0','1','2','3']){const o=node('option','',pack.severities[level].label);o.value=level;severity.appendChild(o);}
   severity.value='3';
   const category=el('mecp-category');clear(category);
   for(const [letter,info] of Object.entries(pack.categories)){const o=node('option','',letter+' · '+info.name);o.value=letter;category.appendChild(o);}
+  if(reply&&pack.categories.R)category.value='R';
   el('mecp-pax').value='';el('mecp-time').checked=false;
   // Text already typed becomes the MECP short text.
   const typed=el(inputId)?.value.replace(/\s+/g,' ').trim()||'';
-  el('mecp-free').value=mecpDecode(typed)?'':typed.slice(0,160);
+  const mention=reply?.mention||'',free=mecpDecode(typed)?'':typed;
+  el('mecp-free').value=(free.startsWith(mention.trim())?free:mention+free).slice(0,160);
   renderMecpCodes();renderMecpPosition();renderMecpPreview();renderMecpSource();
   openSettingsWindow('mecp');
 }
@@ -174,6 +183,7 @@ function insertMecpMessage(){
   const message=mecpFormMessage();if(!message||!message.fits||!mecpTarget)return;
   const input=el(mecpTarget);
   closeSettingsWindow('mecp');
+  if(mecpReply?.link){channelReply=mecpReply.link;renderReplyPreview();}
   input.value=message.text;input.setSelectionRange(input.value.length,input.value.length);input.focus();
   // The member-mode box keeps its fixed size; the chat composers grow with the text.
   input.dispatchEvent(new Event('input',{bubbles:true}));if(input.id!=='member-input')resizeComposer(input);

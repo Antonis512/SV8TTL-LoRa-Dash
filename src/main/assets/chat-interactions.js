@@ -143,17 +143,18 @@ function bindMessageActions(bubble,radio,message,where) {
     showMessageMenu(radio,message,where);
   });
 }
-function replyToMessage(radio,message,where) {
+// With mecp the answer is written in the MECP window; the message box changes only when that puts its message there.
+function replyToMessage(radio,message,where,mecp=false) {
   const identity=messageIdentity(radio,message);
   el('dm-context').hidden=true;
   if(where.peer) selectDmPeer(radio,where.peer);
   else selectChannel(radio,where.channel);
   const input=el(dmMode?'dm-input':'chat-input');
-  if(radioType(radio)==='mc'&&!where.peer) input.value='@['+identity.name.replace(/[\[\]]/g,'')+'] '+input.value;
-  if(radioType(radio)==='mt'&&!where.peer) {
-    channelReply={key:state[radio].key,channel:where.channel,packetId:message.packetId||0,name:identity.name,text:identity.text};
-    renderReplyPreview();
-  }
+  const mention=radioType(radio)==='mc'&&!where.peer?'@['+identity.name.replace(/[\[\]]/g,'')+'] ':'';
+  const link=radioType(radio)==='mt'&&!where.peer?{key:state[radio].key,channel:where.channel,packetId:message.packetId||0,name:identity.name,text:identity.text}:null;
+  if(mecp) {openMecpWindow(input.id,{mention,link});return;}
+  input.value=mention+input.value;
+  if(link) {channelReply=link;renderReplyPreview();}
   input.focus(); resizeComposer(input);
 }
 function showReplyPrompt(radio,message,where) {
@@ -200,6 +201,7 @@ function showMessageMenu(radio,message,where) {
   });
   dialogAction(card,tr('Add to Message Templates'),()=>{el('dm-context').hidden=true;openMessageTemplateEditor(identity.text);});
   if(!message.own) dialogAction(card,tr('Reply'),()=>replyToMessage(radio,message,where));
+  if(!message.own&&mecpReceived(identity.text)) dialogAction(card,tr('Reply with MECP'),()=>replyToMessage(radio,message,where,true));
   if(radioType(radio)==='mc'&&message.own&&!where.peer) dialogAction(card,tr('Heard Repeats'),()=>showMessagePath(message,true,radio));
   if(radioType(radio)==='mc'&&!message.own) dialogAction(card,tr('View Message Paths'),()=>showMessagePath(message,false,radio));
   if(identity.id&&!where.peer) dialogAction(card,tr('Direct message'),()=>{el('dm-context').hidden=true;selectDmPeer(radio,identity.id);});

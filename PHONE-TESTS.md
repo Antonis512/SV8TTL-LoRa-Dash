@@ -411,3 +411,9 @@ Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQual
 2. MC channel: the same. The other phone shows an MECP card with **@name** of the person you answered.
 3. DM, on both networks: the answer goes to that person.
 4. An ordinary message has only **Reply**. Closing the MECP window without a message leaves the message box as it was.
+
+## Meshtastic "phone is still here" signal — 29 December 2026
+
+1. Connect the MT radio that kept disconnecting by Bluetooth, and leave it alone for at least 30 minutes (longer than it used to last), with the screen on and then locked. It stays connected.
+2. **Config → Export debug log**: with the app open, the MT radio has a short **TX** line about every 30 seconds, each followed by **success=true**.
+3. Messages sent during this time get their delivery ticks as usual.

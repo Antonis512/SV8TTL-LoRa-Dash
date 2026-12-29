@@ -132,6 +132,8 @@ interface RadioProtocol {
     default void contactAdded(NodeContact contact,boolean listed,Events events){}
     default byte[] addChannel(String name,String mode,String secret){return channelAdmin().start(name,mode,secret);}
     default byte[] nextCommand() { return null; }
+    /** The "phone is still here" signal when it is due, otherwise null. It stays between phone and radio: nothing is sent over LoRa. */
+    default byte[] heartbeat() { return null; }
 }
 
 final class MeshtasticProtocol implements RadioProtocol {
@@ -224,7 +226,21 @@ final class MeshtasticProtocol implements RadioProtocol {
     @Override public ChannelAdmin channelAdmin(){return channelAdmin;}
     @Override public byte[] nextCommand(){if(connectivityAdmin.blocked())return connectivityAdmin.next();if(loraAdmin.blocked())return loraAdmin.next();byte[] next=favoriteAdmin.next();return next!=null?next:channelAdmin.next();}
     MeshtasticProtocol(java.util.function.LongSupplier clock) { this.clock=clock;channelAdmin=new ChannelAdmin(false,clock);favoriteAdmin=new FavoriteAdmin(false,clock);loraAdmin=new LoRaSettingsAdmin(false,clock);connectivityAdmin=new ConnectivityAdmin(false,clock); }
-    @Override public void cancelAll() { configuring=false;configNonce=0;configStage=0;timePending=false;channelAdmin.reset();favoriteAdmin.reset();loraAdmin.reset();connectivityAdmin.reset(); }
+    // Like the official app: once the radio has loaded, every 30 s on Bluetooth, Wi-Fi and USB. Without it some radios
+    // treat the phone as gone: ESP32 with power saving turns Bluetooth off, and Wi-Fi closes after 15 minutes (2.7.21+).
+    static final long HEARTBEAT_MS=30000;
+    private long heartbeatAt=-1;
+    // Radios drop a Bluetooth write identical to the previous one, so each signal has its own number.
+    // Firmware reads 1 as "broadcast my node info over LoRa", so the numbers start at 2.
+    private int heartbeatNonce=2;
+    @Override public byte[] heartbeat() {
+        long now=clock.getAsLong();
+        if(heartbeatAt<0||now<heartbeatAt)return null;
+        heartbeatAt=now+HEARTBEAT_MS;
+        int nonce=heartbeatNonce;heartbeatNonce=nonce==Integer.MAX_VALUE?2:nonce+1;
+        return new ProtoWire.Writer().bytes(7,new ProtoWire.Writer().varint(1,nonce).build()).build();
+    }
+    @Override public void cancelAll() { heartbeatAt=-1;configuring=false;configNonce=0;configStage=0;timePending=false;channelAdmin.reset();favoriteAdmin.reset();loraAdmin.reset();connectivityAdmin.reset(); }
     @Override public byte[] poll(Events events) {
         if(connectivityAdmin.blocked())return connectivityAdmin.poll(events);
         if(loraAdmin.blocked())return loraAdmin.poll(events);
@@ -479,6 +495,7 @@ final class MeshtasticProtocol implements RadioProtocol {
                         events.loadingProgress("Loading nodes",configNodes,configChannels);
                     } else if(configuring&&completed==configNonce&&configStage==4) {
                         configuring=false;configNonce=0;configStage=0;timePending=true;
+                        heartbeatAt=clock.getAsLong()+HEARTBEAT_MS;
                         events.status("Meshtastic node list received; saving…");events.syncComplete();
                     }
                 }

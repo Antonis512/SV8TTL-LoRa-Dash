@@ -19,8 +19,22 @@ final class RadioCopyEngine {
     RadioCopyEngine(boolean mc,String id,Consumer<byte[]> send,LongSupplier clock){this.mc=mc;this.id=id;this.send=send;this.clock=clock;}
     boolean active(){return result!=null;}
     String progress(){return current==null?"Reading radio…":current.label;}
+    /** About how many nodes the radio holds, for the percentage while its list is read. */
+    int expected;
+    private Step list;private double finished;private int shown;
+    /** Reading the node list is one step with many answers, so it counts for more than one. */
+    private double weight(Step step){return step==list?Math.max(4,expected/4.0):1;}
+    /** How much of this read or write is done, 0 to 99; never goes back. -1 when nothing is running. */
+    int percent(){
+        if(!active())return -1;
+        double left=0,part=0;for(Step step:steps)left+=weight(step);
+        if(current!=null){left+=weight(current);if(current==list&&expected>0)part=weight(list)*Math.min(1,snapshot.retained.size()/(double)expected);}
+        if(finished+left>0)shown=Math.max(shown,(int)Math.min(99,100*(finished+part)/(finished+left)));
+        return shown;
+    }
     private void add(String label,Supplier<byte[]> request,Reply reply){steps.add(new Step(label,request,reply));}
     private void advance(){
+        if(current!=null)finished+=weight(current);
         current=steps.poll();if(current==null){finish("");return;}
         deadline=clock.getAsLong()+30000;started=clock.getAsLong();lastFrame=current.request.get();send.accept(lastFrame);
     }
@@ -74,7 +88,7 @@ final class RadioCopyEngine {
     }
     private void addContacts(){
         if(mc)add("Reading contacts…",()->new byte[]{4},p->{
-            if(type(p)==2){snapshot.contacts.clear();snapshot.retained.clear();return false;}
+            if(type(p)==2){snapshot.contacts.clear();snapshot.retained.clear();if(p.length>=5)expected=(p[1]&255)|(p[2]&255)<<8;return false;}
             if(type(p)==3){byte[] c=RadioCopyData.mcContact(p);String key=RadioCopyData.hex(c,1,32);snapshot.contacts.put(key,c);snapshot.retained.put(key,RadioCopyData.mcMark(p));deadline=clock.getAsLong()+30000;}
             return type(p)==4;
         });
@@ -82,6 +96,7 @@ final class RadioCopyEngine {
             ProtoWire.Reader r=new ProtoWire.Reader(p);boolean done=false;
             while(r.next()){if(r.field==4){byte[] node=r.bytes();long nodeNum=RadioCopyData.number(node,1);if(nodeNum!=0&&nodeNum!=0xffffffffL)snapshot.retained.put(String.format(Locale.ROOT,"!%08x",nodeNum),RadioCopyData.mtMark(node));byte[] c=RadioCopyData.mtContact(node);if(c!=null){String nodeId=String.format(Locale.ROOT,"!%08x",RadioCopyData.number(c,1));snapshot.contacts.put(nodeId,c);byte[] position=RadioCopyData.bytes(node,3);if(!contactsOnly&&nodeId.equals(id)&&RadioCopyData.pick(position,1,2).length>=10)snapshot.values.put("fixed",RadioCopyData.pick(position,1,2,3));}deadline=clock.getAsLong()+30000;}else if(r.field==7)done=r.number()==69421;else r.skip();}return done;
         });
+        list=steps.peekLast();
     }
     private static int type(byte[] p){return p.length==0?-1:p[0]&255;}
     private byte[] admin(byte[] body,boolean response,boolean write){

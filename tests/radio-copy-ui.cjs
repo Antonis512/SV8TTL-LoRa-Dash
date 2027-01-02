@@ -18,6 +18,13 @@ const path=require('node:path');
     const box=await button.boundingBox();assert(box.x>=0&&box.x+box.width<=viewport.width,'Copy control fits phone viewport');
    }
   }
+  // A send refused because Copy Radio uses the radio: the reason is shown, the text stays, and sending works again.
+  const refused=await page.evaluate(()=>{
+   switchTab('chat');el('chat-input').value='Typed text';pendingCompose={key:'mt1',peer:'',channel:0,text:'Typed text'};calls.length=0;
+   onRadioCopying('Base · 42%');
+   return {pendingCompose,text:el('chat-input').value,notice:calls.find(c=>c[0]==='showActionNotice')};
+  });
+  assert.deepEqual(refused,{pendingCompose:null,text:'Typed text',notice:['showActionNotice','Radio in use by Copy Radio','Base · 42%']});
   assert.deepEqual(errors,[]);console.log('Radio copy/transfer controls route correctly and fit portrait/landscape layouts');
  }finally{await browser.close();}
 })().catch(error=>{console.error(error);process.exit(1);});

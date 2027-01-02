@@ -159,12 +159,33 @@ final class RadioCopyData {
         for(String key:unstar())if(rest.contacts.containsKey(key)||actual.favorite(key))rest.retained.put(key,retained.get(key));
         return rest;
     }
+    /** Meshtastic 2.8 keeps about 25 bytes of a long name, 12 Greek letters, so a shortened name is still the same node. */
+    private static boolean sameUser(byte[] want,byte[] got){
+        Map<Integer,String> a=canonical(want),b=canonical(got);if(a.equals(b))return true;
+        a.remove(2);b.remove(2);return a.equals(b)&&shortened(text(want,2),text(got,2));
+    }
+    static boolean shortened(String want,String got){
+        if(want.getBytes(StandardCharsets.UTF_8).length<=24)return false;
+        String kept=got.replaceAll("[?\uFFFD]+$",""); // What the first 2.8 versions leave of a letter cut in the middle.
+        return kept.getBytes(StandardCharsets.UTF_8).length>=20&&want.startsWith(kept);
+    }
+    /** Why a contact of this plan is not accepted as copied. */
+    String problem(String key,RadioCopyData actual){
+        byte[] a=contacts.get(key),b=actual.contacts.get(key);
+        if(b==null)return actual.retained.containsKey(key)?"The radio holds no details for it.":"Not on the radio.";
+        if(!mc){
+            byte[] want=bytes(a,2),got=bytes(b,2);
+            if(!Arrays.equals(bytes(want,8),bytes(got,8)))return "Its public key differs.";
+            if(!text(want,2).equals(text(got,2))&&!shortened(text(want,2),text(got,2)))return "Its name differs.";
+        }
+        return "Its details differ.";
+    }
     List<String> differences(RadioCopyData actual){
         List<String> diff=new ArrayList<>();if(mc!=actual.mc||!id.equals(actual.id)){diff.add("Destination identity changed");return diff;}
         for(String key:values.keySet())if(!equal(mc,key,values.get(key),actual.values.get(key)))diff.add(key);
         for(String key:contacts.keySet()){
             byte[] a=contacts.get(key),b=actual.contacts.get(key);
-            boolean same=b!=null&&(mc?Arrays.equals(Arrays.copyOfRange(a,1,34),Arrays.copyOfRange(b,1,34))&&Arrays.equals(Arrays.copyOfRange(a,100,132),Arrays.copyOfRange(b,100,132)):canonical(bytes(a,2)).equals(canonical(bytes(b,2))));
+            boolean same=b!=null&&(mc?Arrays.equals(Arrays.copyOfRange(a,1,34),Arrays.copyOfRange(b,1,34))&&Arrays.equals(Arrays.copyOfRange(a,100,132),Arrays.copyOfRange(b,100,132)):sameUser(bytes(a,2),bytes(b,2)));
             if(!same)diff.add("Contact "+key);
         }
         for(String key:unstar())if(actual.favorite(key))diff.add("Star not removed: "+key);

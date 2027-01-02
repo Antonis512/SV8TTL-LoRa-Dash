@@ -442,3 +442,14 @@ Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQual
 6. MC radio on a busy channel for an hour: **Copy Radio** and **Radio Wi-Fi / Bluetooth** open without reconnecting.
 7. **Copy Radio** (with **Include missing nodes / contacts**) and **Transfer nodes / contacts**: **Which nodes / contacts?** shows both counts. **Only favorites** lists just the source's favorites, all ticked; after the copy only those were added. A backup saved before 0.11.14 explains why it offers only **All nodes**.
 8. The same windows in Greek on a small screen: all buttons can be read in full.
+
+## Copy Radio in the background — 2 January 2027
+
+1. Two MT radios (and the same with two MC radios): **Transfer nodes / contacts** with many nodes → **Copy**. The window shows a bar, a percentage that only goes up, and **Step 1 / 3**, **2 / 3**, **3 / 3**. **Continue in background** closes it; **Config → Copy Radio** shows it again, further on.
+2. During the copy, send a channel message and a DM from a third radio, or from the source after it has been read: both go out, and received messages still appear for all radios.
+3. On the radio being copied to, try a channel message, a DM, a reaction, an advert or traceroute, and a favorite: each time **Radio in use by Copy Radio** says why, and a typed message is still in its box.
+4. Start a long copy, press Home and turn the screen off. The app's notification shows the percentage. When the copy ends a notification says so; tapping it opens the app with the result.
+5. During a copy press **Disconnect** for that radio, **Disconnect All** and the app's **×**: each asks first. **Keep copying** changes nothing.
+6. A persistent message on the radio being copied to shows **Waiting for Copy Radio to finish on this radio** and is not stopped.
+7. The same windows in Greek on a small screen: all text and buttons can be read in full.
+8. MT destination on firmware 2.8, copying nodes with long names (more than 12 Greek letters): **Copy verified**; the names are shorter on that radio. If a copy is not verified, each line names the node and says what differs.

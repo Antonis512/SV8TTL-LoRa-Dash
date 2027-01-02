@@ -14,6 +14,18 @@ final class MessageNotifications {
         channel.setSound(null,null);
         context.getSystemService(NotificationManager.class).createNotificationChannel(channel);
     }
+    private static final String COPY="radio_copy";
+    /** Copy Radio has finished or asks something while the app is not on the screen. */
+    static void showCopy(Context context,String title,String text) {
+        NotificationManager manager=context.getSystemService(NotificationManager.class);
+        manager.createNotificationChannel(new NotificationChannel(COPY,AppLanguage.text(context,"Copy Radio"),NotificationManager.IMPORTANCE_DEFAULT));
+        Intent open=new Intent(context,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent pending=PendingIntent.getActivity(context,205,open,PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
+        Notification alert=new Notification.Builder(context,COPY).setSmallIcon(R.drawable.ic_radio).setContentTitle(title).setContentText(text)
+                .setStyle(new Notification.BigTextStyle().bigText(text)).setContentIntent(pending).setAutoCancel(true).setCategory(Notification.CATEGORY_STATUS).build();
+        try{manager.notify(205,alert);}catch(SecurityException denied){}
+    }
+    static void cancelCopy(Context context) {context.getSystemService(NotificationManager.class).cancel(205);}
     private static final String NEW_NODES="mt_new_nodes";
     static void showNewNode(Context context,String device,String id,String name) {
         NotificationManager manager=context.getSystemService(NotificationManager.class);

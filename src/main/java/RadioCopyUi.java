@@ -31,26 +31,27 @@ final class RadioCopyUi {
     void open(boolean contactsOnly){
         try{host.checkAccess();if(activeRadio!=null)throw new IllegalArgumentException("Wait for the current radio operation.");}
         catch(Exception e){message("Radio copy",e.getMessage());return;}
-        String[] options={tr("Read a connected source"),tr("Use a saved radio backup"),tr("Verify last copy"),tr("Manage saved radio backups")};
+        String[] options={tr("Copy from a connected radio"),tr("Copy from a saved radio backup"),tr("Verify last copy"),tr("Manage saved radio backups")};
         dialog(contactsOnly?"Transfer nodes / contacts":"Copy Radio").setItems(options,(d,n)->{
-            if(n==0)chooseRadio(null,r->read(r,contactsOnly,s->{try{save(s,"source");chooseDestination(s,contactsOnly,r.id());}catch(Exception e){message("Backup failed",e.getMessage());}}));
+            if(n==0)chooseRadio("Copy FROM which radio? (source)",null,"",r->read(r,contactsOnly,s->{try{save(s,"source");chooseDestination(s,contactsOnly,r.id());}catch(Exception e){message("Backup failed",e.getMessage());}}));
             else if(n==1)chooseSaved(false,s->chooseDestination(s,contactsOnly,""));
-            else if(n==2)chooseRadio(null,this::verifySaved);
+            else if(n==2)chooseRadio("Verify which radio? (destination)",null,"",this::verifySaved);
             else chooseSaved(true,s->{});
         }).setNegativeButton(tr("Cancel"),null).show();
     }
-    private void chooseRadio(Boolean mc,Consumer<Radio> action){
+    // liveSource marks the radio already chosen as the source, so the two lists cannot be mixed up.
+    private void chooseRadio(String title,Boolean mc,String liveSource,Consumer<Radio> action){
         List<Radio> radios=new ArrayList<>();for(Radio r:host.radios())if(r.valid()&&(mc==null||r.mc()==mc))radios.add(r);
         if(radios.isEmpty()){message("Radio copy","Connect a radio and wait for loading to finish.");return;}
-        String[] labels=new String[radios.size()];for(int i=0;i<labels.length;i++){Radio r=radios.get(i);labels[i]=r.name()+" · "+(r.mc()?"MC":"MT")+" · "+r.id();}
-        dialog("Choose radio").setItems(labels,(d,n)->{try{host.checkAccess();radios.get(n).check();action.accept(radios.get(n));}catch(Exception e){message("Radio copy",e.getMessage());}}).setNegativeButton(tr("Cancel"),null).show();
+        String[] labels=new String[radios.size()];for(int i=0;i<labels.length;i++){Radio r=radios.get(i);labels[i]=r.name()+" · "+(r.mc()?"MC":"MT")+" · "+r.id()+(r.id().equals(liveSource)?" · "+tr("Source"):"");}
+        dialog(title).setItems(labels,(d,n)->{try{host.checkAccess();radios.get(n).check();action.accept(radios.get(n));}catch(Exception e){message("Radio copy",e.getMessage());}}).setNegativeButton(tr("Cancel"),null).show();
     }
     void importContact(NodeContact contact){
         try{host.checkAccess();if(isBusy())throw new IllegalArgumentException("Wait for the current radio operation.");}
         catch(Exception e){message("Import node",e.getMessage());return;}
         boolean compatible=false;for(Radio r:host.radios())if(r.valid()&&r.mc()==contact.mc)compatible=true;
         if(!compatible){message("Import node",contact.mc?"This is a MeshCore contact. Connect a MeshCore radio first.":"This is a Meshtastic contact. Connect a Meshtastic radio first.");return;}
-        chooseRadio(contact.mc,destination->read(destination,true,before->{
+        chooseRadio("Choose radio",contact.mc,"",destination->read(destination,true,before->{
             if(before.contacts.containsKey(contact.id)||before.retained.containsKey(contact.id)||before.id.equals(contact.id)){
                 message("Import node","This node already exists on the destination radio. No changes were made.");return;
             }
@@ -71,7 +72,7 @@ final class RadioCopyUi {
         }));
     }
     private void chooseDestination(RadioCopyData source,boolean contactsOnly,String liveSource){
-        chooseRadio(source.mc,destination->{
+        chooseRadio("Copy TO which radio? (destination)",source.mc,liveSource,destination->{
             if(destination.id().equals(liveSource)){message("Choose destination","Choose a different destination radio. Saved backups can also be restored to their original radio.");return;}
             read(destination,contactsOnly,before->{
                 List<String> categories=contactsOnly?new ArrayList<>():source.categories(before);
@@ -174,7 +175,7 @@ final class RadioCopyUi {
         File[] files=directory.listFiles((d,n)->n.endsWith(".rcp")&&!n.startsWith("pending-"));if(files==null||files.length==0){message("Radio backups","No saved radio backups yet.");return;}
         Arrays.sort(files,Comparator.comparingLong(File::lastModified).reversed());List<RadioCopyData> snapshots=new ArrayList<>();List<File> valid=new ArrayList<>();List<String> labels=new ArrayList<>();
         for(File f:files)try{RadioCopyData s=RadioCopyData.load(f);snapshots.add(s);valid.add(f);labels.add((f.getName().startsWith("backup-")?tr("Destination backup"):tr("Source"))+" · "+s.name+" · "+new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm",Locale.getDefault()).format(new Date(s.saved)));}catch(IOException ignored){}
-        dialog(delete?"Manage saved radio backups":"Use a saved radio backup").setItems(labels.toArray(new String[0]),(d,n)->{
+        dialog(delete?"Manage saved radio backups":"Copy FROM which backup? (source)").setItems(labels.toArray(new String[0]),(d,n)->{
             if(delete)dialog("Delete radio backup?").setMessage(tr("This removes only the saved backup on this phone.")).setPositiveButton(tr("Delete"),(x,y)->{if(!valid.get(n).delete())message("Radio backups","Could not delete backup.");}).setNegativeButton(tr("Cancel"),null).show();
             else action.accept(snapshots.get(n));
         }).setNegativeButton(tr("Cancel"),null).show();

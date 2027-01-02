@@ -760,7 +760,7 @@ Only the selected local radio is configured. Passwords stay in native memory and
 
 ## Copy Radio and Transfer nodes / contacts (Beta 0.10.53)
 
-In Config, choose **Copy Radio** to read a connected source, or use a saved source/destination backup. Choose a destination of the same family. Both radios need not be connected at once: read the source, cancel the destination picker, connect the destination, then use the saved backup.
+In Config, choose **Copy Radio**, then **Copy from a connected radio** or **Copy from a saved radio backup**. The app asks two questions: **Copy FROM which radio? (source)** is the radio whose settings you want, and it is only read; **Copy TO which radio? (destination)** is the radio that will be changed. In the second list the radio you copy from is marked **Source**. Both must be of the same family. Both radios need not be connected at once: read the source, cancel the destination picker, connect the destination, then use the saved backup.
 
 Select the offered categories and optional missing contacts. Channels include keys and overwrite destination slots; extra reported destination slots are cleared. Hardware-dependent settings are offered only for matching reported hardware and firmware. A preview lists the categories and destination channel names before Copy. Fixed coordinates, Wi-Fi credentials and MQTT are separate, unchecked options. Identity, identity keys, device name, firmware, pairing records, hardware pins and calibration are preserved. Wi-Fi copying excludes static IP addresses and Ethernet.
 

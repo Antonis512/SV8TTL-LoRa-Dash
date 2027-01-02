@@ -69,7 +69,7 @@ final class RadioCopyUiAssertions {
         Set<String> imported=new HashSet<>();
         test.runOnMainSync(()->{ui=new RadioCopyUi(activity,new RadioCopyUi.Host(){public List<RadioCopyUi.Radio> radios(){return Arrays.asList(source,destination);}public void checkAccess(){}public void imported(String radio,Collection<String> ids){imported.addAll(ids);}},folder);ui.onDialog=d->visible=d;ui.open(false);});
         try{
-            click("Read a connected source");click("Test source");click("Test destination");
+            click("Copy from a connected radio");find("Copy FROM which radio?");click("Test source");find("Copy TO which radio?");click("Test destination");
             click("Channels");click("Include missing nodes / contacts");click("Next");click("Select all");click("Next");
             find("Device identity and identity keys will remain unchanged");
             // Android's dialog layout must place the action above the bottom system navigation inset.

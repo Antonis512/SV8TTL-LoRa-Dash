@@ -35,7 +35,7 @@ final class RadioCopyUi {
         dialog(contactsOnly?"Transfer nodes / contacts":"Copy Radio").setItems(options,(d,n)->{
             if(n==0)chooseRadio("Copy FROM which radio? (source)",null,"",r->read(r,contactsOnly,s->{try{save(s,"source");chooseDestination(s,contactsOnly,r.id());}catch(Exception e){message("Backup failed",e.getMessage());}}));
             else if(n==1)chooseSaved(false,s->chooseDestination(s,contactsOnly,""));
-            else if(n==2)chooseRadio("Verify which radio? (destination)",null,"",this::verifySaved);
+            else if(n==2)chooseRadio("Which radio did you copy TO? (destination)",null,"",this::verifySaved);
             else chooseSaved(true,s->{});
         }).setNegativeButton(tr("Cancel"),null).show();
     }
@@ -154,7 +154,7 @@ final class RadioCopyUi {
         handler.postDelayed(new Runnable(){public void run(){if(engine!=run||!run.active())return;if(!radio.valid()){run.fail("Connection changed. Reconnect and use Verify last copy.");return;}run.tick();if(engine==run){if(progress!=null)progress.setMessage(tr(run.progress()));handler.postDelayed(this,250);}}},250);
     }
     private void end(){if(progress!=null)progress.dismiss();progress=null;engine=null;activeRadio=null;}
-    private void verifySaved(Radio radio){try{RadioCopyData plan=RadioCopyData.load(pending(radio.id()));verify(radio,plan);}catch(Exception e){message("Verify last copy","No pending copy is saved for this radio.");}}
+    private void verifySaved(Radio radio){try{RadioCopyData plan=RadioCopyData.load(pending(radio.id()));verify(radio,plan);}catch(Exception e){message("Verify last copy","No copy is waiting to be verified for this radio. Choose the radio you copied TO (destination). If that copy was already verified, there is nothing more to do.");}}
     private void verify(Radio radio,RadioCopyData plan){
         read(radio,plan.values.isEmpty(),actual->{
             List<String> differences=plan.differences(actual);

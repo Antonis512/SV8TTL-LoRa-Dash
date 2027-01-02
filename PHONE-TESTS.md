@@ -421,4 +421,5 @@ Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQual
 ## Copy Radio wording — 2 January 2027
 
 1. Connect two radios of the same family. **Config → Copy Radio → Copy from a connected radio**: the first list asks **Copy FROM which radio? (source)**. Pick one: the second list asks **Copy TO which radio? (destination)**, and the radio you picked first is marked **Source**.
-2. The same in Greek on a small screen: both titles can be read in full.
+2. **Config → Copy Radio → Verify last copy**: the list asks **Which radio did you copy TO? (destination)**. Choosing the radio you copied from explains that you should choose the destination.
+3. The same in Greek on a small screen: all titles can be read in full.

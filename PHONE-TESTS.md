@@ -423,3 +423,10 @@ Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQual
 1. Connect two radios of the same family. **Config → Copy Radio → Copy from a connected radio**: the first list asks **Copy FROM which radio? (source)**. Pick one: the second list asks **Copy TO which radio? (destination)**, and the radio you picked first is marked **Source**.
 2. **Config → Copy Radio → Verify last copy**: the list asks **Which radio did you copy TO? (destination)**. Choosing the radio you copied from explains that you should choose the destination.
 3. The same in Greek on a small screen: all titles can be read in full.
+
+## Copy Radio: room for favorites — 2 January 2027
+
+1. MT: **Config → Transfer nodes / contacts**, from a radio with many nodes to a nearly full one, **Select all**, **Next**. **Not enough room** shows how many were selected, how many are favorites and how many places are free. **Stop**: nothing changes on the radio.
+2. Again, **Copy what fits** (or **Choose fewer**) → **Copy** → **Copy verified**. The radio stays connected through the whole copy, and its earlier favorites are still there.
+3. MT: **Copy Radio** with **Channels** and **Include missing nodes / contacts**. After the channels, **Radio is restarting** appears, without the alarm sound and without **Radio disconnected**. Connect the radio again → **Verify last copy** → **Add nodes** → **Copy verified**.
+4. The same in Greek on a small screen: the three buttons of **Not enough room** can be read in full.

@@ -25,7 +25,9 @@ final class RadioCopyEngine {
         deadline=clock.getAsLong()+30000;started=clock.getAsLong();lastFrame=current.request.get();send.accept(lastFrame);
     }
     void tick(){if(active()&&(clock.getAsLong()>deadline||clock.getAsLong()-started>300000))fail("Radio operation timed out. Reconnect before retrying; no writes will be retried automatically.");}
-    void written(byte[] frame,boolean success){if(active()&&Arrays.equals(lastFrame,frame)){if(!success)fail("Radio command could not be written. Reconnect before retrying.");else if(mc&&committing)finish("Wi-Fi settings sent. Reconnect after the radio restarts and use Verify last copy.");}}
+    void written(byte[] frame,boolean success){if(active()&&Arrays.equals(lastFrame,frame)){if(!success)fail("Radio command could not be written. Reconnect before retrying.");else if(mc)restarting();}}
+    /** The radio leaves by itself after a commit, usually before it can confirm it. Only a later read-back proves the copy. */
+    boolean restarting(){if(!active()||!committing)return false;finish("");return true;}
     void fail(String error){if(active())finish(error+(changed?" Some values may already have changed. The destination backup is retained.":""));}
     private void finish(String error){Result callback=result;result=null;current=null;steps.clear();passkey=new byte[0];if(callback!=null)callback.done(snapshot,error);}
     void read(String name,boolean contactsOnly,Result callback){
@@ -72,13 +74,13 @@ final class RadioCopyEngine {
     }
     private void addContacts(){
         if(mc)add("Reading contacts…",()->new byte[]{4},p->{
-            if(type(p)==2){snapshot.contacts.clear();return false;}
-            if(type(p)==3){byte[] c=RadioCopyData.mcContact(p);snapshot.contacts.put(RadioCopyData.hex(c,1,32),c);deadline=clock.getAsLong()+30000;}
+            if(type(p)==2){snapshot.contacts.clear();snapshot.retained.clear();return false;}
+            if(type(p)==3){byte[] c=RadioCopyData.mcContact(p);String key=RadioCopyData.hex(c,1,32);snapshot.contacts.put(key,c);snapshot.retained.put(key,RadioCopyData.mcMark(p));deadline=clock.getAsLong()+30000;}
             return type(p)==4;
         });
         else add("Reading nodes…",()->new ProtoWire.Writer().varint(3,69421).build(),p->{
             ProtoWire.Reader r=new ProtoWire.Reader(p);boolean done=false;
-            while(r.next()){if(r.field==4){byte[] node=r.bytes();long nodeNum=RadioCopyData.number(node,1);if(nodeNum!=0&&nodeNum!=0xffffffffL)snapshot.retained.put(String.format(Locale.ROOT,"!%08x",nodeNum),new byte[0]);byte[] c=RadioCopyData.mtContact(node);if(c!=null){String nodeId=String.format(Locale.ROOT,"!%08x",RadioCopyData.number(c,1));snapshot.contacts.put(nodeId,c);byte[] position=RadioCopyData.bytes(node,3);if(!contactsOnly&&nodeId.equals(id)&&RadioCopyData.pick(position,1,2).length>=10)snapshot.values.put("fixed",RadioCopyData.pick(position,1,2,3));}deadline=clock.getAsLong()+30000;}else if(r.field==7)done=r.number()==69421;else r.skip();}return done;
+            while(r.next()){if(r.field==4){byte[] node=r.bytes();long nodeNum=RadioCopyData.number(node,1);if(nodeNum!=0&&nodeNum!=0xffffffffL)snapshot.retained.put(String.format(Locale.ROOT,"!%08x",nodeNum),RadioCopyData.mtMark(node));byte[] c=RadioCopyData.mtContact(node);if(c!=null){String nodeId=String.format(Locale.ROOT,"!%08x",RadioCopyData.number(c,1));snapshot.contacts.put(nodeId,c);byte[] position=RadioCopyData.bytes(node,3);if(!contactsOnly&&nodeId.equals(id)&&RadioCopyData.pick(position,1,2).length>=10)snapshot.values.put("fixed",RadioCopyData.pick(position,1,2,3));}deadline=clock.getAsLong()+30000;}else if(r.field==7)done=r.number()==69421;else r.skip();}return done;
         });
     }
     private static int type(byte[] p){return p.length==0?-1:p[0]&255;}
@@ -114,10 +116,10 @@ final class RadioCopyEngine {
         result=callback;snapshot=plan;
         if(!mc){
             mtRead("Authorizing local settings…",new ProtoWire.Writer().varint(3,1).build(),4,false,owner->{});
-            // Contacts are independent of configuration transactions and are verified after reconnect.
-            for(byte[] c:plan.contacts.values())mtWrite("Adding missing nodes…",new ProtoWire.Writer().bytes(66,c).build());
+            // Settings and channels first. They restart the radio, so the nodes follow after it reconnects and is verified.
             if(!plan.values.isEmpty())mtWrite("Beginning settings copy…",new ProtoWire.Writer().varint(64,1).build());
-        }else for(byte[] c:plan.contacts.values())mcWrite("Adding missing contacts…",c);
+            else for(byte[] c:plan.contacts.values())mtWrite("Adding missing nodes…",new ProtoWire.Writer().bytes(66,c).build());
+        }
         for(Map.Entry<String,byte[]> e:plan.values.entrySet()){
             String k=e.getKey();byte[] value=e.getValue();
             if(k.startsWith("ch")){
@@ -140,6 +142,7 @@ final class RadioCopyEngine {
                 else {RadioCopyData.fields(k);int c=Integer.parseInt(k.substring(1));mtWrite("Copying "+RadioCopyData.category(k)+"…",new ProtoWire.Writer().bytes(34,new ProtoWire.Writer().bytes(c+1,value).build()).build());}
             }
         }
+        if(mc)for(byte[] c:plan.contacts.values())mcWrite("Adding missing contacts…",c);
         if(mc&&plan.values.containsKey("wifi"))add("Restarting radio…",()->{committing=true;return new byte[]{19,'r','e','b','o','o','t'};},p->false);
         if(!mc&&!plan.values.isEmpty())add("Committing settings; the radio may restart…",()->{committing=true;return admin(new ProtoWire.Writer().varint(65,1).build(),false,true);},p->response(p,0,false)!=null);
         advance();

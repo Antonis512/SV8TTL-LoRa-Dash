@@ -13,7 +13,7 @@ public final class RadioCopySmoke {
     static final class Mt {
         ArrayDeque<byte[]> tx=new ArrayDeque<>();long[] clock={0};RadioCopyEngine engine;
         Map<Integer,byte[]> channels=new TreeMap<>(),configs=new TreeMap<>();Map<Long,byte[]> nodes=new TreeMap<>();
-        RadioCopyData result;String error;List<Integer> writes=new ArrayList<>();boolean omitAck;
+        RadioCopyData result;String error;List<Integer> writes=new ArrayList<>();boolean omitAck,omitCommitAck;int hardware=43;
         Mt(){
             for(int i=0;i<8;i++)channels.put(i,ch(i,i==0?"Primary":"",i==0?1:0));
             for(int i:new int[]{0,1,2,3,5})configs.put(i,new ProtoWire.Writer().varint(1,1).varint(99,123).build());nodes.put(9L,node(9,"Old contact"));
@@ -23,7 +23,7 @@ public final class RadioCopySmoke {
         byte[] response(byte[] command,int port,byte[] body){long req=n(b(command,1),6);return new ProtoWire.Writer().bytes(2,new ProtoWire.Writer().fixed32(1,1).bytes(4,new ProtoWire.Writer().varint(1,port).bytes(2,body).fixed32(6,req).build()).build()).build();}
         void drain(){int guard=0;while(!tx.isEmpty()){check(++guard<100,"Bounded transaction");byte[] command=tx.remove();if(n(command,3)==69421){for(byte[] nd:nodes.values())engine.receive(new ProtoWire.Writer().bytes(4,nd).build());engine.receive(new ProtoWire.Writer().varint(7,69421).build());continue;}
             byte[] body=b(b(b(command,1),4),2),reply=null;int field=0;ProtoWire.Reader r=new ProtoWire.Reader(body);while(r.next()){if(r.field!=101)field=r.field;r.skip();}
-            if(field==12)reply=new ProtoWire.Writer().bytes(13,new ProtoWire.Writer().bytes(1,"2.7.20".getBytes()).varint(4,1).varint(9,43).build()).build();
+            if(field==12)reply=new ProtoWire.Writer().bytes(13,new ProtoWire.Writer().bytes(1,"2.7.20".getBytes()).varint(4,1).varint(9,hardware).build()).build();
             else if(field==1)reply=new ProtoWire.Writer().bytes(2,channels.get((int)n(body,1)-1)).build();
             else if(field==5){int c=(int)n(body,5);reply=new ProtoWire.Writer().bytes(6,new ProtoWire.Writer().bytes(c+1,configs.get(c)).build()).build();}
             else if(field==7)reply=new ProtoWire.Writer().bytes(8,new ProtoWire.Writer().bytes(1,new ProtoWire.Writer().varint(1,1).build()).build()).build();
@@ -32,8 +32,8 @@ public final class RadioCopySmoke {
                 check(n(body,32)==0&&b(body,32).length==0,"Never set owner");writes.add(field);
                 if(field==33){byte[] channel=b(body,33);channels.put((int)n(channel,1),channel);}
                 if(field==34){byte[] cfg=b(body,34);ProtoWire.Reader c=new ProtoWire.Reader(cfg);c.next();check(c.field!=8&&c.field!=9,"Never write identity/security config");configs.put(c.field-1,c.bytes());}
-                if(field==66){byte[] contact=b(body,66);nodes.put(n(contact,1),contact);}
-                if(!omitAck)engine.receive(response(command,5,new byte[0]));continue;
+                if(field==66){byte[] contact=b(body,66);nodes.put(n(contact,1),RadioCopyEngine.concat(contact,new ProtoWire.Writer().varint(10,1).build()));}
+                if(!omitAck&&!(omitCommitAck&&field==65))engine.receive(response(command,5,new byte[0]));continue;
             }
             engine.receive(response(command,6,RadioCopyEngine.concat(reply,new ProtoWire.Writer().bytes(101,new byte[]{4,5,6}).build())));
         }}
@@ -74,13 +74,44 @@ public final class RadioCopySmoke {
         RadioCopyData read(){start();engine.read("MC",false,this::done);drain();check("".equals(error),"MC snapshot completes: "+error);return result;}
     }
     static void little(byte[] b,int at,long v){for(int i=0;i<4;i++)b[at+i]=(byte)(v>>>(8*i));}
+    static byte[] marked(long id,String name,int mark,long heard){return RadioCopyEngine.concat(RadioCopyData.pick(node(id,name),1,2),new ProtoWire.Writer().varint(5,heard).varint(mark,1).build());}
+    /** An nRF52 radio before firmware 2.8.0 holds 80 nodes, itself included, and crashes when all are favorites and one more comes. */
+    static void room(){
+        check(NodeRoom.limit(9,"2.7.15.567b8ea",5)==80&&NodeRoom.limit(9,"2.8.0.47db0e3",5)==120&&NodeRoom.limit(9,"3.0.1",5)==120,"nRF52 by firmware");
+        check(NodeRoom.limit(4,"2.7.15",5)==100&&NodeRoom.limit(4,"2.8.4",5)==120,"ESP32 by firmware");
+        check(NodeRoom.limit(43,"2.7.15",5)==100&&NodeRoom.limit(43,"2.8.4",5)==100&&NodeRoom.limit(43,"2.7.15",180)==180,"ESP32-S3: safe number unless it already holds more");
+        check(NodeRoom.limit(0,"",5)==80&&NodeRoom.limit(255,"2.7.0",5)==80&&NodeRoom.limit(255,"2.8.1",5)==100&&NodeRoom.limit(9,"custom",5)==80,"Unknown model or firmware: smallest limit");
+        check(NodeRoom.free(9,"2.7.15",80,79)==0&&NodeRoom.free(9,"2.7.15",80,20)==49,"Kept nodes, itself and the reserve are taken off");
+        Mt target=new Mt();target.hardware=9;target.nodes.clear();target.nodes.put(1L,node(1,"Own"));
+        for(int i=0;i<20;i++)target.nodes.put(100L+i,marked(100+i,"Kept "+i,i==0?11:i==1?12:10,50));
+        for(int i=0;i<59;i++)target.nodes.put(200L+i,marked(200+i,"Passing "+i,8,60));
+        RadioCopyData before=target.read();check(before.room()==49&&before.replaced(49)==49,"Room next to 20 kept nodes");
+        Mt from=new Mt();from.nodes.clear();for(int i=0;i<60;i++)from.nodes.put(1000L+i,marked(1000+i,"New "+i,i>=50?10:8,i));
+        RadioCopyData source=from.read();source.id="!00000002";
+        List<String> ranked=source.ranked(source.contacts.keySet());
+        check(source.favorite(ranked.get(0))&&source.favorite(ranked.get(9))&&!source.favorite(ranked.get(10))&&ranked.get(0).equals("!00000423")&&ranked.get(10).equals("!00000419"),"Favorites first, then the most recently heard");
+        try{source.plan(before,new HashSet<>(),new LinkedHashSet<>(ranked));throw new AssertionError("Radio overfilled");}catch(IllegalArgumentException expected){check(expected.getMessage().equals(RadioCopyData.NO_ROOM),"Too many nodes refused before any write");}
+        RadioCopyData plan=source.plan(before,new HashSet<>(),new LinkedHashSet<>(ranked.subList(0,49)));check(plan.contacts.keySet().iterator().next().equals(ranked.get(0))&&plan.contacts.size()==49,"Favorites are sent first");
+        for(int i=0;i<49;i++)target.nodes.remove(200L+i); // Firmware drops the oldest nodes that it does not keep.
+        target.start();target.engine.apply(plan,target::done);target.drain();RadioCopyData after=target.read();
+        check("".equals(target.error)&&target.nodes.size()==80&&plan.differences(after).isEmpty(),"Dropped passing nodes are not an error");check(after.room()==0,"Full afterwards, with the reserve free");
+        target.nodes.remove(105L);check(plan.differences(target.read()).size()==1,"A lost favorite is an error");
+        RadioCopyData old=target.read();old.firmware="2.6.7";try{source.plan(old,new HashSet<>(),new HashSet<>(ranked.subList(55,56)));throw new AssertionError("Old firmware ignores nodes");}catch(IllegalArgumentException expected){check(expected.getMessage().contains("2.6.8"),"Firmware that ignores added nodes");}
+    }
+    static void restart(RadioCopyData plan){
+        Mt lost=new Mt();lost.start();lost.engine.apply(plan,lost::done);check(!lost.engine.restarting()&&lost.engine.active(),"A drop before the commit is a failure");
+        lost.omitCommitAck=true;lost.drain();check(lost.engine.active()&&lost.engine.committing,"Radio left before confirming the commit");
+        check(lost.engine.restarting()&&"".equals(lost.error)&&!lost.engine.restarting(),"Expected restart, reported once");
+    }
     public static void main(String[] args)throws Exception{
         Mt mt=new Mt();RadioCopyData before=mt.read(),source=mt.read();source.id="!00000002";
         source.values.put("c0",new ProtoWire.Writer().varint(1,5).varint(4,99).varint(9,1).varint(99,666).build());
         source.values.put("ch0",ch(0,"NewPrimary",1));source.contacts.put("!00000003",RadioCopyData.mtContact(node(3,"Needed")));
         RadioCopyData plan=source.plan(before,new LinkedHashSet<>(Arrays.asList(RadioCopyData.CHANNELS,RadioCopyData.BEHAVIOUR)),new LinkedHashSet<>(source.contacts.keySet()));
         check(n(plan.values.get("c0"),1)==5,"Role copied");check(n(plan.values.get("c0"),4)==0&&n(plan.values.get("c0"),9)==0,"Pins/managed mode excluded");check(n(plan.values.get("c0"),99)==123,"Destination unknown fields preserved");check(plan.contacts.size()==1,"Existing contacts skipped");check(n(plan.contacts.values().iterator().next(),5)==0,"No heard timestamp copied");
-        mt.start();mt.engine.apply(plan,mt::done);mt.drain();check("".equals(mt.error),"MT copy acknowledged");check(mt.writes.get(0)==66&&mt.writes.contains(64)&&mt.writes.get(mt.writes.size()-1)==65,"MT transaction begins and commits");
+        mt.start();mt.engine.apply(plan,mt::done);mt.drain();check("".equals(mt.error),"MT copy acknowledged");check(mt.engine.committing&&mt.writes.get(0)==64&&!mt.writes.contains(66)&&mt.writes.get(mt.writes.size()-1)==65,"MT settings and channels go first and commit; nodes wait for the restart");
+        RadioCopyData restarted=mt.read(),rest=plan.missingContacts(restarted);check(rest.contacts.size()==1&&rest.values.isEmpty()&&plan.differences(restarted).size()==1,"After the restart only the node is left");
+        mt.writes.clear();mt.start();mt.engine.apply(rest,mt::done);mt.drain();check("".equals(mt.error)&&!mt.engine.committing&&mt.writes.equals(Arrays.asList(66)),"Remaining node added without another restart");
         check(plan.differences(mt.read()).isEmpty(),"MT persisted read-back matches");
         RadioCopyData mismatch=mt.read();mismatch.mc=true;try{source.plan(mismatch,new HashSet<>(),new HashSet<>());throw new AssertionError("Mixed family accepted");}catch(IllegalArgumentException expected){checks++;}
         mismatch.mc=false;mismatch.firmware="other";check(!source.categories(mismatch).contains(RadioCopyData.BEHAVIOUR)&&source.categories(mismatch).contains(RadioCopyData.CHANNELS),"Hardware/firmware capability gating");
@@ -96,9 +127,10 @@ public final class RadioCopySmoke {
         Mc network=new Mc();network.info[1]=14;RadioCopyData wifiBefore=network.read(),wifiSource=network.read();wifiSource.id="wifi-source";
         wifiSource.values.put("wifi",new ProtoWire.Writer().varint(1,1).bytes(3,"New WiFi".getBytes()).bytes(4,"new-password".getBytes()).build());
         RadioCopyData wifiPlan=wifiSource.plan(wifiBefore,new HashSet<>(Arrays.asList(RadioCopyData.NETWORK)),new HashSet<>());
-        network.start();network.engine.apply(wifiPlan,network::done);network.drain();check(network.error.contains("Verify last copy"),"WiFi restart keeps verification pending");check(wifiPlan.differences(network.read()).isEmpty(),"MC WiFi read-back verifies credentials");
+        network.start();network.engine.apply(wifiPlan,network::done);network.drain();check("".equals(network.error)&&network.engine.committing,"WiFi restart keeps verification pending");check(wifiPlan.differences(network.read()).isEmpty(),"MC WiFi read-back verifies credentials");
         RadioCopyData lost=network.read();wifiPlan.retained.put("missing",new byte[0]);check(!wifiPlan.differences(lost).isEmpty(),"Evicted previous contacts cannot pass verification");
         Mt failed=new Mt();failed.start();failed.engine.apply(plan,failed::done);byte[] first=failed.tx.remove();failed.engine.receive(failed.response(first,5,new ProtoWire.Writer().varint(3,3).build()));check(!failed.engine.active()&&failed.tx.isEmpty()&&failed.error.contains("rejected"),"Rejected authorization performs no writes");
+        room();restart(plan);
         System.out.println("RadioCopySmoke: "+checks+" checks passed");
     }
 }

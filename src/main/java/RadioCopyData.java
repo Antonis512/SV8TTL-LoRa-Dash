@@ -26,6 +26,8 @@ final class RadioCopyData {
     }
     static byte[] mcMark(byte[] packet){long heard=0;for(int i=0;i<4;i++)heard|=(packet[132+i]&255L)<<(8*i);return mark(packet[34]&FAVORITE,heard);}
     private int flags(String key){byte[] m=retained.get(key);return m!=null&&m.length==5?m[0]:0;}
+    /** Backups saved before 0.11.14 do not say which nodes were favorites. */
+    boolean knowsFavorites(Collection<String> ids){for(String key:ids){byte[] m=retained.get(key);if(m!=null&&m.length==5)return true;}return false;}
     boolean favorite(String key){return (flags(key)&FAVORITE)!=0;}
     /** Favorite, ignored or verified: the Meshtastic firmware never drops these to make room. */
     private boolean kept(String key){return (flags(key)&KEPT)!=0;}

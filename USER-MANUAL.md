@@ -317,6 +317,8 @@ Hostnames, IPv4 and IPv6 addresses are supported. TCP connections can coexist wi
 
 Open **Config → My Nodes**. Connect an individual radio, or tick several and tap **Connect Selected**. A radio may show as queued while another completes its initial loading.
 
+**Same radio, new number?** Updating Meshtastic from 2.7 to 2.8 gives a radio a new number. When a radio connects at the address of one saved under another number, the app asks whether it is the same radio. **Move them** brings its chats, history and settings to the new number and leaves one entry in My Nodes; anything already saved under the new number stays too. This cannot be undone. **Not now** asks again at the next connection, and **Different radio** keeps the two apart and stops asking. A radio used only by USB has no address to recognise it by: connect it once by Bluetooth to be asked.
+
 **Connect All Available** checks attached USB devices first, then discovers saved Bluetooth radios. It connects known identities; use **Add Radio Connections** for a new radio. Discovery does not guarantee a connection. If some connections fail, review the failed-device list and use its retry option.
 
 Multiple radios can remain connected. Use the individual disconnect controls or **Disconnect all** when finished.
@@ -775,9 +777,13 @@ Select the offered categories and optional missing contacts. Channels include ke
 
 **Transfer nodes / contacts** only adds selected missing IDs. Existing IDs are skipped even when their names/keys differ. Imported entries are labelled **Imported**; signal measurements, heard times and routes are not transferred. In the list, **★** marks the source's favorites, which come first. Meshtastic stars every node it is given, so after all nodes are copied the app removes the star from those that are not favorites on the source. A full radio drops nodes that are not favorites when it hears new ones. Nodes from a backup saved by version 0.11.13 or older keep the star, because those backups do not record favorites. Read-back checks that the favorites already on the destination remain (on MeshCore, all previous contacts); an ACK alone is not verification.
 
+**Only favorites:** in both Copy Radio and Transfer nodes / contacts the app first shows how many nodes are missing on the destination and how many of them are favorites on the source. **Only favorites** lists just those, already ticked; **All nodes** lists everything. A backup saved by version 0.11.13 or older does not record favorites, so it offers only **All nodes**.
+
 **Not enough room:** if you select more nodes than the destination can hold, the app says so before anything is sent and shows how many fit. **Stop** ends the copy, **Choose fewer** returns to the list, and **Copy what fits** takes your favorites first and then the nodes heard most recently. It is offered only when all selected favorites fit. Favorites already on the destination are never removed. MeshCore radios report how many contacts they hold. Meshtastic radios do not, so the app works it out from the model and firmware, uses the smaller number when unsure, and keeps about 10 places free. **Copy to my radios** and **Import node** make the same check.
 
 **Settings and nodes together (Meshtastic):** settings and channels are copied first and the radio restarts, which the app announces as expected. Connect it again and choose **Verify last copy**: the app checks the settings and then offers **Add nodes**. The same step continues a copy that was interrupted while nodes were being added or stars removed.
+
+**Waiting for the radio:** if no radio is ready, or the chosen one is still busy, a window says what it is waiting for and continues by itself as soon as it can. **Cancel** ends it; nothing has been sent by then.
 
 Before writing, the app rereads the destination, rejects changes since preview and saves an automatic backup. Keep the app open. An interruption stops the operation without automatically repeating writes. Reconnect and use **Verify last copy**: at **Which radio did you copy TO? (destination)**, choose the radio that was changed, not the one you copied from. If it differs, the pending record and backup remain. Use **Copy from a saved radio backup** to restore compatible settings from an earlier destination backup. Contact transfer is additive; restoring a backup does not delete extra contacts. Backups cover the supported categories, not a byte-for-byte firmware image or identity-key recovery.
 

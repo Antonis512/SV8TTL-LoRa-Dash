@@ -810,6 +810,15 @@ final class ChatStore extends SQLiteOpenHelper {
             db.setTransactionSuccessful();
         } finally { db.endTransaction(); }
     }
+    /** Moves everything saved under a Meshtastic radio's old ID to its new one. All or nothing. */
+    void renumberRadio(String from,String to) throws Exception {
+        SQLiteDatabase db=getWritableDatabase(); db.beginTransaction();
+        try {
+            for(String sql:RadioRenumberSql.sql(from,to))db.execSQL(sql);
+            ContactsStore.merge(this,RadioRenumber.contacts(ContactsStore.all(this),from,to,System.currentTimeMillis()),false);
+            db.setTransactionSuccessful();
+        } finally { db.endTransaction(); }
+    }
     int eraseOlderThan(String radio,String id,long cutoff) {
         return getWritableDatabase().delete("messages",
                 "radio=? AND node_id=? AND received_at>0 AND received_at<?",

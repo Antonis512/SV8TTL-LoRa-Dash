@@ -40,6 +40,7 @@ final class UsbRadio {
             port = driver.getPorts().get(0);
             port.open(connection);
             port.setParameters(115200, 8, UsbSerialPort.STOPBITS_1, UsbSerialPort.PARITY_NONE);
+            hostReady(port,true);
             running = true;identified=false;
             SerialFraming mtFrames=new SerialFraming(SerialFraming.Kind.MESHTASTIC);
             SerialFraming mcFrames=new SerialFraming(SerialFraming.Kind.MESHCORE);
@@ -91,9 +92,18 @@ final class UsbRadio {
         });
     }
 
+    /**
+     * Tells the radio that an app is listening (DTR and RTS). Radios with an nRF52 chip send nothing over USB without it.
+     * DTR goes on first and off last: on ESP32 boards RTS on its own restarts the radio, and DTR on its own holds its button.
+     */
+    private static void hostReady(UsbSerialPort port,boolean on) {
+        try {if(on)port.setDTR(true);else port.setRTS(false);} catch(IOException | RuntimeException unsupported) {}
+        try {if(on)port.setRTS(true);else port.setDTR(false);} catch(IOException | RuntimeException unsupported) {}
+    }
+
     void close() {
         running = false;
         if (writer != null) { writer.shutdownNow(); writer = null; }
-        if (port != null) { try { port.close(); } catch (IOException ignored) {} port = null; }
+        if (port != null) { hostReady(port,false); try { port.close(); } catch (IOException ignored) {} port = null; }
     }
 }

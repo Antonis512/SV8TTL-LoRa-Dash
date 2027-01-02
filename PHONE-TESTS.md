@@ -431,3 +431,14 @@ Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQual
 3. MT: **Copy Radio** with **Channels** and **Include missing nodes / contacts**. After the channels, **Radio is restarting** appears, without the alarm sound and without **Radio disconnected**. Connect the radio again → **Verify last copy** → **Add nodes** → **Copy verified**.
 4. After an MT copy, connect the destination again → **Nodes**: copied nodes that are favorites on the source are **★ Favorited**, the other copied nodes are not, and the destination's earlier favorites still are.
 5. The same in Greek on a small screen: the three buttons of **Not enough room** can be read in full.
+
+## Radio with a new number, USB and Copy Radio waiting — 2 January 2027
+
+1. MT radio updated from 2.7 to 2.8 and added again with **Scan new**, so **My Nodes** has it twice: connect either entry. After loading, **Same radio, new number?** shows both numbers. **Move them**: one entry is left, and its chats hold the old messages and the new ones.
+2. The same with a radio saved only under its old number: it connects from **My Nodes** instead of stopping with **Radio identity differs from the saved device**, and then asks.
+3. **Not now** asks again at the next connection. **Different radio** does not ask again, and both entries stay.
+4. nRF radio (such as a Seeed) by **USB serial**: it is recognised within a few seconds and loads. Unplug it and connect it again. An ESP32 radio by USB does not restart when the app connects or disconnects.
+5. **Config → Copy Radio → Copy from a connected radio** with no radio connected: **Waiting for a radio**. Connect one: the list of radios opens by itself. Start a traceroute and choose that radio: the window names the traceroute, and goes on when it ends. **Cancel** closes it.
+6. MC radio on a busy channel for an hour: **Copy Radio** and **Radio Wi-Fi / Bluetooth** open without reconnecting.
+7. **Copy Radio** (with **Include missing nodes / contacts**) and **Transfer nodes / contacts**: **Which nodes / contacts?** shows both counts. **Only favorites** lists just the source's favorites, all ticked; after the copy only those were added. A backup saved before 0.11.14 explains why it offers only **All nodes**.
+8. The same windows in Greek on a small screen: all buttons can be read in full.

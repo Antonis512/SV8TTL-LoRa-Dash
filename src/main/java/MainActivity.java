@@ -138,7 +138,7 @@ public final class MainActivity extends Activity {
                         public boolean valid(){return session.generation==generation&&session.connected&&!session.loading&&session.protocol!=null&&!session.ownId.isEmpty();}
                         public void check(){
                             checkConnectivityAccess(session);
-                            if(!valid()||!session.protocol.transferReady()||session.protocol.connectivityAdmin().blocked()||session.protocol.loraAdmin().blocked()||session.protocol.channelAdmin().blocked()||session.protocol.favoriteAdmin().blocked()||!session.favoriteInFlight.isEmpty()||!session.ignoreInFlight.isEmpty())throw new IllegalArgumentException("Wait for current radio commands to finish.");
+                            if(!valid()||!session.protocol.transferReady()||session.protocol.connectivityAdmin().blocked()||session.protocol.loraAdmin().blocked()||session.protocol.channelAdmin().blocked()||session.protocol.favoriteAdmin().blocked()||!session.favoriteInFlight.isEmpty()||!session.ignoreInFlight.isEmpty())throw new IllegalArgumentException("The radio is still saving favorites or settings.");
                         }
                         public void send(byte[] b){session.send(b);}
                         public void disconnect(){session.close();publish();}
@@ -1589,7 +1589,7 @@ public final class MainActivity extends Activity {
                 publishRadioUpdate();
                 flushRadioStorage(()->{
                     if(generation!=currentGeneration||!loading||storageFailed)return;
-                    installingNodes=false;loading=false;syncSucceeded=true;loadingStage="Ready";
+                    installingNodes=false;loading=false;syncSucceeded=true;loadingStage="Ready";main.post(()->offerRenumber(this));
                     if(!meshcore){
                         SharedPreferences.Editor edit=getPreferences(0).edit();String prefix="mt_ignored:"+ownId+":";
                         for(String setting:getPreferences(0).getAll().keySet())if(setting.startsWith(prefix)&&!Boolean.TRUE.equals(radioIgnored.get(setting.substring(prefix.length()))))edit.remove(setting);
@@ -1621,7 +1621,7 @@ public final class MainActivity extends Activity {
                 if (generation != currentGeneration || id.isEmpty()) return;
                 String radio = meshcore ? "mc" : "mt";
                 if(knownOnly&&chatStore.getRadio(radio,id)==null){generation++;close();connected=false;loading=false;updateStatus("Discovered radio is not saved; add it manually");return;}
-                if(!requestedId.isEmpty()&&(!requestedId.equals(id)||!requestedRadio.equals(radio))){generation++;close();connected=false;loading=false;updateStatus("Radio identity differs from the saved device");return;}
+                if(!requestedId.isEmpty()&&(!requestedId.equals(id)||!requestedRadio.equals(radio))&&!sameDevice(this,requestedRadio,requestedId)){generation++;close();connected=false;loading=false;updateStatus("Radio identity differs from the saved device");return;}
                 for(RadioSession other:sessions.values())if(other!=this&&other.connected&&other.meshcore==meshcore&&other.ownId.equals(id)) {
                     generation++;close();connected=false;loading=false;updateStatus("This radio is already connected");return;
                 }
@@ -3524,8 +3524,10 @@ public final class MainActivity extends Activity {
         try{if(new JSONObject(getPreferences(0).getString("member_config","{}")).optBoolean("enabled"))throw new IllegalArgumentException("Radio settings are unavailable in member mode.");}
         catch(JSONException error){throw new IllegalArgumentException("Could not check member settings.");}
         if(session==null||!session.connected||session.loading||session.protocol==null||session.ownId.isEmpty())throw new IllegalArgumentException("Connect this radio and wait for loading to finish.");
-        if(!session.pendingSends.isEmpty()||!session.outgoingWrites.isEmpty()||session.pendingTrace!=0||session.pendingSignal!=0||!session.nodeReplyTimers.isEmpty()||!session.pendingPaths.isEmpty())
-            throw new IllegalArgumentException("Wait for current radio commands to finish.");
+        // pendingPaths is not a command: it keeps routes of received messages, sometimes for good.
+        if(!session.pendingSends.isEmpty()||!session.outgoingWrites.isEmpty())throw new IllegalArgumentException("A message is still being sent.");
+        if(session.pendingTrace!=0)throw new IllegalArgumentException("A traceroute is still waiting for its reply.");
+        if(session.pendingSignal!=0||!session.nodeReplyTimers.isEmpty())throw new IllegalArgumentException("A request to a node is still waiting for its reply.");
     }
     private void chooseConnectivityRadio(){
         List<RadioSession> radios=new ArrayList<>();List<String> labels=new ArrayList<>();
@@ -3842,6 +3844,71 @@ public final class MainActivity extends Activity {
         try { connectDevice(s,adapter.getRemoteDevice(item.address)); }
         catch(IllegalArgumentException error) { s.updateStatus("Saved Bluetooth address is invalid"); }
         return s;
+    }
+
+    /** Whether this Meshtastic connection uses the address saved for that radio: a firmware update can give a radio a new ID. */
+    private boolean sameDevice(RadioSession s,String radio,String id) {
+        ChatStore.KnownRadio saved=s.meshcore||!"mt".equals(radio)||s.bleAddress.isEmpty()?null:chatStore.getRadio("mt",id);
+        return saved!=null&&s.bleAddress.equalsIgnoreCase(saved.address);
+    }
+    private boolean renumberAsking;
+    /** A radio saved under another ID at the same address is most likely this one, updated from Meshtastic 2.7 to 2.8. */
+    private void offerRenumber(RadioSession s) {
+        if(closing||isFinishing()||renumberAsking||s.meshcore||!s.connected||s.loading||!s.syncSucceeded||s.ownId.isEmpty()||(radioCopyUi!=null&&radioCopyUi.isBusy()))return;
+        String to=s.ownId;
+        for(ChatStore.KnownRadio old:chatStore.radios()) {
+            String separate="radio_separate:"+old.id+":"+to;
+            if(!RadioRenumber.valid(old.id,to)||!sameDevice(s,old.radio,old.id)||getPreferences(0).getBoolean(separate,false))continue;
+            boolean inUse=false;for(RadioSession other:sessions.values())if(other!=s&&(other.connected||other.loading)&&other.matches("mt",old.id))inUse=true;
+            if(inUse)continue;
+            renumberAsking=true;
+            new AlertDialog.Builder(this).setTitle(ui("Same radio, new number?"))
+                .setMessage(ui("Connected now")+": "+(s.ownName.isEmpty()?to:s.ownName)+" · "+to+"\n"+ui("Saved on this phone")+": "+(old.name.isEmpty()?old.id:old.name)+" · "+old.id+"\n\n"+
+                    ui("Both have the same connection address. Updating Meshtastic from 2.7 to 2.8 gives a radio a new number.")+"\n\n"+
+                    ui("If this is the same radio, its saved chats, history and settings can move to the new number. Anything already saved under the new number stays too. This cannot be undone."))
+                .setPositiveButton(ui("Move them"),(dialog,which)->renumberRadio(s,old.id,to))
+                .setNeutralButton(ui("Different radio"),(dialog,which)->getPreferences(0).edit().putBoolean(separate,true).apply())
+                .setNegativeButton(ui("Not now"),null)
+                .setOnDismissListener(dialog->renumberAsking=false).show();
+            return;
+        }
+    }
+    private void renumberRadio(RadioSession s,String from,String to) {
+        try {
+            for(RadioSession other:sessions.values())if((other.connected||other.loading)&&other.matches("mt",from))throw new IllegalStateException("Disconnect the radio with the old number first.");
+            // Settings first: should anything fail, the old radio is still listed and the move can simply be repeated.
+            SharedPreferences.Editor edit=getPreferences(0).edit();
+            for(Map.Entry<String,Object> change:RadioRenumber.settings(getPreferences(0).getAll(),from,to).entrySet())
+                if(change.getValue()==null)edit.remove(change.getKey());else SettingsBackup.put(edit,change.getKey(),change.getValue());
+            if(!edit.commit())throw new IOException("Could not save settings");
+            if(mtPings!=null){mtPings.renumber(from,to);saveMtPings();}
+            if(nodeCopies!=null)nodeCopies.renumber("mt",from,to);
+            if(persistentJobs!=null&&RadioRenumber.destinations(persistentJobs.jobs,from,to))persistentJobs.persist();
+            if(sendChain!=null&&RadioRenumber.destinations(sendChain.items(),from,to))sendChain.save();
+        } catch(Exception error){renumberFailed(error);return;}
+        flushRadioStorage(()->radioWorker.execute(()->{
+            try{chatStore.renumberRadio(from,to);}
+            catch(Exception error){main.post(()->renumberFailed(error));return;}
+            main.post(()->{
+                if(closing)return;
+                debug(s.key+" moved saved radio "+from+" to "+to);
+                // Views opened for the old number show the same radio under its new one.
+                for(RadioSession old:new ArrayList<>(sessions.values()))if(old!=s&&!old.meshcore&&from.equals(old.ownId)&&!old.connected&&!old.loading){
+                    if(selectedMt==old)selectedMt=s;
+                    if(chatLeft==old)chatLeft=s;
+                    if(chatRight==old)chatRight=s;
+                    old.ownId="";old.ownName="";old.chats.clear();old.directs.clear();old.knownNodes.clear();old.channelNames.clear();
+                }
+                for(RadioSession current:sessions.values())if(!current.meshcore&&to.equals(current.ownId))loadSessionHistory(current);
+                publish();requestRadioMapUpdate();if(contactsLoaded)sendContacts();
+                nodeActionResult(ui("The saved chats and history now belong to the radio's new number."));
+                offerRenumber(s);
+            });
+        }));
+    }
+    private void renumberFailed(Exception error) {
+        debug("Could not move saved radio: "+error.getClass().getSimpleName());
+        if(!closing)new AlertDialog.Builder(this).setTitle(ui("Same radio, new number?")).setMessage(ui("The saved data could not be moved. Nothing was deleted. The app will ask again the next time this radio connects.")).setPositiveButton(ui("OK"),null).show();
     }
 
     private boolean validSearchScope(String radio,String id,String peer,int channel){
@@ -6531,7 +6598,9 @@ public final class MainActivity extends Activity {
         main.postDelayed(()->{
             try{scan.stopScan(callback);}catch(SecurityException|IllegalStateException ignored){}
             if(closing||!connectingAvailable||run!=availableRun)return;
-            for(ChatStore.KnownRadio radio:chatStore.radios())if(addresses.contains(radio.address)) {
+            java.util.Set<String> taken=new java.util.HashSet<>();
+            // A radio can be saved twice, under its old and its new number. The newest entry comes first.
+            for(ChatStore.KnownRadio radio:chatStore.radios())if(addresses.contains(radio.address)&&taken.add(radio.radio+":"+radio.address)) {
                 availableBle.add(radio);expectedAvailableBle.put(radio.radio+":"+radio.id,radio);
             }
             connectNextAvailableBle();
@@ -6555,7 +6624,7 @@ public final class MainActivity extends Activity {
         return false;
     }
     private boolean availableBleConnected(ChatStore.KnownRadio radio) {
-        for(RadioSession s:sessions.values())if(s.connected&&!s.loading&&s.syncSucceeded&&s.matches(radio.radio,radio.id))return true;
+        for(RadioSession s:sessions.values())if(s.connected&&!s.loading&&s.syncSucceeded&&(s.matches(radio.radio,radio.id)||sameDevice(s,radio.radio,radio.id)))return true;
         return false;
     }
     private void finishAvailableConnections() {

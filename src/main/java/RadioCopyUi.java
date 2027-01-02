@@ -44,10 +44,45 @@ final class RadioCopyUi {
     // liveSource marks the radio already chosen as the source, so the two lists cannot be mixed up.
     private void chooseRadio(String title,Boolean mc,String liveSource,Consumer<Radio> action){
         List<Radio> radios=new ArrayList<>();for(Radio r:host.radios())if(r.valid()&&(mc==null||r.mc()==mc))radios.add(r);
-        if(radios.isEmpty()){message("Radio copy","Connect a radio and wait for loading to finish.");return;}
+        if(radios.isEmpty()){
+            whenReady("Waiting for a radio",mc==null?"":tr("Family")+": "+(mc?"MeshCore":"Meshtastic"),()->{
+                for(Radio r:host.radios())if(r.valid()&&(mc==null||r.mc()==mc))return r;
+                throw new IllegalArgumentException("Connect the radio. Loading must finish first.");
+            },r->chooseRadio(title,mc,liveSource,action));return;
+        }
         String[] labels=new String[radios.size()];for(int i=0;i<labels.length;i++){Radio r=radios.get(i);labels[i]=r.name()+" · "+(r.mc()?"MC":"MT")+" · "+r.id()+(r.id().equals(liveSource)?" · "+tr("Source"):"");}
-        dialog(title).setItems(labels,(d,n)->{try{host.checkAccess();radios.get(n).check();action.accept(radios.get(n));}catch(Exception e){message("Radio copy",e.getMessage());}}).setNegativeButton(tr("Cancel"),null).show();
+        dialog(title).setItems(labels,(d,n)->{
+            Radio chosen=radios.get(n);
+            whenReady("Waiting for the radio",chosen.name()+" · "+chosen.id(),()->{
+                Radio now=chosen;
+                // It may have been reconnected meanwhile; nothing has been read or sent yet.
+                if(!chosen.valid())for(Radio r:host.radios())if(r.valid()&&r.mc()==chosen.mc()&&r.id().equals(chosen.id()))now=r;
+                now.check();return now;
+            },action);
+        }).setNegativeButton(tr("Cancel"),null).show();
     }
+    private interface Ready {Radio get() throws Exception;}
+    /** Continues at once, or when ready stops giving a reason to wait. The window names that reason and can be cancelled. */
+    private void whenReady(String title,String radio,Ready ready,Consumer<Radio> action){
+        String[] reason={""};
+        Radio now=ready(ready,reason);
+        if(now!=null||reason[0].isEmpty()){if(now!=null)action.accept(now);return;}
+        boolean[] waiting={true};
+        AlertDialog window=dialog(title).setMessage(waitText(radio,reason[0])).setNegativeButton(tr("Cancel"),(d,n)->waiting[0]=false).setOnCancelListener(d->waiting[0]=false).show();
+        handler.postDelayed(new Runnable(){public void run(){
+            if(!waiting[0]||activity.isFinishing()||activity.isDestroyed())return;
+            Radio found=ready(ready,reason);
+            if(found==null&&!reason[0].isEmpty()){window.setMessage(waitText(radio,reason[0]));handler.postDelayed(this,500);return;}
+            waiting[0]=false;window.dismiss();if(found!=null)action.accept(found);
+        }},500);
+    }
+    /** The radio, or null with the reason to wait; null without a reason when the copy is not allowed at all, which is then shown. */
+    private Radio ready(Ready ready,String[] reason){
+        reason[0]="";
+        try{host.checkAccess();}catch(Exception e){message("Radio copy",e.getMessage());return null;}
+        try{return ready.get();}catch(Exception e){reason[0]=e.getMessage()==null?"Connect this radio and wait for loading to finish.":e.getMessage();return null;}
+    }
+    private String waitText(String radio,String reason){return (radio.isEmpty()?"":radio+"\n\n")+tr(reason)+"\n\n"+tr("This window continues by itself. Nothing has been sent to the radio.");}
     void importContact(NodeContact contact){
         try{host.checkAccess();if(isBusy())throw new IllegalArgumentException("Wait for the current radio operation.");}
         catch(Exception e){message("Import node",e.getMessage());return;}
@@ -98,10 +133,18 @@ final class RadioCopyUi {
             tr("Source")+": "+source.model+" / "+source.firmware+"\n"+tr("Destination")+": "+destination.model+" / "+destination.firmware+"\n\n"+
             tr("Device identity, identity keys, device name, firmware, pairing records, hardware pins and calibration are preserved. Wi-Fi copying excludes static IP addresses and Ethernet. Fixed coordinates require a separate selection. MeshCore Wi-Fi requires firmware exposing all credential fields (local CLI protocol 14+); MQTT copying is Meshtastic-only.");
     }
-    private void chooseContacts(RadioCopyData source,RadioCopyData destination,Consumer<Set<String>> action){
+    void chooseContacts(RadioCopyData source,RadioCopyData destination,Consumer<Set<String>> action){
         List<String> ids=new ArrayList<>();for(String id:source.contacts.keySet())if(!destination.contacts.containsKey(id)&&!destination.retained.containsKey(id)&&!id.equals(source.id)&&!id.equals(destination.id))ids.add(id);
         if(ids.isEmpty()){message("Transfer nodes / contacts","No missing contacts. Existing node IDs are preserved, including entries whose names or keys differ.");action.accept(new LinkedHashSet<>());return;}
-        contactPicker(source,destination,source.ranked(ids),new boolean[ids.size()],action);
+        List<String> all=source.ranked(ids),favorites=new ArrayList<>();for(String id:all)if(source.favorite(id))favorites.add(id);
+        boolean known=source.knowsFavorites(ids);
+        String text=tr("Missing on the destination")+": "+all.size()+"\n"+(known?tr("Favorites on the source among them")+": "+favorites.size()
+            :"\n"+tr("This backup was saved by an older app version and does not say which nodes are favorites. To copy only favorites, copy from the connected source radio."));
+        AlertDialog.Builder ask=dialog("Which nodes / contacts?").setMessage(text).setNegativeButton(tr("Cancel"),null)
+            .setNeutralButton(tr("All nodes"),(d,n)->contactPicker(source,destination,all,new boolean[all.size()],action));
+        // The list still opens, with every favorite ticked, so that single ones can be left out.
+        if(!favorites.isEmpty())ask.setPositiveButton(tr("Only favorites"),(d,n)->{boolean[] ticked=new boolean[favorites.size()];Arrays.fill(ticked,true);contactPicker(source,destination,favorites,ticked,action);});
+        ask.show();
     }
     private void contactPicker(RadioCopyData source,RadioCopyData destination,List<String> ids,boolean[] checked,Consumer<Set<String>> action){
         String[] labels=new String[ids.size()];for(int i=0;i<labels.length;i++)labels[i]=(source.favorite(ids.get(i))?"★ ":"")+source.contactName(ids.get(i))+" · "+ids.get(i);
@@ -174,9 +217,12 @@ final class RadioCopyUi {
         return false;
     }
     private void read(Radio radio,boolean contactsOnly,Consumer<RadioCopyData> action){
-        try{host.checkAccess();radio.check();begin(radio,"Reading radio…",e->e.read(radio.name(),contactsOnly,(data,error)->{
-            end();if(!error.isEmpty()){radio.disconnect();message("Radio read failed",error);return;}action.accept(data);
-        }));}catch(Exception e){end();message("Radio read failed",e.getMessage());}
+        // Once a copy has begun only the same connection will do, so a lost one ends the wait instead of going on.
+        whenReady("Waiting for the radio",radio.name()+" · "+radio.id(),()->{if(radio.valid())radio.check();return radio;},now->{
+            try{radio.check();begin(radio,"Reading radio…",e->e.read(radio.name(),contactsOnly,(data,error)->{
+                end();if(!error.isEmpty()){radio.disconnect();message("Radio read failed",error);return;}action.accept(data);
+            }));}catch(Exception e){if(activeRadio==radio)end();message("Radio read failed",e.getMessage());}
+        });
     }
     private void begin(Radio radio,String title,Consumer<RadioCopyEngine> start){
         if(activeRadio!=null)throw new IllegalArgumentException("Wait for the current radio operation.");

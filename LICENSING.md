@@ -1,5 +1,9 @@
 # Licensing and provenance for SV8TTL LoRa Dash
 
+## 2 January 2027 — 0.11.16 publication authorized
+
+The user authorized building and publishing 0.11.16 with the less strict node check in Copy Radio's Verify last copy (pull request 96), together with the debug APK and updater manifest. The APK is built and signed by the repository's Release workflow with the existing signing key, held as an encrypted GitHub secret. This release adds no third-party dependencies and retains the existing provenance, notices and signing configuration.
+
 ## 2 January 2027 — 0.11.15 publication authorized
 
 The user authorized building and publishing 0.11.15 with background Copy Radio, the new-node-number move for Meshtastic 2.8, shortened-name handling and the USB ready signal (pull requests 93 and 94), together with the debug APK and updater manifest. The APK is built and signed by the repository's Release workflow with the existing signing key, held as an encrypted GitHub secret. The app adds the Android WAKE_LOCK permission, used only during a copy. This release adds no third-party dependencies and retains the existing provenance, notices and signing configuration.

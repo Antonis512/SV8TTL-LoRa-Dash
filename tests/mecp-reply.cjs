@@ -43,7 +43,7 @@ const shots=process.env.MECP_SHOTS||'';
   await acknowledge();
   const sent='MECP/3/R01 @'+language+' @[Μαρία 🚒 SV8] on our way';
   assert.equal(await box.inputValue(),sent);
-  assert.equal(await page.evaluate(text=>mecpDecode(text).freetext,sent),'@[Μαρία 🚒 SV8] on our way');
+  assert.equal(await page.evaluate(text=>MECP.decode(text).message.freetext,sent),'@[Μαρία 🚒 SV8] on our way');
   await page.locator('#chat-send').click();
   assert.deepEqual(await page.evaluate(()=>calls.filter(c=>c[0]==='sendMessage').at(-1)),['sendMessage','mc1',2,sent]);
   assert.match(await page.locator('.mecp-card .mecp-text').last().innerText(),/^«@Me soon»$/,'a mention in a card reads as a name');

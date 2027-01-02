@@ -1,6 +1,6 @@
 'use strict';
 // MECP in Chat: received and sent MECP messages are shown in the MECP language (Config, default the app's),
-// and the MECP window writes a message into the composer. See mecp.js.
+// and the MECP window writes a message into the composer. MECP.decode and MECP.encode are in mecp.js.
 // Newer code texts the app downloaded from the MECP repository (MecpPacks.java), else the built-in ones.
 let mecpDownloaded=null,mecpCheck={};
 window.onMecpPacks=(packs,status)=>{mecpDownloaded=packs?.packs?.en?packs:null;mecpCheck=status||{};renderMecpSource();renderMecpLanguageButton();};
@@ -68,9 +68,9 @@ function mecpDurationText(minutes){
 // triangle in the priority's colour, the first code as title, the rest as text.
 const MECP_COLOURS=['#f85149','#f0883e','#d29922','#58a6ff'];
 function mecpMarkView(item){
-  const message=mecpDecode(item.mecp);if(!message)return null;
-  const pack=mecpPack(),v=message.values;
-  const rest=[...message.codes.slice(1).map(mecpCodeText),v.pax?trTemplate('People: ${count}',[v.pax]):'',v.timestamp?tr('Time:')+' '+v.timestamp:'',message.freetext?'«'+message.freetext+'»':''];
+  const message=MECP.decode(item.mecp);if(!message)return null;
+  const pack=mecpPack(),v=message.conventions,free=message.message.freetext;
+  const rest=[...message.codes.slice(1).map(mecpCodeText),v.pax?trTemplate('People: ${count}',[v.pax]):'',v.timestamp?tr('Time:')+' '+v.timestamp:'',free?'«'+free+'»':''];
   return {severity:message.severity,title:(pack.severities[message.severity]?.local||'MECP')+' · '+mecpCodeText(message.codes[0]),
     description:rest.filter(Boolean).join(' · '),label:'MECP · '+(pack.severities[message.severity]?.label||''),
     svg:`<svg viewBox="0 0 30 28" width="30" height="28" aria-hidden="true"><path d="M15 2L28 26H2z" fill="${MECP_COLOURS[message.severity]}" stroke="#101820" stroke-width="2" stroke-linejoin="round"/><path d="M15 10v8M15 21.5v.5" stroke="#101820" stroke-width="2.6" stroke-linecap="round"/></svg>`};
@@ -79,9 +79,9 @@ function mecpMarkView(item){
 const MECP_NAMED=/^([^:\n]{1,40}): (MECP\/[\s\S]*)$/;
 // A chat message as {message, named}, or null when the text is not MECP.
 function mecpReceived(text){
-  if(typeof mecpDecode!=='function')return null;
-  const message=mecpDecode(text);if(message)return {message,named:''};
-  const m=MECP_NAMED.exec(text||''),inner=m&&mecpDecode(m[2]);
+  if(typeof MECP==='undefined')return null;
+  const message=MECP.decode(text);if(message)return {message,named:''};
+  const m=MECP_NAMED.exec(text||''),inner=m&&MECP.decode(m[2]);
   return inner?{message:inner,named:m[1]}:null;
 }
 // Chat bubble body for an MECP message; false when the text is not MECP.
@@ -89,7 +89,7 @@ function appendMecpCard(body,identity){
   const received=mecpReceived(identity.text);
   if(!received)return false;
   const {message,named}=received;
-  const pack=mecpPack(),v=message.values;
+  const pack=mecpPack(),v=message.conventions,free=message.message.freetext;
   body.classList.add('mecp-card','mecp-severity-'+message.severity);
   const head=node('div','mecp-head');
   head.append(node('strong','',pack.severities[message.severity]?.local||''),document.createTextNode(' · MECP'+(named?' · '+named:'')));
@@ -102,7 +102,7 @@ function appendMecpCard(body,identity){
   if(v.reference)facts.push('#'+v.reference);
   if(v.gps)facts.push(v.gps.lat.toFixed(5)+', '+v.gps.lon.toFixed(5));
   if(facts.length)body.appendChild(node('div','mecp-facts',facts.join(' · ')));
-  if(message.freetext)body.appendChild(node('div','mecp-text','«'+mentionPlain(message.freetext,'mc')+'»'));
+  if(free)body.appendChild(node('div','mecp-text','«'+mentionPlain(free,'mc')+'»'));
   body.appendChild(node('div','mecp-raw',identity.text));
   if(v.gps){
     const view=node('button','',state?.memberConfig?.enabled?mtWord('viewLocation'):tr('View on map'));
@@ -129,7 +129,7 @@ function openMecpWindow(inputId,reply=null){
   el('mecp-pax').value='';el('mecp-time').checked=false;
   // Text already typed becomes the MECP short text.
   const typed=el(inputId)?.value.replace(/\s+/g,' ').trim()||'';
-  const mention=reply?.mention||'',free=mecpDecode(typed)?'':typed;
+  const mention=reply?.mention||'',free=MECP.decode(typed)?'':typed;
   el('mecp-free').value=(free.startsWith(mention.trim())?free:mention+free).slice(0,160);
   renderMecpCodes();renderMecpPosition();renderMecpPreview();renderMecpSource();
   openSettingsWindow('mecp');
@@ -166,21 +166,23 @@ function mecpPositionFix(token,latitude,longitude,message){
 function mecpFormMessage(){
   const codes=[...mecpSelected].sort();
   if(!codes.length)return null;
-  const now=new Date(),free=el('mecp-free').value;
-  return mecpEncode({severity:Number(el('mecp-severity').value),codes,gps:mecpPosition,pax:Number(el('mecp-pax').value)||0,
+  const now=new Date();
+  // MECP.encode refuses line breaks, tabs and spaces at the ends instead of cleaning them.
+  const free=el('mecp-free').value.replace(/[\r\n\f\u0085\u2028\u2029\uFEFF\t\u00A0\u1680\u2000-\u200A\u202F\u205F\u3000]+/gu,' ').replace(/ +/g,' ').trim();
+  return MECP.encode({severity:Number(el('mecp-severity').value),codes,gps:mecpPosition,pax:Math.floor(Number(el('mecp-pax').value))||null,
     timestamp:el('mecp-time').checked?String(now.getHours()).padStart(2,'0')+':'+String(now.getMinutes()).padStart(2,'0'):'',
-    language:free.trim()?appLanguage:'',freetext:free});
+    language:free?appLanguage:'',freetext:free});
 }
 function renderMecpPreview(){
   const message=mecpFormMessage(),preview=el('mecp-preview'),insert=el('mecp-insert');
   el('mecp-selected').textContent=mecpSelected.size?[...mecpSelected].sort().map(code=>code+' '+mecpCodeText(code)).join(' · '):tr('Choose at least one code.');
   if(!message){preview.textContent='';insert.disabled=true;return;}
-  preview.textContent=message.text+' · '+trTemplate('${used} / ${limit} bytes',[message.bytes,MECP_MAX_BYTES]);
-  preview.classList.toggle('map-budget-over',!message.fits);
-  insert.disabled=!message.fits;
+  preview.textContent=message.text?message.text+' · '+trTemplate('${used} / ${limit} bytes',[message.bytes,MECP.maxMessageBytes]):message.error;
+  preview.classList.toggle('map-budget-over',!message.ok);
+  insert.disabled=!message.ok;
 }
 function insertMecpMessage(){
-  const message=mecpFormMessage();if(!message||!message.fits||!mecpTarget)return;
+  const message=mecpFormMessage();if(!message||!message.ok||!mecpTarget)return;
   const input=el(mecpTarget);
   closeSettingsWindow('mecp');
   if(mecpReply?.link){channelReply=mecpReply.link;renderReplyPreview();}

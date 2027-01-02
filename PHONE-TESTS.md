@@ -417,3 +417,9 @@ Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQual
 1. Connect the MT radio that kept disconnecting by Bluetooth, and leave it alone for at least 30 minutes (longer than it used to last), with the screen on and then locked. It stays connected.
 2. **Config → Export debug log**: with the app open, the MT radio has a short **TX** line about every 30 seconds, each followed by **success=true**.
 3. Messages sent during this time get their delivery ticks as usual.
+
+## Copy Radio wording — 2 January 2027
+
+1. Connect two radios of the same family. **Config → Copy Radio → Copy from a connected radio**: the first list asks **Copy FROM which radio? (source)**. Pick one: the second list asks **Copy TO which radio? (destination)**, and the radio you picked first is marked **Source**.
+2. **Config → Copy Radio → Verify last copy**: the list asks **Which radio did you copy TO? (destination)**. Choosing the radio you copied from explains that you should choose the destination.
+3. The same in Greek on a small screen: all titles can be read in full.

@@ -452,4 +452,4 @@ Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQual
 5. During a copy press **Disconnect** for that radio, **Disconnect All** and the app's **×**: each asks first. **Keep copying** changes nothing.
 6. A persistent message on the radio being copied to shows **Waiting for Copy Radio to finish on this radio** and is not stopped.
 7. The same windows in Greek on a small screen: all text and buttons can be read in full.
-8. MT destination on firmware 2.8, copying nodes with long names (more than 12 Greek letters): **Copy verified**; the names are shorter on that radio. If a copy is not verified, each line names the node and says what differs.
+8. MT destination on firmware 2.8, copying nodes with long names (more than 12 Greek letters): **Copy verified**; the names are shorter on that radio. A node that changed its name is listed under **Copy verified** with both names. If a copy is not verified, each line names the node and says what differs.

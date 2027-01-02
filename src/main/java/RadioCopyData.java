@@ -159,35 +159,36 @@ final class RadioCopyData {
         for(String key:unstar())if(rest.contacts.containsKey(key)||actual.favorite(key))rest.retained.put(key,retained.get(key));
         return rest;
     }
-    /** Meshtastic 2.8 keeps about 25 bytes of a long name, 12 Greek letters, so a shortened name is still the same node. */
-    private static boolean sameUser(byte[] want,byte[] got){
-        Map<Integer,String> a=canonical(want),b=canonical(got);if(a.equals(b))return true;
-        a.remove(2);b.remove(2);return a.equals(b)&&shortened(text(want,2),text(got,2));
-    }
+    /** Meshtastic 2.8 keeps about 25 bytes of a long name, 12 Greek letters. */
     static boolean shortened(String want,String got){
         if(want.getBytes(StandardCharsets.UTF_8).length<=24)return false;
         String kept=got.replaceAll("[?\uFFFD]+$",""); // What the first 2.8 versions leave of a letter cut in the middle.
         return kept.getBytes(StandardCharsets.UTF_8).length>=20&&want.startsWith(kept);
     }
-    /** Why a contact of this plan is not accepted as copied. */
+    /**
+     * Why a contact of this plan is not accepted as copied; empty when it is. Its number and public key must match.
+     * Its name, role and model do not count: the radio takes them from the node itself whenever it hears it.
+     */
     String problem(String key,RadioCopyData actual){
         byte[] a=contacts.get(key),b=actual.contacts.get(key);
         if(b==null)return actual.retained.containsKey(key)?"The radio holds no details for it.":"Not on the radio.";
-        if(!mc){
-            byte[] want=bytes(a,2),got=bytes(b,2);
-            if(!Arrays.equals(bytes(want,8),bytes(got,8)))return "Its public key differs.";
-            if(!text(want,2).equals(text(got,2))&&!shortened(text(want,2),text(got,2)))return "Its name differs.";
+        if(mc)return Arrays.equals(Arrays.copyOfRange(a,1,33),Arrays.copyOfRange(b,1,33))?"":"Its public key differs.";
+        byte[] want=bytes(bytes(a,2),8);
+        return want.length==0||Arrays.equals(want,bytes(bytes(b,2),8))?"":"Its public key differs.";
+    }
+    /** Copied contacts that the radio shows under another name: theirs and the radio's. Shortened names are left out. */
+    List<String> renamed(RadioCopyData actual){
+        List<String> lines=new ArrayList<>();
+        for(String key:contacts.keySet())if(problem(key,actual).isEmpty()){
+            String want=contactName(key),got=actual.contactName(key);
+            if(!want.equals(got)&&!shortened(want,got))lines.add(want+" → "+(got.isEmpty()?"—":got)+" · "+key);
         }
-        return "Its details differ.";
+        return lines;
     }
     List<String> differences(RadioCopyData actual){
         List<String> diff=new ArrayList<>();if(mc!=actual.mc||!id.equals(actual.id)){diff.add("Destination identity changed");return diff;}
         for(String key:values.keySet())if(!equal(mc,key,values.get(key),actual.values.get(key)))diff.add(key);
-        for(String key:contacts.keySet()){
-            byte[] a=contacts.get(key),b=actual.contacts.get(key);
-            boolean same=b!=null&&(mc?Arrays.equals(Arrays.copyOfRange(a,1,34),Arrays.copyOfRange(b,1,34))&&Arrays.equals(Arrays.copyOfRange(a,100,132),Arrays.copyOfRange(b,100,132)):sameUser(bytes(a,2),bytes(b,2)));
-            if(!same)diff.add("Contact "+key);
-        }
+        for(String key:contacts.keySet())if(!problem(key,actual).isEmpty())diff.add("Contact "+key);
         for(String key:unstar())if(actual.favorite(key))diff.add("Star not removed: "+key);
         // A full Meshtastic radio replaces older nodes by itself, but never the ones it keeps.
         for(String key:retained.keySet())if((mc||kept(key))&&!actual.contacts.containsKey(key)&&!actual.retained.containsKey(key))diff.add("Previously existing contact missing: "+key);

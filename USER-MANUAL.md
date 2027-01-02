@@ -1,7 +1,7 @@
 # SV8TTL LoRa Dash
 
 **Beta · User manual**  
-Current source manual · 2 January 2027 · application version **0.11.14 (98)**
+Current source manual · 2 January 2027 · application version **0.11.15 (99)**
 
 Language: **English** · [Ελληνικά](USER-MANUAL-el.md)
 
@@ -14,6 +14,15 @@ SV8TTL LoRa Dash is a standalone Android app for connecting to MeshCore and Mesh
 This is an independent Android adaptation based on OverMesh Lite, incorporating original OverMesh assets. It is not an official OverMesh release. Credits and notices are available in **Config → About** and [LICENSE](LICENSE).
 
 The pictures show the app interface rendered at phone size with fictional names, IDs, messages and readings. Physical radio and phone checks are tracked in [PHONE-TESTS.md](PHONE-TESTS.md).
+
+## Changes in 0.11.15
+
+2 January 2027. Full list: [release notes](docs/notes/BUILD-0.11.15.md).
+
+- **Same radio, new number?** After updating a radio from Meshtastic 2.7 to 2.8 it gets a new node number. The app now connects it and offers **Move them** to bring its chats, history and settings to the new number. This cannot be undone, so make an **App backup** first.
+- **Copy Radio in the background:** a window shows the progress; **Continue in background** lets the copy go on, also with the screen off. The radio being copied to refuses other actions with the reason; your other radios work as usual.
+- **Shortened names** from Meshtastic 2.8 no longer cause "Copy not verified". **Only favorites** lists just the source's favorites.
+- **USB:** nRF52 radios now get the "ready" signal they wait for.
 
 ## Changes in 0.11.14
 

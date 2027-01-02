@@ -60,6 +60,13 @@ final class NodeCopyBook {
         for(Map.Entry<String,String> e:copies.entrySet())if(e.getKey().startsWith(prefix)&&e.getValue().equals(PENDING))result.add(e.getKey().substring(prefix.length()));
         return result;
     }
+    /** The user's own radio has a new ID: the copies waiting for it follow it. */
+    synchronized void renumber(String radio,String from,String to){
+        String prefix=copyKey(radio,from,"");List<String> gone=new ArrayList<>();
+        for(String key:copies.keySet())if(key.startsWith(prefix))gone.add(key);
+        for(String key:gone){String moved=copyKey(radio,to,key.substring(prefix.length())),value=copies.remove(key);if(!copies.containsKey(moved))set(moved,value);}
+        if(!gone.isEmpty())store.remove(gone);
+    }
     synchronized void forget(String radio,String id){
         String suffix=":"+node(id);List<String> gone=new ArrayList<>();
         for(String key:copies.keySet())if(key.startsWith("copy:"+radio+":")&&key.endsWith(suffix))gone.add(key);

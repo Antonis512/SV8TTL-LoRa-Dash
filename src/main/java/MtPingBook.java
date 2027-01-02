@@ -100,6 +100,21 @@ final class MtPingBook {
         for(int i=schedules.length()-1;i>=0;i--)if(same(schedules.optJSONObject(i),radio,peer))schedules.remove(i);
     }
 
+    /** The user's own radio has a new ID: its scheduled pings and logs follow it. */
+    synchronized void renumber(String from,String to) {
+        try {
+            for(int i=0;i<schedules.length();i++){JSONObject s=schedules.getJSONObject(i);if(from.equalsIgnoreCase(s.optString("radio")))s.put("radio",to);}
+            String prefix=key(from,"");List<String> moved=new ArrayList<>();
+            for(Iterator<String> i=logs.keys();i.hasNext();){String k=i.next();if(k.startsWith(prefix))moved.add(k);}
+            for(String k:moved){
+                JSONArray all=logs.getJSONArray(k),later=logs.optJSONArray(key(to,k.substring(prefix.length())));
+                if(later!=null)for(int i=0;i<later.length();i++)all.put(later.get(i));
+                while(all.length()>LOG_LIMIT)all.remove(0);
+                logs.remove(k);logs.put(key(to,k.substring(prefix.length())),all);
+            }
+        } catch(JSONException ignored) {}
+    }
+
     static JSONObject entry(long time,String result,boolean scheduled) throws JSONException {
         return new JSONObject().put("time",time).put("result",result).put("scheduled",scheduled);
     }

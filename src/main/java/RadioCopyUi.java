@@ -27,7 +27,9 @@ final class RadioCopyUi {
     boolean allowSend(Object token){return !busy(token)||sending;}
     boolean receive(Object token,byte[] bytes){return busy(token)&&engine!=null&&engine.receive(bytes);}
     void written(Object token,byte[] bytes,boolean success){if(busy(token)&&engine!=null)engine.written(bytes,success);}
-    void disconnected(Object token){if(busy(token)&&engine!=null)engine.fail("Connection ended. Reconnect and use Verify last copy. The backup remains available.");}
+    /** True when this radio is leaving because a finished copy restarts it, which is no reason for an alarm. */
+    boolean restarting(Object token){return busy(token)&&engine!=null&&engine.restarting();}
+    void disconnected(Object token){if(busy(token)&&engine!=null&&!engine.restarting())engine.fail("Connection ended. Reconnect and use Verify last copy. The backup remains available.");}
     void open(boolean contactsOnly){
         try{host.checkAccess();if(activeRadio!=null)throw new IllegalArgumentException("Wait for the current radio operation.");}
         catch(Exception e){message("Radio copy",e.getMessage());return;}
@@ -55,6 +57,7 @@ final class RadioCopyUi {
             if(before.contacts.containsKey(contact.id)||before.retained.containsKey(contact.id)||before.id.equals(contact.id)){
                 message("Import node","This node already exists on the destination radio. No changes were made.");return;
             }
+            if(before.room()<1){message("Import node",RadioCopyData.NO_ROOM);return;}
             String summary=contact.name+"\n"+(contact.mc?"MeshCore":"Meshtastic")+"\n"+contact.id+"\n\n"+tr("Destination")+": "+destination.name()+"\n\n"+
                 tr("Adds public contact details only. This does not verify the public key or mean the node has been heard. Existing channels, settings and identity are preserved.")+"\n\n"+
                 tr("A destination backup is saved first. Meshtastic firmware may mark the contact as a favorite or evict an older entry if its database is full.");
@@ -98,14 +101,33 @@ final class RadioCopyUi {
     private void chooseContacts(RadioCopyData source,RadioCopyData destination,Consumer<Set<String>> action){
         List<String> ids=new ArrayList<>();for(String id:source.contacts.keySet())if(!destination.contacts.containsKey(id)&&!destination.retained.containsKey(id)&&!id.equals(source.id)&&!id.equals(destination.id))ids.add(id);
         if(ids.isEmpty()){message("Transfer nodes / contacts","No missing contacts. Existing node IDs are preserved, including entries whose names or keys differ.");action.accept(new LinkedHashSet<>());return;}
-        contactPicker(source,ids,new boolean[ids.size()],action);
+        contactPicker(source,destination,source.ranked(ids),new boolean[ids.size()],action);
     }
-    private void contactPicker(RadioCopyData source,List<String> ids,boolean[] checked,Consumer<Set<String>> action){
-        String[] labels=new String[ids.size()];for(int i=0;i<labels.length;i++)labels[i]=source.contactName(ids.get(i))+" · "+ids.get(i);
+    private void contactPicker(RadioCopyData source,RadioCopyData destination,List<String> ids,boolean[] checked,Consumer<Set<String>> action){
+        String[] labels=new String[ids.size()];for(int i=0;i<labels.length;i++)labels[i]=(source.favorite(ids.get(i))?"★ ":"")+source.contactName(ids.get(i))+" · "+ids.get(i);
         dialog("Select missing nodes / contacts").setMultiChoiceItems(labels,checked,(d,n,value)->checked[n]=value)
-            .setNeutralButton(tr("Select all"),(d,n)->{Arrays.fill(checked,true);contactPicker(source,ids,checked,action);})
-            .setPositiveButton(tr("Next"),(d,n)->{Set<String> selected=new LinkedHashSet<>();for(int i=0;i<ids.size();i++)if(checked[i])selected.add(ids.get(i));action.accept(selected);})
+            .setNeutralButton(tr("Select all"),(d,n)->{Arrays.fill(checked,true);contactPicker(source,destination,ids,checked,action);})
+            .setPositiveButton(tr("Next"),(d,n)->{Set<String> selected=new LinkedHashSet<>();for(int i=0;i<ids.size();i++)if(checked[i])selected.add(ids.get(i));
+                if(selected.size()<=destination.room())action.accept(selected);else tooMany(source,destination,ids,checked,selected,action);})
             .setNegativeButton(tr("Cancel"),null).show();
+    }
+    /** Asked before anything is sent. Favorites are never left out silently. ids, and so selected, have the favorites first. */
+    private void tooMany(RadioCopyData source,RadioCopyData destination,List<String> ids,boolean[] checked,Set<String> selected,Consumer<Set<String>> action){
+        int room=destination.room(),favorites=0;for(String id:selected)if(source.favorite(id))favorites++;
+        boolean fits=room>0&&favorites<=room;
+        StringBuilder text=new StringBuilder(tr("Selected nodes")+": "+selected.size()+"\n"+tr("Favorites among them")+": "+favorites+"\n"+tr("Free places on the destination")+": "+room+"\n\n")
+            .append(tr("Nothing has been sent. Favorites already on the destination are never removed.")).append("\n\n");
+        if(!destination.mc)text.append(tr("The radio does not report its limit. The app works it out from the model and firmware, and keeps some places free for nodes the radio hears itself.")).append("\n\n");
+        if(fits)text.append(tr("Copy what fits takes your favorites first, then the nodes heard most recently."));
+        else if(room>0)text.append(tr("Your selected favorites do not all fit. Choose which ones to copy, or stop."));
+        else text.append(tr("To make room, remove some favorites on the destination first."));
+        AlertDialog.Builder ask=dialog("Not enough room").setView(scrolling(text)).setNegativeButton(tr("Stop"),null)
+            .setNeutralButton(tr("Choose fewer"),(d,n)->contactPicker(source,destination,ids,checked,action));
+        if(fits)ask.setPositiveButton(tr("Copy what fits"),(d,n)->action.accept(new LinkedHashSet<>(new ArrayList<>(selected).subList(0,room))));
+        ask.show();
+    }
+    private ScrollView scrolling(CharSequence text){
+        TextView view=new TextView(activity);view.setText(text);view.setPadding(24,16,24,16);ScrollView scroll=new ScrollView(activity);scroll.addView(view);return scroll;
     }
     private void preview(RadioCopyData source,RadioCopyData before,Radio destination,Set<String> categories,Set<String> contacts){
         final RadioCopyData plan;
@@ -119,22 +141,32 @@ final class RadioCopyUi {
             text.append(k.substring(2)).append(": ").append(name.isEmpty()?tr("Empty / unnamed channel"):name).append('\n');
         }
         text.append('\n').append(tr("Missing contacts to add")).append(": ").append(plan.contacts.size()).append("\n\n")
-            .append(tr("Existing contacts are skipped. Imported contacts have not necessarily been heard by this radio. Signal measurements, heard times and routes are not copied. Meshtastic firmware may mark imported contacts as favorites or evict older entries when its database is full. Read-back also checks that previous contacts remain.")).append("\n\n")
-            .append(tr("The radio may restart or disconnect. Keep this app open. After reconnecting, use Verify last copy to check the saved result."));
+            .append(tr("Existing contacts are skipped. Imported contacts have not necessarily been heard by this radio. Signal measurements, heard times and routes are not copied.")).append(' ')
+            .append(tr(plan.mc?"Read-back also checks that previous contacts remain.":"Meshtastic marks imported nodes as favorites. Read-back also checks that the favorites already on the destination remain.")).append("\n\n");
+        int replaced=plan.contacts.isEmpty()?0:before.replaced(plan.contacts.size());
+        if(replaced>0)text.append(tr("Older nodes, not favorites, that the destination may drop to make room")).append(": ").append(replaced).append("\n\n");
+        if(!plan.mc&&!plan.values.isEmpty()&&!plan.contacts.isEmpty())text.append(tr("Settings and channels are copied first. The nodes are added after the radio has restarted and you choose Verify last copy.")).append("\n\n");
+        text.append(tr("The radio may restart or disconnect. Keep this app open. After reconnecting, use Verify last copy to check the saved result."));
         if(categories.contains(RadioCopyData.FIXED))text.append("\n\n").append(tr("Fixed coordinates will replace the destination location. On Meshtastic this enables fixed-position mode."));
-        TextView view=new TextView(activity);view.setText(text);view.setPadding(24,16,24,16);ScrollView scroll=new ScrollView(activity);scroll.addView(view);
-        dialog(categories.isEmpty()?"Transfer nodes / contacts":"Copy Radio").setView(scroll).setPositiveButton(tr("Copy"),(d,n)->{
+        dialog(categories.isEmpty()?"Transfer nodes / contacts":"Copy Radio").setView(scrolling(text)).setPositiveButton(tr("Copy"),(d,n)->{
             read(destination,categories.isEmpty(),fresh->{
-                if(destinationChanged(before,fresh,plan)){message("Destination changed","The destination changed after the preview. Read it again before copying.");return;}
+                if(destinationChanged(before,fresh,plan)||plan.contacts.size()>fresh.room()){message("Destination changed","The destination changed after the preview. Read it again before copying.");return;}
                 try{
                     host.checkAccess();destination.check();save(fresh,"backup");savePending(plan);host.imported(destination.id(),plan.contacts.keySet()); // Both durable before the first write.
-                    begin(destination,"Copying radio…",e->e.apply(plan,(unused,error)->{
-                        end();if(!error.isEmpty()){destination.disconnect();message("Copy not verified",error+"\n"+tr("Reconnect and use Verify last copy."));return;}
-                        verify(destination,plan);
-                    }));
+                    write(destination,plan,plan);
                 }catch(Exception e){end();message("Copy not started",e.getMessage());}
             });
         }).setNegativeButton(tr("Cancel"),null).show();
+    }
+    /** part: what this connection writes, out of the whole copy. */
+    private void write(Radio destination,RadioCopyData part,RadioCopyData plan){
+        begin(destination,"Copying radio…",e->e.apply(part,(unused,error)->{
+            end();if(!error.isEmpty()){destination.disconnect();message("Copy not verified",tr(error)+"\n"+tr("Reconnect and use Verify last copy."));return;}
+            if(!e.committing){verify(destination,plan);return;}
+            destination.disconnect();
+            message("Radio is restarting",tr("The settings were sent and the radio is restarting to apply them, so its disconnection is expected. Wait about half a minute, connect it again, then choose Verify last copy.")+
+                (!plan.mc&&!plan.contacts.isEmpty()?"\n\n"+tr("The selected nodes will be added then."):""));
+        }));
     }
     private static boolean destinationChanged(RadioCopyData before,RadioCopyData fresh,RadioCopyData plan){
         if(!before.id.equals(fresh.id)||!before.firmware.equals(fresh.firmware)||!before.model.equals(fresh.model)||!before.contacts.keySet().equals(fresh.contacts.keySet()))return true;
@@ -158,11 +190,22 @@ final class RadioCopyUi {
     private void verify(Radio radio,RadioCopyData plan){
         read(radio,plan.values.isEmpty(),actual->{
             List<String> differences=plan.differences(actual);
+            RadioCopyData rest=plan.missingContacts(actual);
+            if(!rest.contacts.isEmpty()&&rest.contacts.size()==differences.size()){addRemaining(radio,plan,rest,actual);return;}
             if(!differences.isEmpty()){message("Copy not verified",tr("Read-back differs. The backup and pending copy are retained. Reconnect and verify before retrying.")+"\n"+String.join("\n",differences));return;}
             host.imported(radio.id(),plan.contacts.keySet());File file=pending(radio.id());if(file.exists()&&!file.delete()){message("Copy verified","The copy was verified, but the pending verification file could not be removed.");return;}
             // Reconnect reloads channel secrets and protocol caches after a successful copy.
             radio.disconnect();message("Copy verified","Settings and selected contacts were read back from the radio and matched. Reconnect to refresh channels and nodes. Imported contacts do not establish radio reachability.");
         });
+    }
+    /** Everything else matched: the nodes still to add, after the restart or after a lost connection. */
+    private void addRemaining(Radio radio,RadioCopyData plan,RadioCopyData rest,RadioCopyData actual){
+        String counts=(plan.values.isEmpty()?"":tr("The settings were read back from the radio and matched.")+"\n\n")+
+            tr("Nodes still to add")+": "+rest.contacts.size()+"\n"+tr("Free places on the destination")+": "+actual.room();
+        if(rest.contacts.size()>actual.room()){message("Not enough room",counts+"\n\n"+tr("To make room, remove some favorites on the destination first."));return;}
+        dialog("Add the remaining nodes?").setView(scrolling(counts)).setPositiveButton(tr("Add nodes"),(d,n)->{
+            try{host.checkAccess();radio.check();write(radio,rest,plan);}catch(Exception e){end();message("Copy not started",e.getMessage());}
+        }).setNegativeButton(tr("Stop"),null).show();
     }
     private File pending(String id){return new File(directory,"pending-"+id.replaceAll("[^A-Za-z0-9]","")+".rcp");}
     private void ensureDirectory()throws IOException{if(!directory.isDirectory()&&!directory.mkdirs())throw new IOException("Could not create the private backup folder");}

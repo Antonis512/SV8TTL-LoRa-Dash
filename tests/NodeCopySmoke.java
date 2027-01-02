@@ -68,6 +68,8 @@ public class NodeCopySmoke {
         MeshtasticProtocol mt=new MeshtasticProtocol(()->now[0]);
         mt.receive(new ProtoWire.Writer().bytes(3,new ProtoWire.Writer().varint(1,own).build()).build(),e);
         check(!mt.hasContact(node),"Node unknown to this radio");
+        mt.receive(new ProtoWire.Writer().bytes(13,new ProtoWire.Writer().bytes(1,"2.7.15.567b8ea".getBytes()).varint(9,9).build()).build(),e);
+        check(mt.hasNodeRoom(68)&&!mt.hasNodeRoom(69),"nRF52 before 2.8.0: 80 nodes, itself and 10 spare places taken off");
         mt.receive(nodeInfo(0x12345678,user("Hill",null)),e);
         check(!mt.hasContact(node)&&mt.hasContact(mt("Hill",null)),"Known without its public key is not enough to message it");
         mt.forgetNode(node.id);log.clear();

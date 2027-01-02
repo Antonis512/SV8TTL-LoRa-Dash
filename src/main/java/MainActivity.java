@@ -291,6 +291,9 @@ public final class MainActivity extends Activity {
         for(String id:nodeCopies.pending(radio,s.ownId)){
             NodeContact contact=nodeCopies.contact(radio,id);if(contact==null)continue; // Until a radio that knows it reports its details.
             if(s.protocol.hasContact(contact)){nodeCopies.clear(radio,s.ownId,id);pushNodeCopy(radio,id);continue;}
+            java.util.Set<String> kept=new java.util.HashSet<>();
+            for(Map<String,Boolean> marks:java.util.Arrays.asList(s.radioFavorites,s.radioIgnored))for(Map.Entry<String,Boolean> e:marks.entrySet())if(Boolean.TRUE.equals(e.getValue())&&!e.getKey().equals(s.ownId))kept.add(e.getKey());
+            if(!kept.contains(id)&&!s.protocol.hasNodeRoom(kept.size())){nodeCopies.failed(radio,s.ownId,id,"No room: this radio is full of favorites. Remove some of them first.");pushNodeCopy(radio,id);continue;}
             try{
                 byte[] frame=s.protocol.addToRadio(contact);
                 s.copyInFlight=id;
@@ -1431,7 +1434,7 @@ public final class MainActivity extends Activity {
             main.post(() -> {
                 if (generation != currentGeneration) return;
                 if (text.startsWith("BLE disconnected") || text.startsWith("USB disconnected") || text.startsWith("USB read failed")) {
-                    boolean wasConnected=connected;
+                    boolean wasConnected=connected&&(radioCopyUi==null||!radioCopyUi.restarting(this));
                     usageGeneration=-1;
                     markPendingUnconfirmed(); connected = false; loading = false;
                     if(wasConnected) showDisconnectWarning(ownName.isEmpty()?name:ownName);
@@ -6398,7 +6401,7 @@ public final class MainActivity extends Activity {
             @Override public void written(byte[] bytes,boolean success,String reason){main.post(()->{if(session.generation==generation)session.written(bytes,success,reason);});}
             @Override public void failed(String reason){main.post(()->{
                 if(session.generation!=generation)return;
-                boolean wasConnected=session.connected;
+                boolean wasConnected=session.connected&&(radioCopyUi==null||!radioCopyUi.restarting(session));
                 session.markPendingUnconfirmed();session.generation++;session.close();session.loading=false;
                 session.updateStatus(reason);
                 if(wasConnected)showDisconnectWarning(session.ownName.isEmpty()?session.name:session.ownName);

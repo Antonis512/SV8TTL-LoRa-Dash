@@ -129,6 +129,8 @@ interface RadioProtocol {
     default boolean hasContact(NodeContact contact){return false;}
     /** UnsupportedOperationException: this radio can never do it; IllegalArgumentException: busy, try again later. */
     default byte[] addToRadio(NodeContact contact){throw new UnsupportedOperationException("Adding nodes is not supported by this radio.");}
+    /** False when the radio's list is taken up by nodes it never drops. kept: how many of those it has. */
+    default boolean hasNodeRoom(int kept){return true;}
     default void contactAdded(NodeContact contact,boolean listed,Events events){}
     default byte[] addChannel(String name,String mode,String secret){return channelAdmin().start(name,mode,secret);}
     default byte[] nextCommand() { return null; }
@@ -145,6 +147,8 @@ final class MeshtasticProtocol implements RadioProtocol {
         events.publicContact(contact,stored);
     }
     private String firmware="";
+    private int hardware;
+    @Override public boolean hasNodeRoom(int kept){return NodeRoom.free(hardware,firmware,configNodeIds.size(),kept)>0;}
     /** AdminMessage add_contact exists since firmware 2.6.8; older firmware confirms the packet but ignores it. */
     static boolean canAddContacts(String version){
         java.util.regex.Matcher m=java.util.regex.Pattern.compile("(\\d+)\\.(\\d+)\\.(\\d+).*").matcher(version);
@@ -480,7 +484,7 @@ final class MeshtasticProtocol implements RadioProtocol {
                 else if (root.field == 10) {readChannel(root.bytes(), events);if(configStage==1)configProgress(events);}
                 else if (root.field == 9||root.field==13||root.field==15||root.field==17) {
                     boolean metadata=root.field==13;byte[] value=root.bytes();
-                    if(metadata)firmware=RadioCopyData.text(value,1);
+                    if(metadata){firmware=RadioCopyData.text(value,1);hardware=(int)RadioCopyData.number(value,9);}
                     if(configStage==1)configProgress(events);
                 }
                 else if (root.field == 11) {

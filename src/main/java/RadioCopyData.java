@@ -8,6 +8,7 @@ import java.util.*;
 final class RadioCopyData {
     static final String CHANNELS="Channels", LORA="LoRa settings", BEHAVIOUR="Device behaviour",
             POSITION="Position settings", NETWORK="Wi-Fi credentials", MQTT="MQTT settings", FIXED="Fixed coordinates";
+    static final String NO_ROOM="Not enough room on this radio for the selected nodes. Nothing was sent. Select fewer, or remove some favorites on that radio first.";
     boolean mc;
     String id="", name="", firmware="", model="";
     int capacity, maxPower, protocol;
@@ -16,6 +17,33 @@ final class RadioCopyData {
     final Map<String,byte[]> retained=new LinkedHashMap<>();
     final Map<String,byte[]> contacts=new LinkedHashMap<>();
     final List<String> unavailable=new ArrayList<>();
+    // retained also marks each node as read from its radio: flags, then when it was last heard (seconds, little endian).
+    private static final int FAVORITE=1,KEPT=2;
+    private static byte[] mark(int flags,long heard){byte[] m=new byte[5];m[0]=(byte)flags;for(int i=0;i<4;i++)m[i+1]=(byte)(heard>>>(8*i));return m;}
+    static byte[] mtMark(byte[] node){
+        boolean favorite=number(node,10)!=0;
+        return mark(favorite?FAVORITE|KEPT:number(node,11)!=0||number(node,12)!=0?KEPT:0,number(node,5));
+    }
+    static byte[] mcMark(byte[] packet){long heard=0;for(int i=0;i<4;i++)heard|=(packet[132+i]&255L)<<(8*i);return mark(packet[34]&FAVORITE,heard);}
+    private int flags(String key){byte[] m=retained.get(key);return m!=null&&m.length==5?m[0]:0;}
+    boolean favorite(String key){return (flags(key)&FAVORITE)!=0;}
+    /** Favorite, ignored or verified: the Meshtastic firmware never drops these to make room. */
+    private boolean kept(String key){return (flags(key)&KEPT)!=0;}
+    private long heard(String key){byte[] m=retained.get(key);long v=0;if(m!=null&&m.length==5)for(int i=0;i<4;i++)v|=(m[i+1]&255L)<<(8*i);return v;}
+    /** Favorites first, then the most recently heard. Backups made before these marks keep their order. */
+    List<String> ranked(Collection<String> ids){
+        List<String> result=new ArrayList<>(ids);
+        result.sort(Comparator.comparing((String key)->!favorite(key)).thenComparing(key->-heard(key)));return result;
+    }
+    private int modelNumber(){try{return Integer.parseInt(model);}catch(NumberFormatException unknown){return 0;}}
+    /** How many more contacts this radio can take without giving up any of its favorites. */
+    int room(){
+        if(mc)return Math.max(0,capacity-contacts.size());
+        int kept=0;for(String key:retained.keySet())if(!key.equals(id)&&kept(key))kept++;
+        return NodeRoom.free(modelNumber(),firmware,retained.size(),kept);
+    }
+    /** How many older nodes that are not favorites a Meshtastic radio may drop to take this many new ones. */
+    int replaced(int added){return mc?0:Math.max(0,retained.size()+added-NodeRoom.limit(modelNumber(),firmware,retained.size()));}
     static byte[] bytes(byte[] value,int field){byte[] b=ConnectivityAdmin.bytes(value,field);return b==null?new byte[0]:b;}
     static long number(byte[] value,int field){return ConnectivityAdmin.number(value,field);}
     static String text(byte[] value,int field){return new String(bytes(value,field),StandardCharsets.UTF_8);}
@@ -85,8 +113,9 @@ final class RadioCopyData {
             byte[] contact=contacts.get(key);if(contact==null)throw new IllegalArgumentException("Contact is no longer available.");
             if(!destination.contacts.containsKey(key)&&!destination.retained.containsKey(key)&&!key.equals(destination.id)&&!key.equals(id))plan.contacts.put(key,contact.clone());
         }
-        if(mc&&destination.contacts.size()+plan.contacts.size()>destination.capacity)throw new IllegalArgumentException("Destination contact capacity would be exceeded. Select fewer contacts.");
-        plan.retained.putAll(destination.retained);plan.retained.putAll(destination.contacts);
+        if(!mc&&!plan.contacts.isEmpty()&&!MeshtasticProtocol.canAddContacts(destination.firmware))throw new IllegalArgumentException("This radio needs Meshtastic firmware 2.6.8 or newer.");
+        if(plan.contacts.size()>destination.room())throw new IllegalArgumentException(NO_ROOM);
+        plan.retained.putAll(destination.retained);if(mc)plan.retained.putAll(destination.contacts);
         return plan;
     }
     static byte[] emptyMcChannel(int slot){byte[] b=new byte[50];b[0]=18;b[1]=(byte)slot;return b;}
@@ -114,6 +143,12 @@ final class RadioCopyData {
         if(key.equals("fixed")&&!mc)return canonical(a).equals(canonical(b));
         return Arrays.equals(a,b);
     }
+    /** The part of this copy that a radio does not have yet, in the same order. */
+    RadioCopyData missingContacts(RadioCopyData actual){
+        RadioCopyData rest=new RadioCopyData();rest.mc=mc;rest.id=id;rest.name=name;rest.firmware=firmware;rest.model=model;rest.protocol=protocol;
+        for(Map.Entry<String,byte[]> e:contacts.entrySet())if(!actual.contacts.containsKey(e.getKey())&&!actual.retained.containsKey(e.getKey()))rest.contacts.put(e.getKey(),e.getValue());
+        return rest;
+    }
     List<String> differences(RadioCopyData actual){
         List<String> diff=new ArrayList<>();if(mc!=actual.mc||!id.equals(actual.id)){diff.add("Destination identity changed");return diff;}
         for(String key:values.keySet())if(!equal(mc,key,values.get(key),actual.values.get(key)))diff.add(key);
@@ -122,7 +157,8 @@ final class RadioCopyData {
             boolean same=b!=null&&(mc?Arrays.equals(Arrays.copyOfRange(a,1,34),Arrays.copyOfRange(b,1,34))&&Arrays.equals(Arrays.copyOfRange(a,100,132),Arrays.copyOfRange(b,100,132)):canonical(bytes(a,2)).equals(canonical(bytes(b,2))));
             if(!same)diff.add("Contact "+key);
         }
-        for(String key:retained.keySet())if(!actual.contacts.containsKey(key)&&!actual.retained.containsKey(key))diff.add("Previously existing contact missing: "+key);
+        // A full Meshtastic radio replaces older nodes by itself, but never the ones it keeps.
+        for(String key:retained.keySet())if((mc||kept(key))&&!actual.contacts.containsKey(key)&&!actual.retained.containsKey(key))diff.add("Previously existing contact missing: "+key);
         return diff;
     }
     void save(File file)throws IOException{

@@ -2577,7 +2577,6 @@
   "Copy what fits": "Όσοι χωράνε",
   "Existing contacts are skipped. Imported contacts have not necessarily been heard by this radio. Signal measurements, heard times and routes are not copied.": "Οι υπάρχουσες επαφές παραλείπονται. Οι εισαγόμενες επαφές δεν έχουν απαραίτητα ακουστεί από αυτόν τον κόμβο. Δεν αντιγράφονται μετρήσεις σήματος, χρόνοι ακρόασης ή διαδρομές.",
   "Read-back also checks that previous contacts remain.": "Η επαλήθευση ελέγχει επίσης ότι διατηρούνται οι προηγούμενες επαφές.",
-  "Meshtastic marks imported nodes as favorites. Read-back also checks that the favorites already on the destination remain.": "Το Meshtastic ορίζει τους εισαγόμενους κόμβους ως αγαπημένους. Η επαλήθευση ελέγχει επίσης ότι διατηρούνται τα αγαπημένα που υπήρχαν ήδη στον προορισμό.",
   "Older nodes, not favorites, that the destination may drop to make room": "Παλαιότεροι κόμβοι, όχι αγαπημένοι, που ίσως αφαιρέσει ο προορισμός για να ελευθερώσει χώρο",
   "Settings and channels are copied first. The nodes are added after the radio has restarted and you choose Verify last copy.": "Πρώτα αντιγράφονται οι ρυθμίσεις και τα κανάλια. Οι κόμβοι προστίθενται αφού επανεκκινηθεί ο ασύρματος και επιλέξετε Επαλήθευση τελευταίας αντιγραφής.",
   "Radio is restarting": "Ο ασύρματος επανεκκινείται",
@@ -2589,5 +2588,10 @@
   "Add nodes": "Προσθήκη κόμβων",
   "Destination changed": "Ο προορισμός άλλαξε",
   "The destination changed after the preview. Read it again before copying.": "Ο προορισμός άλλαξε μετά την προεπισκόπηση. Διαβάστε τον ξανά πριν από την αντιγραφή.",
-  "No room: this radio is full of favorites. Remove some of them first.": "Δεν υπάρχει χώρος: ο ασύρματος είναι γεμάτος αγαπημένα. Αφαιρέστε πρώτα μερικά."
+  "No room: this radio is full of favorites. Remove some of them first.": "Δεν υπάρχει χώρος: ο ασύρματος είναι γεμάτος αγαπημένα. Αφαιρέστε πρώτα μερικά.",
+  "Copied nodes that are not favorites on the source do not stay favorites, so a full radio may later drop them. Read-back also checks that the favorites already on the destination remain.": "Όσοι κόμβοι δεν είναι αγαπημένοι στην προέλευση δεν μένουν αγαπημένοι μετά την αντιγραφή, οπότε ένας γεμάτος ασύρματος μπορεί αργότερα να τους αφαιρέσει. Η επαλήθευση ελέγχει επίσης ότι διατηρούνται τα αγαπημένα που υπήρχαν ήδη στον προορισμό.",
+  "Removing extra stars…": "Αφαίρεση επιπλέον αστεριών…",
+  "Extra stars to remove": "Επιπλέον αστέρια προς αφαίρεση",
+  "Remove the extra stars?": "Αφαίρεση των επιπλέον αστεριών;",
+  "Remove stars": "Αφαίρεση αστεριών"
 }

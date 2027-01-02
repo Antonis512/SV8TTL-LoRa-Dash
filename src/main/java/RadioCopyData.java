@@ -18,7 +18,7 @@ final class RadioCopyData {
     final Map<String,byte[]> contacts=new LinkedHashMap<>();
     final List<String> unavailable=new ArrayList<>();
     // retained also marks each node as read from its radio: flags, then when it was last heard (seconds, little endian).
-    private static final int FAVORITE=1,KEPT=2;
+    private static final int FAVORITE=1,KEPT=2,UNSTAR=4;
     private static byte[] mark(int flags,long heard){byte[] m=new byte[5];m[0]=(byte)flags;for(int i=0;i<4;i++)m[i+1]=(byte)(heard>>>(8*i));return m;}
     static byte[] mtMark(byte[] node){
         boolean favorite=number(node,10)!=0;
@@ -29,6 +29,11 @@ final class RadioCopyData {
     boolean favorite(String key){return (flags(key)&FAVORITE)!=0;}
     /** Favorite, ignored or verified: the Meshtastic firmware never drops these to make room. */
     private boolean kept(String key){return (flags(key)&KEPT)!=0;}
+    /**
+     * In a plan: copied nodes that are not favorites on the source. Meshtastic stars every node it is given, so these
+     * lose the star, but only after all nodes are added: a full radio would otherwise drop them for the next one.
+     */
+    List<String> unstar(){List<String> ids=new ArrayList<>();for(String key:retained.keySet())if((flags(key)&UNSTAR)!=0)ids.add(key);return ids;}
     private long heard(String key){byte[] m=retained.get(key);long v=0;if(m!=null&&m.length==5)for(int i=0;i<4;i++)v|=(m[i+1]&255L)<<(8*i);return v;}
     /** Favorites first, then the most recently heard. Backups made before these marks keep their order. */
     List<String> ranked(Collection<String> ids){
@@ -116,6 +121,8 @@ final class RadioCopyData {
         if(!mc&&!plan.contacts.isEmpty()&&!MeshtasticProtocol.canAddContacts(destination.firmware))throw new IllegalArgumentException("This radio needs Meshtastic firmware 2.6.8 or newer.");
         if(plan.contacts.size()>destination.room())throw new IllegalArgumentException(NO_ROOM);
         plan.retained.putAll(destination.retained);if(mc)plan.retained.putAll(destination.contacts);
+        // Older backups do not say which nodes were favorites; those keep the star.
+        else for(String key:plan.contacts.keySet())if(retained.containsKey(key)&&retained.get(key).length==5&&!favorite(key))plan.retained.put(key,mark(UNSTAR,0));
         return plan;
     }
     static byte[] emptyMcChannel(int slot){byte[] b=new byte[50];b[0]=18;b[1]=(byte)slot;return b;}
@@ -144,9 +151,10 @@ final class RadioCopyData {
         return Arrays.equals(a,b);
     }
     /** The part of this copy that a radio does not have yet, in the same order. */
-    RadioCopyData missingContacts(RadioCopyData actual){
+    RadioCopyData remaining(RadioCopyData actual){
         RadioCopyData rest=new RadioCopyData();rest.mc=mc;rest.id=id;rest.name=name;rest.firmware=firmware;rest.model=model;rest.protocol=protocol;
         for(Map.Entry<String,byte[]> e:contacts.entrySet())if(!actual.contacts.containsKey(e.getKey())&&!actual.retained.containsKey(e.getKey()))rest.contacts.put(e.getKey(),e.getValue());
+        for(String key:unstar())if(rest.contacts.containsKey(key)||actual.favorite(key))rest.retained.put(key,retained.get(key));
         return rest;
     }
     List<String> differences(RadioCopyData actual){
@@ -157,6 +165,7 @@ final class RadioCopyData {
             boolean same=b!=null&&(mc?Arrays.equals(Arrays.copyOfRange(a,1,34),Arrays.copyOfRange(b,1,34))&&Arrays.equals(Arrays.copyOfRange(a,100,132),Arrays.copyOfRange(b,100,132)):canonical(bytes(a,2)).equals(canonical(bytes(b,2))));
             if(!same)diff.add("Contact "+key);
         }
+        for(String key:unstar())if(actual.favorite(key))diff.add("Star not removed: "+key);
         // A full Meshtastic radio replaces older nodes by itself, but never the ones it keeps.
         for(String key:retained.keySet())if((mc||kept(key))&&!actual.contacts.containsKey(key)&&!actual.retained.containsKey(key))diff.add("Previously existing contact missing: "+key);
         return diff;

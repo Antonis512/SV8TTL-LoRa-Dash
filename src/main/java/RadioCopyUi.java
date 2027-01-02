@@ -292,7 +292,9 @@ final class RadioCopyUi {
             if(!differences.isEmpty()){message("Copy not verified",tr("Read-back differs. The backup and pending copy are retained. Reconnect and verify before retrying.")+"\n\n"+details(plan,actual,differences));return;}
             host.imported(radio.id(),plan.contacts.keySet());File file=pending(radio.id());if(file.exists()&&!file.delete()){message("Copy verified","The copy was verified, but the pending verification file could not be removed.");return;}
             // Reconnect reloads channel secrets and protocol caches after a successful copy.
-            radio.disconnect();message("Copy verified","Settings and selected contacts were read back from the radio and matched. Reconnect to refresh channels and nodes. Imported contacts do not establish radio reachability.");
+            List<String> renamed=plan.renamed(actual);
+            radio.disconnect();message("Copy verified",tr("Settings and selected contacts were read back from the radio and matched. Reconnect to refresh channels and nodes. Imported contacts do not establish radio reachability.")+
+                (renamed.isEmpty()?"":"\n\n"+tr("These nodes were copied, but the radio shows another name for them. A node sends its own name, so this can change at any time:")+"\n"+String.join("\n",renamed)));
         });
     }
     private String details(RadioCopyData plan,RadioCopyData actual,List<String> differences){

@@ -2631,6 +2631,5 @@
   "The radio holds no details for it.": "Ο κόμβος δεν έχει στοιχεία γι’ αυτήν.",
   "Not on the radio.": "Δεν υπάρχει στον κόμβο.",
   "Its public key differs.": "Διαφέρει το δημόσιο κλειδί.",
-  "Its name differs.": "Διαφέρει το όνομα.",
-  "Its details differ.": "Διαφέρουν τα στοιχεία."
+  "These nodes were copied, but the radio shows another name for them. A node sends its own name, so this can change at any time:": "Αυτοί οι κόμβοι αντιγράφηκαν, αλλά ο ασύρματος τους δείχνει με άλλο όνομα. Κάθε κόμβος στέλνει ο ίδιος το όνομά του, οπότε αυτό μπορεί να αλλάξει οποιαδήποτε στιγμή:"
 }

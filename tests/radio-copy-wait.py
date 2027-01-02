@@ -16,13 +16,15 @@ sources = {
 'android/os/SystemClock.java': 'package android.os; public class SystemClock {public static long elapsedRealtime(){return 0;}}',
 'android/os/Handler.java': '''package android.os; import java.util.*; public class Handler {public static List<Runnable> waiting=new ArrayList<>();public Handler(Looper l){}
  public boolean postDelayed(Runnable r,long ms){waiting.add(r);return true;} public static void tick(){List<Runnable> now=waiting;waiting=new ArrayList<>();now.forEach(Runnable::run);}}''',
-'android/view/View.java': 'package android.view; public class View {public View(android.content.Context c){}}',
+'android/view/View.java': 'package android.view; public class View {public View(android.content.Context c){}public void setPadding(int a,int b,int c,int d){}}',
+'android/widget/LinearLayout.java': 'package android.widget; public class LinearLayout extends android.view.View {public static final int VERTICAL=1;public LinearLayout(android.content.Context c){super(c);}public void setOrientation(int o){}public void addView(android.view.View v){}}',
+'android/widget/ProgressBar.java': 'package android.widget; public class ProgressBar extends android.view.View {public static int shown=-1;public ProgressBar(android.content.Context c,android.util.AttributeSet a,int s){super(c);}public void setMax(int m){}public void setProgress(int p){shown=p;}}',
 'android/widget/ScrollView.java': 'package android.widget; public class ScrollView extends android.view.View {public ScrollView(android.content.Context c){super(c);}public void addView(android.view.View v){}}',
-'android/widget/TextView.java': 'package android.widget; public class TextView extends android.view.View {public static String last="";public TextView(android.content.Context c){super(c);}public void setText(CharSequence s){last=""+s;}public void setPadding(int a,int b,int c,int d){}public void setTextIsSelectable(boolean b){}}',
+'android/widget/TextView.java': 'package android.widget; public class TextView extends android.view.View {public static String last="";public TextView(android.content.Context c){super(c);}public void setText(CharSequence s){last=""+s;}public void setTextIsSelectable(boolean b){}}',
 'android/app/AlertDialog.java': '''package android.app; import android.content.*; import java.util.*;
 public class AlertDialog implements DialogInterface {
  public static AlertDialog top;public String title="",text="";public CharSequence[] items;public OnClickListener item,cancel,yes,other;public boolean[] ticked;public OnCancelListener back;public boolean open;
- public void dismiss(){open=false;if(top==this)top=null;} public void cancel(){dismiss();} public void setMessage(CharSequence m){text=""+m;}
+ public void setCanceledOnTouchOutside(boolean b){} public void dismiss(){open=false;if(top==this)top=null;} public void cancel(){dismiss();} public void setMessage(CharSequence m){text=""+m;}
  public static class Builder {final AlertDialog d=new AlertDialog();public Builder(Context c){}
   public Builder setTitle(CharSequence t){d.title=""+t;return this;} public Builder setMessage(CharSequence t){d.text=""+t;return this;}
   public Builder setView(android.view.View v){d.text=android.widget.TextView.last;return this;} public Builder setCancelable(boolean b){return this;}
@@ -37,10 +39,11 @@ public class Main {
  static void check(boolean ok,String what){if(!ok)throw new AssertionError(what+"; window: "+(AlertDialog.top==null?"none":AlertDialog.top.title+" / "+AlertDialog.top.text));}
  static class R implements RadioCopyUi.Radio {String id,busy="";boolean live=true;int sent;R(String id){this.id=id;}
   public Object token(){return this;}public String id(){return id;}public String name(){return "Radio "+id;}public boolean mc(){return false;}public boolean valid(){return live;}
-  public void check(){if(!live)throw new IllegalArgumentException("gone");if(!busy.isEmpty())throw new IllegalArgumentException(busy);}public void send(byte[] b){sent++;}public void disconnect(){live=false;}}
- static List<R> radios=new ArrayList<>();static String denied="";
+  public void check(){if(!live)throw new IllegalArgumentException("gone");if(!busy.isEmpty())throw new IllegalArgumentException(busy);}public void send(byte[] b){sent++;}public void disconnect(){live=false;}public int nodes(){return 10;}}
+ static List<R> radios=new ArrayList<>();static String denied="";static boolean visible=true;static List<String> notices=new ArrayList<>();static List<Integer> progress=new ArrayList<>();
  static RadioCopyUi ui(){AlertDialog.top=null;Handler.waiting.clear();return new RadioCopyUi(new Activity(),new RadioCopyUi.Host(){public List<RadioCopyUi.Radio> radios(){return new ArrayList<>(radios);}
-  public void checkAccess(){if(!denied.isEmpty())throw new IllegalArgumentException(denied);}public void imported(String r,Collection<String> ids){}},new java.io.File("none"));}
+  public void checkAccess(){if(!denied.isEmpty())throw new IllegalArgumentException(denied);}public void imported(String r,Collection<String> ids){}
+  public boolean visible(){return visible;}public void notice(String t,String m){notices.add(t+": "+m);}public void progress(int p){progress.add(p);}},new java.io.File("none"));}
  static void pick(String t){AlertDialog d=AlertDialog.top;for(int i=0;i<d.items.length;i++)if((""+d.items[i]).contains(t)){AlertDialog.top=null;d.item.onClick(d,i);return;}throw new AssertionError("No "+t);}
  static boolean showing(String title){return AlertDialog.top!=null&&AlertDialog.top.title.equals(title);}
  public static void main(String[] a){
@@ -76,7 +79,17 @@ public class Main {
    if(!old){ask.yes.onClick(ask,0);AlertDialog list=AlertDialog.top;check(list.items.length==1&&(""+list.items[0]).contains("!00000006")&&list.ticked[0],"Only the favorite, ticked");list.yes.onClick(list,0);check(chosen.size()==1&&chosen.get(0).equals(Set.of("!00000006")),"Only the favorite is copied");}
    ask.other.onClick(ask,0);check(AlertDialog.top.items.length==5&&!AlertDialog.top.ticked[0],"All nodes");
   }
-  System.out.println("Copy Radio offers only favorites, waits with the reason shown, goes on by itself, and can be cancelled");
+  // In the background: closing the window keeps the work going, Copy Radio shows it again, and its end is announced when the app is away.
+  for(boolean back:new boolean[]{false,true}){
+   radios.clear();r=new R("!00000001");radios.add(r);progress.clear();notices.clear();visible=true;ui=ui();ui.open(false);pick("connected radio");pick("!00000001");
+   check(showing("Reading radio\\u2026")&&ui.busy(r)&&ui.percent()==0&&android.widget.ProgressBar.shown==0,"The window shows how far it is");
+   window=AlertDialog.top;AlertDialog.top=null;if(back)window.back.onCancel(window);else window.yes.onClick(window,0);
+   Handler.tick();check(AlertDialog.top==null&&ui.busy(r)&&!Handler.waiting.isEmpty(),"Goes on without the window");
+   ui.open(true);check(showing("Reading radio\\u2026"),"Copy Radio shows the running work");window=AlertDialog.top;AlertDialog.top=null;window.yes.onClick(window,0);
+   visible=back;r.live=false;Handler.tick();check(showing("Radio read failed")&&!ui.isBusy()&&ui.percent()==-1,"The result opens by itself");
+   check(notices.size()==(back?0:1)&&progress.equals(List.of(0,-1)),"Announced only when the app is away: "+notices+progress);
+  }
+  System.out.println("Copy Radio offers only favorites, waits with the reason shown, goes on by itself, can be cancelled, and works in the background");
  }}''',
 }
 shutil.rmtree(OUT, ignore_errors=True)

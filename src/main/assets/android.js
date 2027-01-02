@@ -1445,6 +1445,12 @@ window.onBackupChannels=function(key,channels) {
 };
 function updateBackupExport() { el('backup-channel-export').disabled=!el('backup-device').value||!el('backup-channel').value; }
 window.onActionNotice=function(title,text) { AndroidBridge.showActionNotice(title,text); };
+// Copy Radio is using the radio: say so, and keep what was typed.
+window.onRadioCopying=function(message) {
+  pendingCompose=null;
+  if(typeof mapSendResult==='function')mapSendResult(message);
+  onActionNotice(tr('Radio in use by Copy Radio'),message);
+};
 function navigationState() {
   return {activeTab,settingsPage,network,channel:{...channel},dmMode,savedDmMode,dmSelection:{...dmSelection},openedNode};
 }

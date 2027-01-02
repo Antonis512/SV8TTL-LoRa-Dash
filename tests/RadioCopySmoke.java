@@ -112,7 +112,31 @@ public final class RadioCopySmoke {
         lost.omitCommitAck=true;lost.drain();check(lost.engine.active()&&lost.engine.committing,"Radio left before confirming the commit");
         check(lost.engine.restarting()&&"".equals(lost.error)&&!lost.engine.restarting(),"Expected restart, reported once");
     }
+    /** The percentage starts at 0, never goes back, moves while the node list comes in, and ends near 100. */
+    static void percentages(){
+        Mt mt=new Mt();for(long i=10;i<90;i++)mt.nodes.put(i,node(i,"Node "+i));List<Integer> seen=new ArrayList<>();
+        mt.start();mt.engine=new RadioCopyEngine(false,"!00000001",mt.tx::add,()->{if(mt.engine!=null)seen.add(mt.engine.percent());return 0;});
+        check(mt.engine.percent()==-1,"Nothing runs yet");mt.engine.expected=81;mt.engine.read("MT",false,mt::done);mt.drain();
+        check("".equals(mt.error)&&mt.engine.percent()==-1,"Ends");List<Integer> sorted=new ArrayList<>(seen);Collections.sort(sorted);
+        check(seen.equals(sorted)&&seen.get(0)==0&&seen.get(seen.size()-1)>=90&&new HashSet<>(seen).size()>20,"Read percentages: "+seen);
+        RadioCopyData before=mt.result,source=mt.result;RadioCopyData plan=new RadioCopyData();plan.id="!00000001";plan.firmware=before.firmware;
+        for(long i=100;i<120;i++)plan.contacts.put(String.format("!%08x",i),RadioCopyData.mtContact(node(i,"New "+i)));
+        seen.clear();mt.start();mt.engine=new RadioCopyEngine(false,"!00000001",mt.tx::add,()->{seen.add(mt.engine.percent());return 0;});mt.engine.apply(plan,mt::done);mt.drain();
+        sorted=new ArrayList<>(seen);Collections.sort(sorted);check("".equals(mt.error)&&seen.equals(sorted)&&seen.get(seen.size()-1)>=90,"Copy percentages: "+seen);
+    }
+    /** Meshtastic 2.8 shortens long names; that is not a failed copy, but any other difference is. */
+    static void longNames(){
+        String greek="Σταθμός Θεσσαλονίκης";RadioCopyData plan=new RadioCopyData(),radio=new RadioCopyData();plan.id=radio.id="!00000001";
+        plan.contacts.put("!00000003",RadioCopyData.mtContact(node(3,greek)));
+        for(String kept:new String[]{greek,"Σταθμός Θεσ","Σταθμός Θεσ??","Σταθμός Θεσ\uFFFD"}){radio.contacts.put("!00000003",RadioCopyData.mtContact(node(3,kept)));check(plan.differences(radio).isEmpty(),"Accepted: "+kept);}
+        for(String other:new String[]{"Σταθμός","Κάποιος Άλλος",""}){radio.contacts.put("!00000003",RadioCopyData.mtContact(node(3,other)));check(plan.differences(radio).size()==1&&plan.problem("!00000003",radio).contains("name"),"Not accepted: "+other);}
+        byte[] key=new byte[32];key[0]=1;radio.contacts.put("!00000003",new ProtoWire.Writer().varint(1,3).bytes(2,new ProtoWire.Writer().bytes(1,"!00000003".getBytes()).bytes(2,"Σταθμός Θεσ".getBytes()).bytes(8,key).build()).build());
+        check(plan.differences(radio).size()==1&&plan.problem("!00000003",radio).contains("key"),"Another key is never accepted");
+        radio.contacts.clear();check(plan.problem("!00000003",radio).equals("Not on the radio."),"Missing");radio.retained.put("!00000003",new byte[0]);check(plan.problem("!00000003",radio).contains("no details"),"Held without details");
+        plan.contacts.put("!00000003",RadioCopyData.mtContact(node(3,"Short name")));radio.contacts.put("!00000003",RadioCopyData.mtContact(node(3,"Short")));check(plan.differences(radio).size()==1,"A short name must match in full");
+    }
     public static void main(String[] args)throws Exception{
+        percentages();longNames();
         Mt mt=new Mt();RadioCopyData before=mt.read(),source=mt.read();source.id="!00000002";
         source.values.put("c0",new ProtoWire.Writer().varint(1,5).varint(4,99).varint(9,1).varint(99,666).build());
         source.values.put("ch0",ch(0,"NewPrimary",1));source.contacts.put("!00000003",RadioCopyData.mtContact(node(3,"Needed")));

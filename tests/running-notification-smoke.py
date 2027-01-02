@@ -33,6 +33,8 @@ public class RunningNotificationProbe extends Parent {
  static class RadioSession {boolean connected;RadioSession(boolean connected){this.connected=connected;}}
  static class ChatStore {int unread;int unreadCount(){return unread;}}
  static class PersistentJobs {int active;int activeCount(){return active;}}
+ static class RadioCopyUi {int percent=-1;int percent(){return percent;}}
+ RadioCopyUi radioCopyUi;String ui(String text){return text;}
  PersistentJobs persistentJobs;Object persistentLocationListener;
  boolean closing,resumed=true,radioServiceRunning,historyTransferRunning,failStart;
  int permission=0,foregroundStarts,serviceUpdates,serviceStops;
@@ -66,6 +68,9 @@ public class RunningNotificationProbe extends Parent {
   check(!app.radioServiceRunning&&app.manager.notifications.containsKey(201),"Service-start failure retains normal status notification");
   app=new RunningNotificationProbe();app.persistentJobs=new PersistentJobs();app.persistentJobs.active=2;app.updateRunningNotification();
   check(app.foregroundStarts==1&&app.radioServiceRunning,"Active persistent jobs keep the foreground service without a radio");
+  app.radioCopyUi=new RadioCopyUi();app.radioCopyUi.percent=42;app.persistentJobs.active=0;app.updateRunningNotification();
+  check(app.manager.notifications.get(201).startsWith("Copy Radio 42%"),"A running copy shows its percentage");
+  app.radioCopyUi.percent=-1;app.updateRunningNotification();check(!app.manager.notifications.get(201).contains("Copy Radio"),"Gone when the copy ends");
   app=new RunningNotificationProbe();app.permission=-1;app.onPause();check(app.manager.notifications.isEmpty(),"Notification permission denial is respected");
   app=new RunningNotificationProbe();app.closing=true;app.onPause();check(app.manager.notifications.isEmpty(),"Closing app does not repost status");
   System.out.println("Running notification checks passed: no-radio background, transfer status, permission denial, foreground transition/failure and closing");

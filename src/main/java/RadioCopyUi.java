@@ -11,18 +11,40 @@ import java.util.function.Consumer;
 final class RadioCopyUi {
     interface Radio {
         Object token();String id();String name();boolean mc();boolean valid();void check();void send(byte[] bytes);void disconnect();
+        /** About how many nodes this radio holds; 0 when unknown. */
+        default int nodes(){return 0;}
     }
-    interface Host {List<Radio> radios();void checkAccess();void imported(String radio,Collection<String> ids);}
+    interface Host {List<Radio> radios();void checkAccess();void imported(String radio,Collection<String> ids);
+        /** Whether the user can see the app now. */
+        default boolean visible(){return true;}
+        /** The copy has a result or a question while the app is not on the screen. */
+        default void notice(String title,String text){}
+        /** percent of the running read or write; -1 when nothing runs any more. */
+        default void progress(int percent){}
+    }
     private final Activity activity;private final Host host;private final Handler handler=new Handler(Looper.getMainLooper());
     private Radio activeRadio;private RadioCopyEngine engine;private AlertDialog progress;private boolean sending;
+    private TextView status;private ProgressBar bar;private String work="";private int reported=-1;
+    private boolean hidden; // The user chose to go on in the background; lasts until the next question or result.
+    private int step,steps; // Of a whole copy: read, write, check.
     private final File directory;
     RadioCopyUi(Activity activity,Host host){this(activity,host,new File(activity.getNoBackupFilesDir(),"radio-copies"));}
     RadioCopyUi(Activity activity,Host host,File directory){this.activity=activity;this.host=host;this.directory=directory;}
     Consumer<AlertDialog> onDialog; // Optional instrumentation observer; does not alter UI behaviour.
     private String tr(String s){return AppLanguage.text(activity,s);}
-    private AlertDialog.Builder dialog(String title){return new AlertDialog.Builder(activity){@Override public AlertDialog show(){AlertDialog d=super.show();if(onDialog!=null)onDialog.accept(d);return d;}}.setTitle(tr(title));}
-    private void message(String title,String message){if(activity.isFinishing()||activity.isDestroyed())return;TextView text=new TextView(activity);text.setText(tr(message));text.setPadding(24,16,24,16);text.setTextIsSelectable(true);ScrollView scroll=new ScrollView(activity);scroll.addView(text);dialog(title).setView(scroll).setPositiveButton(tr("OK"),null).show();}
+    /** A question or a result: it ends the work in the background, and is announced when the app is not on the screen. */
+    private AlertDialog.Builder dialog(String title){return dialog(title,"Open the app to continue.");}
+    private AlertDialog.Builder dialog(String title,String notice){
+        return new AlertDialog.Builder(activity){@Override public AlertDialog show(){
+            AlertDialog d=super.show();
+            if(!notice.isEmpty()){hidden=false;step=steps=0;if(!host.visible())host.notice(tr(title),tr(notice));}
+            if(onDialog!=null)onDialog.accept(d);return d;
+        }}.setTitle(tr(title));
+    }
+    private void message(String title,String message){if(activity.isFinishing()||activity.isDestroyed())return;TextView text=new TextView(activity);text.setText(tr(message));text.setPadding(24,16,24,16);text.setTextIsSelectable(true);ScrollView scroll=new ScrollView(activity);scroll.addView(text);dialog(title,message).setView(scroll).setPositiveButton(tr("OK"),null).show();}
     boolean isBusy(){return activeRadio!=null;}
+    /** How much of the running read or write is done; -1 when nothing runs. */
+    int percent(){return engine==null?-1:engine.percent();}
     boolean busy(Object token){return activeRadio!=null&&activeRadio.token()==token;}
     boolean allowSend(Object token){return !busy(token)||sending;}
     boolean receive(Object token,byte[] bytes){return busy(token)&&engine!=null&&engine.receive(bytes);}
@@ -31,8 +53,8 @@ final class RadioCopyUi {
     boolean restarting(Object token){return busy(token)&&engine!=null&&engine.restarting();}
     void disconnected(Object token){if(busy(token)&&engine!=null&&!engine.restarting())engine.fail("Connection ended. Reconnect and use Verify last copy. The backup remains available.");}
     void open(boolean contactsOnly){
-        try{host.checkAccess();if(activeRadio!=null)throw new IllegalArgumentException("Wait for the current radio operation.");}
-        catch(Exception e){message("Radio copy",e.getMessage());return;}
+        try{host.checkAccess();}catch(Exception e){message("Radio copy",e.getMessage());return;}
+        if(activeRadio!=null){showProgress();return;} // Still working: show how far it is.
         String[] options={tr("Copy from a connected radio"),tr("Copy from a saved radio backup"),tr("Verify last copy"),tr("Manage saved radio backups")};
         dialog(contactsOnly?"Transfer nodes / contacts":"Copy Radio").setItems(options,(d,n)->{
             if(n==0)chooseRadio("Copy FROM which radio? (source)",null,"",r->read(r,contactsOnly,s->{try{save(s,"source");chooseDestination(s,contactsOnly,r.id());}catch(Exception e){message("Backup failed",e.getMessage());}}));
@@ -68,7 +90,7 @@ final class RadioCopyUi {
         Radio now=ready(ready,reason);
         if(now!=null||reason[0].isEmpty()){if(now!=null)action.accept(now);return;}
         boolean[] waiting={true};
-        AlertDialog window=dialog(title).setMessage(waitText(radio,reason[0])).setNegativeButton(tr("Cancel"),(d,n)->waiting[0]=false).setOnCancelListener(d->waiting[0]=false).show();
+        AlertDialog window=dialog(title,"").setMessage(waitText(radio,reason[0])).setNegativeButton(tr("Cancel"),(d,n)->waiting[0]=false).setOnCancelListener(d->waiting[0]=false).show();
         handler.postDelayed(new Runnable(){public void run(){
             if(!waiting[0]||activity.isFinishing()||activity.isDestroyed())return;
             Radio found=ready(ready,reason);
@@ -97,6 +119,7 @@ final class RadioCopyUi {
                 tr("Adds public contact details only. This does not verify the public key or mean the node has been heard. Existing channels, settings and identity are preserved.")+"\n\n"+
                 tr("A destination backup is saved first. Meshtastic firmware may mark the contact as a favorite or evict an older entry if its database is full.");
             dialog("Import node").setMessage(summary).setPositiveButton(tr("Add to radio"),(d,n)->{
+                steps=3;
                 read(destination,true,fresh->{try{
                     RadioCopyData plan=contact.snapshot().plan(fresh,Collections.emptySet(),Collections.singleton(contact.id));
                     if(plan.contacts.isEmpty()){message("Import node","This node already exists on the destination radio. No changes were made.");return;}
@@ -189,9 +212,10 @@ final class RadioCopyUi {
         int replaced=plan.contacts.isEmpty()?0:before.replaced(plan.contacts.size());
         if(replaced>0)text.append(tr("Older nodes, not favorites, that the destination may drop to make room")).append(": ").append(replaced).append("\n\n");
         if(!plan.mc&&!plan.values.isEmpty()&&!plan.contacts.isEmpty())text.append(tr("Settings and channels are copied first. The nodes are added after the radio has restarted and you choose Verify last copy.")).append("\n\n");
-        text.append(tr("The radio may restart or disconnect. Keep this app open. After reconnecting, use Verify last copy to check the saved result."));
+        text.append(tr("The radio may restart or disconnect. The copy can go on in the background, but do not close this app. After reconnecting, use Verify last copy to check the saved result."));
         if(categories.contains(RadioCopyData.FIXED))text.append("\n\n").append(tr("Fixed coordinates will replace the destination location. On Meshtastic this enables fixed-position mode."));
         dialog(categories.isEmpty()?"Transfer nodes / contacts":"Copy Radio").setView(scrolling(text)).setPositiveButton(tr("Copy"),(d,n)->{
+            steps=plan.values.isEmpty()?3:2; // Settings restart the radio, so they are checked after reconnecting.
             read(destination,categories.isEmpty(),fresh->{
                 if(destinationChanged(before,fresh,plan)||plan.contacts.size()>fresh.room()){message("Destination changed","The destination changed after the preview. Read it again before copying.");return;}
                 try{
@@ -226,23 +250,58 @@ final class RadioCopyUi {
     }
     private void begin(Radio radio,String title,Consumer<RadioCopyEngine> start){
         if(activeRadio!=null)throw new IllegalArgumentException("Wait for the current radio operation.");
-        activeRadio=radio;progress=dialog(title).setMessage(tr("Keep this app open. Waiting for the radio…")).setCancelable(false).show();
+        activeRadio=radio;step++;reported=-1;work=title;
         engine=new RadioCopyEngine(radio.mc(),radio.id(),bytes->{sending=true;try{radio.send(bytes);}finally{sending=false;}},SystemClock::elapsedRealtime);
-        RadioCopyEngine run=engine;start.accept(run);
-        handler.postDelayed(new Runnable(){public void run(){if(engine!=run||!run.active())return;if(!radio.valid()){run.fail("Connection changed. Reconnect and use Verify last copy.");return;}run.tick();if(engine==run){if(progress!=null)progress.setMessage(tr(run.progress()));handler.postDelayed(this,250);}}},250);
+        RadioCopyEngine run=engine;run.expected=radio.nodes();
+        if(!hidden)showProgress();
+        start.accept(run);if(engine==run)updateProgress();
+        handler.postDelayed(new Runnable(){public void run(){if(engine!=run||!run.active())return;if(!radio.valid()){run.fail("Connection changed. Reconnect and use Verify last copy.");return;}run.tick();if(engine==run){updateProgress();handler.postDelayed(this,250);}}},250);
     }
-    private void end(){if(progress!=null)progress.dismiss();progress=null;engine=null;activeRadio=null;}
+    /** The running read or write. Closing this window, also with Back, leaves it working in the background. */
+    private void showProgress(){
+        if(activity.isFinishing()||activity.isDestroyed())return;
+        if(progress!=null)progress.dismiss();
+        LinearLayout content=new LinearLayout(activity);content.setOrientation(LinearLayout.VERTICAL);content.setPadding(48,24,48,8);
+        status=new TextView(activity);content.addView(status);
+        bar=new ProgressBar(activity,null,android.R.attr.progressBarStyleHorizontal);bar.setMax(100);bar.setPadding(0,24,0,24);content.addView(bar);
+        TextView note=new TextView(activity);note.setText(tr("This radio cannot send anything until this is finished. Your other radios work as usual. You will be told when it is done. Do not close the app."));content.addView(note);
+        ScrollView scroll=new ScrollView(activity);scroll.addView(content);
+        hidden=false;
+        progress=dialog(work,"").setView(scroll).setPositiveButton(tr("Continue in background"),(d,n)->hide()).setOnCancelListener(d->hide()).show();
+        progress.setCanceledOnTouchOutside(false);updateProgress();
+    }
+    private void hide(){hidden=true;progress=null;status=null;bar=null;}
+    private void updateProgress(){
+        int percent=percent();if(percent<0)return;
+        if(progress!=null){
+            status.setText(activeRadio.name()+" · "+activeRadio.id()+"\n\n"+(steps>1?tr("Step")+" "+Math.min(step,steps)+" / "+steps+" · ":"")+tr(engine.progress())+" "+percent+"%");
+            bar.setProgress(percent);
+        }
+        if(percent!=reported){reported=percent;host.progress(percent);}
+    }
+    private void end(){
+        if(progress!=null)progress.dismiss();progress=null;status=null;bar=null;
+        boolean worked=activeRadio!=null;engine=null;activeRadio=null;if(worked)host.progress(-1);
+    }
     private void verifySaved(Radio radio){try{RadioCopyData plan=RadioCopyData.load(pending(radio.id()));verify(radio,plan);}catch(Exception e){message("Verify last copy","No copy is waiting to be verified for this radio. Choose the radio you copied TO (destination). If that copy was already verified, there is nothing more to do.");}}
     private void verify(Radio radio,RadioCopyData plan){
         read(radio,plan.values.isEmpty(),actual->{
             List<String> differences=plan.differences(actual);
             RadioCopyData rest=plan.remaining(actual);int stars=0;for(String id:rest.unstar())if(!rest.contacts.containsKey(id))stars++;
             if(!differences.isEmpty()&&rest.contacts.size()+stars==differences.size()){addRemaining(radio,plan,rest,actual);return;}
-            if(!differences.isEmpty()){message("Copy not verified",tr("Read-back differs. The backup and pending copy are retained. Reconnect and verify before retrying.")+"\n"+String.join("\n",differences));return;}
+            if(!differences.isEmpty()){message("Copy not verified",tr("Read-back differs. The backup and pending copy are retained. Reconnect and verify before retrying.")+"\n\n"+details(plan,actual,differences));return;}
             host.imported(radio.id(),plan.contacts.keySet());File file=pending(radio.id());if(file.exists()&&!file.delete()){message("Copy verified","The copy was verified, but the pending verification file could not be removed.");return;}
             // Reconnect reloads channel secrets and protocol caches after a successful copy.
             radio.disconnect();message("Copy verified","Settings and selected contacts were read back from the radio and matched. Reconnect to refresh channels and nodes. Imported contacts do not establish radio reachability.");
         });
+    }
+    private String details(RadioCopyData plan,RadioCopyData actual,List<String> differences){
+        StringBuilder text=new StringBuilder();
+        for(String line:differences){
+            String id=line.startsWith("Contact ")?line.substring(8):"";
+            text.append(plan.contacts.containsKey(id)?plan.contactName(id)+" · "+id+": "+tr(plan.problem(id,actual)):line).append('\n');
+        }
+        return text.toString().trim();
     }
     /** Everything else matched: the nodes still to add, after the restart or after a lost connection. */
     private void addRemaining(Radio radio,RadioCopyData plan,RadioCopyData rest,RadioCopyData actual){
@@ -252,7 +311,7 @@ final class RadioCopyUi {
         if(rest.contacts.size()>actual.room()){message("Not enough room",counts+"\n\n"+tr("To make room, remove some favorites on the destination first."));return;}
         boolean add=!rest.contacts.isEmpty();
         dialog(add?"Add the remaining nodes?":"Remove the extra stars?").setView(scrolling(counts)).setPositiveButton(tr(add?"Add nodes":"Remove stars"),(d,n)->{
-            try{host.checkAccess();radio.check();write(radio,rest,plan);}catch(Exception e){end();message("Copy not started",e.getMessage());}
+            try{host.checkAccess();radio.check();steps=2;write(radio,rest,plan);}catch(Exception e){end();message("Copy not started",e.getMessage());}
         }).setNegativeButton(tr("Stop"),null).show();
     }
     private File pending(String id){return new File(directory,"pending-"+id.replaceAll("[^A-Za-z0-9]","")+".rcp");}

@@ -1,5 +1,9 @@
 # Licensing and provenance for SV8TTL LoRa Dash
 
+## 2 January 2027 — 0.11.14 publication authorized
+
+The user authorized building and publishing 0.11.14 with the Copy Radio room check, favorite protection and source/destination wording (pull requests 89 to 91), together with the debug APK and updater manifest. The APK is built and signed by the repository's Release workflow with the existing signing key, held as an encrypted GitHub secret. Node limits were taken from the public Meshtastic firmware behaviour without copying GPL code. This release adds no third-party dependencies and retains the existing provenance, notices and signing configuration.
+
 ## 29 December 2026 — 0.11.13 publication authorized
 
 The user authorized building and publishing 0.11.13 with @ mentions, Reply with MECP, the MECP spacing fix, the Meshtastic keep-alive signal, per-radio node histories, the offline MT Ping log and new request timeouts (pull requests 80 to 82 and 84 to 87), together with the debug APK and updater manifest. The APK is built and signed by the repository's Release workflow with the existing signing key, held as an encrypted GitHub secret. Meshtastic behaviour and message formats were followed without copying GPL code. This release adds no third-party dependencies and retains the existing provenance, notices and signing configuration.

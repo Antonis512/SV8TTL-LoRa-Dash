@@ -1,7 +1,7 @@
 # SV8TTL LoRa Dash
 
 **Beta · User manual**  
-Current source manual · 29 December 2026 · application version **0.11.13 (97)**
+Current source manual · 2 January 2027 · application version **0.11.14 (98)**
 
 Language: **English** · [Ελληνικά](USER-MANUAL-el.md)
 
@@ -14,6 +14,15 @@ SV8TTL LoRa Dash is a standalone Android app for connecting to MeshCore and Mesh
 This is an independent Android adaptation based on OverMesh Lite, incorporating original OverMesh assets. It is not an official OverMesh release. Credits and notices are available in **Config → About** and [LICENSE](LICENSE).
 
 The pictures show the app interface rendered at phone size with fictional names, IDs, messages and readings. Physical radio and phone checks are tracked in [PHONE-TESTS.md](PHONE-TESTS.md).
+
+## Changes in 0.11.14
+
+2 January 2027. Full list: [release notes](docs/notes/BUILD-0.11.14.md).
+
+- **Copy Radio** never overfills the destination radio: if too many nodes are selected, it shows the counts first and offers **Stop**, **Choose fewer** or **Copy what fits**.
+- Favorites already on the destination are protected, and after a copy only the source's favorites stay favorites.
+- Settings and channels are sent first; **Verify last copy** then checks them and offers **Add nodes**.
+- The lists now say which radio is the **source** (copy FROM) and which the **destination** (copy TO).
 
 ## Changes in 0.11.13
 

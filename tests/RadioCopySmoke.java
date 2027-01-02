@@ -21,7 +21,7 @@ public final class RadioCopySmoke {
         void start(){engine=new RadioCopyEngine(false,"!00000001",tx::add,()->clock[0]);result=null;error=null;}
         void done(RadioCopyData data,String error){this.result=data;this.error=error;}
         byte[] response(byte[] command,int port,byte[] body){long req=n(b(command,1),6);return new ProtoWire.Writer().bytes(2,new ProtoWire.Writer().fixed32(1,1).bytes(4,new ProtoWire.Writer().varint(1,port).bytes(2,body).fixed32(6,req).build()).build()).build();}
-        void drain(){int guard=0;while(!tx.isEmpty()){check(++guard<100,"Bounded transaction");byte[] command=tx.remove();if(n(command,3)==69421){for(byte[] nd:nodes.values())engine.receive(new ProtoWire.Writer().bytes(4,nd).build());engine.receive(new ProtoWire.Writer().varint(7,69421).build());continue;}
+        void drain(){int guard=0;while(!tx.isEmpty()){check(++guard<200,"Bounded transaction");byte[] command=tx.remove();if(n(command,3)==69421){for(byte[] nd:nodes.values())engine.receive(new ProtoWire.Writer().bytes(4,nd).build());engine.receive(new ProtoWire.Writer().varint(7,69421).build());continue;}
             byte[] body=b(b(b(command,1),4),2),reply=null;int field=0;ProtoWire.Reader r=new ProtoWire.Reader(body);while(r.next()){if(r.field!=101)field=r.field;r.skip();}
             if(field==12)reply=new ProtoWire.Writer().bytes(13,new ProtoWire.Writer().bytes(1,"2.7.20".getBytes()).varint(4,1).varint(9,hardware).build()).build();
             else if(field==1)reply=new ProtoWire.Writer().bytes(2,channels.get((int)n(body,1)-1)).build();
@@ -33,6 +33,7 @@ public final class RadioCopySmoke {
                 if(field==33){byte[] channel=b(body,33);channels.put((int)n(channel,1),channel);}
                 if(field==34){byte[] cfg=b(body,34);ProtoWire.Reader c=new ProtoWire.Reader(cfg);c.next();check(c.field!=8&&c.field!=9,"Never write identity/security config");configs.put(c.field-1,c.bytes());}
                 if(field==66){byte[] contact=b(body,66);nodes.put(n(contact,1),RadioCopyEngine.concat(contact,new ProtoWire.Writer().varint(10,1).build()));}
+                if(field==40){long id=n(body,40);nodes.put(id,RadioCopyData.merge(nodes.get(id),new byte[0],new int[]{10}));}
                 if(!omitAck&&!(omitCommitAck&&field==65))engine.receive(response(command,5,new byte[0]));continue;
             }
             engine.receive(response(command,6,RadioCopyEngine.concat(reply,new ProtoWire.Writer().bytes(101,new byte[]{4,5,6}).build())));
@@ -76,7 +77,7 @@ public final class RadioCopySmoke {
     static void little(byte[] b,int at,long v){for(int i=0;i<4;i++)b[at+i]=(byte)(v>>>(8*i));}
     static byte[] marked(long id,String name,int mark,long heard){return RadioCopyEngine.concat(RadioCopyData.pick(node(id,name),1,2),new ProtoWire.Writer().varint(5,heard).varint(mark,1).build());}
     /** An nRF52 radio before firmware 2.8.0 holds 80 nodes, itself included, and crashes when all are favorites and one more comes. */
-    static void room(){
+    static void room()throws Exception{
         check(NodeRoom.limit(9,"2.7.15.567b8ea",5)==80&&NodeRoom.limit(9,"2.8.0.47db0e3",5)==120&&NodeRoom.limit(9,"3.0.1",5)==120,"nRF52 by firmware");
         check(NodeRoom.limit(4,"2.7.15",5)==100&&NodeRoom.limit(4,"2.8.4",5)==120,"ESP32 by firmware");
         check(NodeRoom.limit(43,"2.7.15",5)==100&&NodeRoom.limit(43,"2.8.4",5)==100&&NodeRoom.limit(43,"2.7.15",180)==180,"ESP32-S3: safe number unless it already holds more");
@@ -94,7 +95,15 @@ public final class RadioCopySmoke {
         RadioCopyData plan=source.plan(before,new HashSet<>(),new LinkedHashSet<>(ranked.subList(0,49)));check(plan.contacts.keySet().iterator().next().equals(ranked.get(0))&&plan.contacts.size()==49,"Favorites are sent first");
         for(int i=0;i<49;i++)target.nodes.remove(200L+i); // Firmware drops the oldest nodes that it does not keep.
         target.start();target.engine.apply(plan,target::done);target.drain();RadioCopyData after=target.read();
-        check("".equals(target.error)&&target.nodes.size()==80&&plan.differences(after).isEmpty(),"Dropped passing nodes are not an error");check(after.room()==0,"Full afterwards, with the reserve free");
+        check("".equals(target.error)&&target.nodes.size()==80&&plan.differences(after).isEmpty(),"Dropped passing nodes are not an error");check(after.room()==39,"The 39 copied nodes without a star leave their places replaceable");
+        check(target.writes.lastIndexOf(66)<target.writes.indexOf(40)&&Collections.frequency(target.writes,40)==39,"Stars come off only after every node is added");
+        int starred=0;for(String id:plan.contacts.keySet()){check(after.favorite(id)==source.favorite(id),"Star as on the source: "+id);if(after.favorite(id))starred++;}check(starred==10&&after.favorite("!00000066"),"Source favorites and earlier destination favorites keep the star");
+        File saved=File.createTempFile("radio-copy-test",".rcp");RadioCopyData pending;try{plan.save(saved);pending=RadioCopyData.load(saved);}finally{saved.delete();}
+        String unstarred=ranked.get(20),gone=ranked.get(21);long lostId=Long.parseLong(gone.substring(1),16),starId=Long.parseLong(unstarred.substring(1),16);
+        byte[] lostNode=target.nodes.remove(lostId);target.nodes.put(starId,RadioCopyEngine.concat(target.nodes.get(starId),new ProtoWire.Writer().varint(10,1).build()));
+        RadioCopyData cut=target.read(),left=pending.remaining(cut);check(pending.differences(cut).size()==2&&left.contacts.size()==1&&left.unstar().size()==2,"An interrupted copy knows the node and the stars still to do");
+        target.start();target.engine.apply(left,target::done);target.drain();check("".equals(target.error)&&pending.differences(target.read()).isEmpty(),"And finishes them");
+        source.retained.put(ranked.get(30),new byte[0]);Mt empty=new Mt();check(!source.plan(empty.read(),new HashSet<>(),new HashSet<>(ranked.subList(30,31))).unstar().contains(ranked.get(30)),"Unknown on an older backup: star stays");
         target.nodes.remove(105L);check(plan.differences(target.read()).size()==1,"A lost favorite is an error");
         RadioCopyData old=target.read();old.firmware="2.6.7";try{source.plan(old,new HashSet<>(),new HashSet<>(ranked.subList(55,56)));throw new AssertionError("Old firmware ignores nodes");}catch(IllegalArgumentException expected){check(expected.getMessage().contains("2.6.8"),"Firmware that ignores added nodes");}
     }
@@ -110,7 +119,7 @@ public final class RadioCopySmoke {
         RadioCopyData plan=source.plan(before,new LinkedHashSet<>(Arrays.asList(RadioCopyData.CHANNELS,RadioCopyData.BEHAVIOUR)),new LinkedHashSet<>(source.contacts.keySet()));
         check(n(plan.values.get("c0"),1)==5,"Role copied");check(n(plan.values.get("c0"),4)==0&&n(plan.values.get("c0"),9)==0,"Pins/managed mode excluded");check(n(plan.values.get("c0"),99)==123,"Destination unknown fields preserved");check(plan.contacts.size()==1,"Existing contacts skipped");check(n(plan.contacts.values().iterator().next(),5)==0,"No heard timestamp copied");
         mt.start();mt.engine.apply(plan,mt::done);mt.drain();check("".equals(mt.error),"MT copy acknowledged");check(mt.engine.committing&&mt.writes.get(0)==64&&!mt.writes.contains(66)&&mt.writes.get(mt.writes.size()-1)==65,"MT settings and channels go first and commit; nodes wait for the restart");
-        RadioCopyData restarted=mt.read(),rest=plan.missingContacts(restarted);check(rest.contacts.size()==1&&rest.values.isEmpty()&&plan.differences(restarted).size()==1,"After the restart only the node is left");
+        RadioCopyData restarted=mt.read(),rest=plan.remaining(restarted);check(rest.contacts.size()==1&&rest.values.isEmpty()&&plan.differences(restarted).size()==1,"After the restart only the node is left");
         mt.writes.clear();mt.start();mt.engine.apply(rest,mt::done);mt.drain();check("".equals(mt.error)&&!mt.engine.committing&&mt.writes.equals(Arrays.asList(66)),"Remaining node added without another restart");
         check(plan.differences(mt.read()).isEmpty(),"MT persisted read-back matches");
         RadioCopyData mismatch=mt.read();mismatch.mc=true;try{source.plan(mismatch,new HashSet<>(),new HashSet<>());throw new AssertionError("Mixed family accepted");}catch(IllegalArgumentException expected){checks++;}

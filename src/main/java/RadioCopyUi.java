@@ -142,7 +142,7 @@ final class RadioCopyUi {
         }
         text.append('\n').append(tr("Missing contacts to add")).append(": ").append(plan.contacts.size()).append("\n\n")
             .append(tr("Existing contacts are skipped. Imported contacts have not necessarily been heard by this radio. Signal measurements, heard times and routes are not copied.")).append(' ')
-            .append(tr(plan.mc?"Read-back also checks that previous contacts remain.":"Meshtastic marks imported nodes as favorites. Read-back also checks that the favorites already on the destination remain.")).append("\n\n");
+            .append(tr(plan.mc?"Read-back also checks that previous contacts remain.":"Copied nodes that are not favorites on the source do not stay favorites, so a full radio may later drop them. Read-back also checks that the favorites already on the destination remain.")).append("\n\n");
         int replaced=plan.contacts.isEmpty()?0:before.replaced(plan.contacts.size());
         if(replaced>0)text.append(tr("Older nodes, not favorites, that the destination may drop to make room")).append(": ").append(replaced).append("\n\n");
         if(!plan.mc&&!plan.values.isEmpty()&&!plan.contacts.isEmpty())text.append(tr("Settings and channels are copied first. The nodes are added after the radio has restarted and you choose Verify last copy.")).append("\n\n");
@@ -190,8 +190,8 @@ final class RadioCopyUi {
     private void verify(Radio radio,RadioCopyData plan){
         read(radio,plan.values.isEmpty(),actual->{
             List<String> differences=plan.differences(actual);
-            RadioCopyData rest=plan.missingContacts(actual);
-            if(!rest.contacts.isEmpty()&&rest.contacts.size()==differences.size()){addRemaining(radio,plan,rest,actual);return;}
+            RadioCopyData rest=plan.remaining(actual);int stars=0;for(String id:rest.unstar())if(!rest.contacts.containsKey(id))stars++;
+            if(!differences.isEmpty()&&rest.contacts.size()+stars==differences.size()){addRemaining(radio,plan,rest,actual);return;}
             if(!differences.isEmpty()){message("Copy not verified",tr("Read-back differs. The backup and pending copy are retained. Reconnect and verify before retrying.")+"\n"+String.join("\n",differences));return;}
             host.imported(radio.id(),plan.contacts.keySet());File file=pending(radio.id());if(file.exists()&&!file.delete()){message("Copy verified","The copy was verified, but the pending verification file could not be removed.");return;}
             // Reconnect reloads channel secrets and protocol caches after a successful copy.
@@ -201,9 +201,11 @@ final class RadioCopyUi {
     /** Everything else matched: the nodes still to add, after the restart or after a lost connection. */
     private void addRemaining(Radio radio,RadioCopyData plan,RadioCopyData rest,RadioCopyData actual){
         String counts=(plan.values.isEmpty()?"":tr("The settings were read back from the radio and matched.")+"\n\n")+
-            tr("Nodes still to add")+": "+rest.contacts.size()+"\n"+tr("Free places on the destination")+": "+actual.room();
+            (rest.contacts.isEmpty()?"":tr("Nodes still to add")+": "+rest.contacts.size()+"\n"+tr("Free places on the destination")+": "+actual.room()+"\n")+
+            (rest.unstar().isEmpty()?"":tr("Extra stars to remove")+": "+rest.unstar().size());
         if(rest.contacts.size()>actual.room()){message("Not enough room",counts+"\n\n"+tr("To make room, remove some favorites on the destination first."));return;}
-        dialog("Add the remaining nodes?").setView(scrolling(counts)).setPositiveButton(tr("Add nodes"),(d,n)->{
+        boolean add=!rest.contacts.isEmpty();
+        dialog(add?"Add the remaining nodes?":"Remove the extra stars?").setView(scrolling(counts)).setPositiveButton(tr(add?"Add nodes":"Remove stars"),(d,n)->{
             try{host.checkAccess();radio.check();write(radio,rest,plan);}catch(Exception e){end();message("Copy not started",e.getMessage());}
         }).setNegativeButton(tr("Stop"),null).show();
     }

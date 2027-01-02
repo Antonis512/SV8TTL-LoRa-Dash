@@ -118,7 +118,10 @@ final class RadioCopyEngine {
             mtRead("Authorizing local settings…",new ProtoWire.Writer().varint(3,1).build(),4,false,owner->{});
             // Settings and channels first. They restart the radio, so the nodes follow after it reconnects and is verified.
             if(!plan.values.isEmpty())mtWrite("Beginning settings copy…",new ProtoWire.Writer().varint(64,1).build());
-            else for(byte[] c:plan.contacts.values())mtWrite("Adding missing nodes…",new ProtoWire.Writer().bytes(66,c).build());
+            else{
+                for(byte[] c:plan.contacts.values())mtWrite("Adding missing nodes…",new ProtoWire.Writer().bytes(66,c).build());
+                for(String node:plan.unstar())mtWrite("Removing extra stars…",new ProtoWire.Writer().varint(40,Long.parseLong(node.substring(1),16)).build());
+            }
         }
         for(Map.Entry<String,byte[]> e:plan.values.entrySet()){
             String k=e.getKey();byte[] value=e.getValue();

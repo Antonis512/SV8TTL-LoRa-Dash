@@ -429,4 +429,5 @@ Checks passed: ReceptionSettingsSmoke (14 cases), RadioSettingsSmoke, SignalQual
 1. MT: **Config → Transfer nodes / contacts**, from a radio with many nodes to a nearly full one, **Select all**, **Next**. **Not enough room** shows how many were selected, how many are favorites and how many places are free. **Stop**: nothing changes on the radio.
 2. Again, **Copy what fits** (or **Choose fewer**) → **Copy** → **Copy verified**. The radio stays connected through the whole copy, and its earlier favorites are still there.
 3. MT: **Copy Radio** with **Channels** and **Include missing nodes / contacts**. After the channels, **Radio is restarting** appears, without the alarm sound and without **Radio disconnected**. Connect the radio again → **Verify last copy** → **Add nodes** → **Copy verified**.
-4. The same in Greek on a small screen: the three buttons of **Not enough room** can be read in full.
+4. After an MT copy, connect the destination again → **Nodes**: copied nodes that are favorites on the source are **★ Favorited**, the other copied nodes are not, and the destination's earlier favorites still are.
+5. The same in Greek on a small screen: the three buttons of **Not enough room** can be read in full.
